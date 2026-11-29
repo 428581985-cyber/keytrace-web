@@ -1,4 +1,5 @@
 import {
+  decodeShuangpinSlotCodePoint,
   encodeShuangpinSlotCodePoint,
   getShuangpinRoleSoundLabel,
 } from "@keybr/keyboard";
@@ -46,7 +47,8 @@ export const Indicators = memo(function Indicators({
   readonly state: LessonState;
   readonly hidden?: boolean;
 } & ZoomableProps): ReactNode {
-  const { locale } = useIntl();
+  const { formatMessage, locale } = useIntl();
+  const isZh = locale.startsWith("zh");
   const { settings } = useSettings();
   const pageData = useContext(PageDataContext);
   const keytraceAvailable = Boolean(pageData?.keytraceAvailable);
@@ -111,33 +113,109 @@ export const Indicators = memo(function Indicators({
       tasks.cancelAll();
     };
   }, [state, moving, hidden]);
+  const getRoleKeyTitle = (key: LessonKey): string | undefined => {
+    if (shuangpinRoleState == null) {
+      return undefined;
+    }
+    const decoded = decodeShuangpinSlotCodePoint(key.letter.codePoint);
+    if (decoded == null) {
+      return undefined;
+    }
+    const sound = getShuangpinRoleSoundLabel(
+      shuangpinRoleState.schemeId,
+      decoded.key,
+      decoded.role,
+    );
+    const roleText = isZh
+      ? decoded.role === "initial"
+        ? "声母"
+        : "韵母"
+      : decoded.role === "initial"
+        ? "Initial"
+        : "Final";
+    return sound != null
+      ? `${decoded.key.toUpperCase()} · ${roleText} ${sound}`
+      : `${decoded.key.toUpperCase()} · ${roleText}`;
+  };
+
+  const handleKeyHoverIn = (key: LessonKey, elem: Element) => {
+    if (!moving && !hidden) {
+      setState({ type: "visible-in", key, elem });
+    }
+  };
+
+  const handleKeyHoverOut = () => {
+    switch (state.type) {
+      case "visible-in":
+        setState({ type: "hidden" });
+        break;
+      case "visible":
+        setState({ ...state, type: "visible-out" });
+        break;
+    }
+  };
+
+  const hoveredDecoded =
+    state.type !== "hidden"
+      ? decodeShuangpinSlotCodePoint(state.key.letter.codePoint)
+      : null;
+  const hoveredKeyStats =
+    state.type !== "hidden"
+      ? hoveredDecoded != null && shuangpinRoleState != null
+        ? shuangpinRoleState.roleStatsMap.get(state.key.letter)
+        : keyStatsMap.get(state.key.letter)
+      : null;
+  const hoveredRoleSound =
+    hoveredDecoded != null && shuangpinRoleState != null
+      ? getShuangpinRoleSoundLabel(
+          shuangpinRoleState.schemeId,
+          hoveredDecoded.key,
+          hoveredDecoded.role,
+        )
+      : null;
+
   return (
     <div id={names.indicators} className={styles.indicators}>
       <GaugeRow summaryStats={summaryStats} names={names} />
-      <KeySetRow
-        lessonKeys={lessonKeys}
-        names={names}
-        onKeyHoverIn={(key, elem) => {
-          if (!moving && !hidden) {
-            setState({ type: "visible-in", key, elem });
-          }
-        }}
-        onKeyHoverOut={() => {
-          switch (state.type) {
-            case "visible-in":
-              setState({ type: "hidden" });
-              break;
-            case "visible":
-              setState({ ...state, type: "visible-out" });
-              break;
-          }
-        }}
-      />
+      {shuangpinRoleState != null ? (
+        <div id={names.keySet} data-shuangpin-dual-keyset="true">
+          <KeySetRow
+            lessonKeys={shuangpinRoleState.initialLessonKeys}
+            label={formatMessage({
+              id: "t_Shuangpin_initial_keys",
+              defaultMessage: "Initial keys",
+            })}
+            dataRole="initial"
+            getKeyTitle={getRoleKeyTitle}
+            onKeyHoverIn={handleKeyHoverIn}
+            onKeyHoverOut={handleKeyHoverOut}
+          />
+          <KeySetRow
+            lessonKeys={shuangpinRoleState.finalLessonKeys}
+            label={formatMessage({
+              id: "t_Shuangpin_final_keys",
+              defaultMessage: "Final keys",
+            })}
+            dataRole="final"
+            getKeyTitle={getRoleKeyTitle}
+            onKeyHoverIn={handleKeyHoverIn}
+            onKeyHoverOut={handleKeyHoverOut}
+          />
+        </div>
+      ) : (
+        <KeySetRow
+          lessonKeys={lessonKeys}
+          names={names}
+          onKeyHoverIn={handleKeyHoverIn}
+          onKeyHoverOut={handleKeyHoverOut}
+        />
+      )}
       {!(lesson instanceof CodeLesson || lesson instanceof NumbersLesson) && (
         <CurrentKeyRow
           lessonKeys={lessonKeys}
           names={names}
           allUnlockedMode={isKeytraceMode}
+          focusedKeyOverride={focusedRole?.lessonKey ?? null}
           roleBadge={roleBadge}
         />
       )}
@@ -148,6 +226,7 @@ export const Indicators = memo(function Indicators({
       {showKeytracePill && <KeyTracePracticePill />}
       {!moving &&
         !hidden &&
+        hoveredKeyStats != null &&
         (state.type === "visible" || state.type === "visible-out") && (
           <Portal>
             <Popup
@@ -161,12 +240,14 @@ export const Indicators = memo(function Indicators({
             >
               <KeyExtendedDetails
                 lessonKey={state.key}
-                keyStats={keyStatsMap.get(state.key.letter)}
+                keyStats={hoveredKeyStats}
                 allUnlockedMode={isKeytraceMode}
                 shuangpinRoleSplit={getHoveredRoleSplit(
                   shuangpinRoleState,
-                  state.key.letter.codePoint,
+                  hoveredDecoded?.asciiCodePoint ?? state.key.letter.codePoint,
                 )}
+                activeRole={hoveredDecoded?.role ?? null}
+                activeRoleSound={hoveredRoleSound}
               />
             </Popup>
           </Portal>

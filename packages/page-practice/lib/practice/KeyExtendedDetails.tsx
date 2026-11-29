@@ -1,9 +1,11 @@
 import { KeyDetailsChart } from "@keybr/chart";
 import { useIntlNumbers } from "@keybr/intl";
+import { type ZhSpRole } from "@keybr/keyboard";
 import { LearningRate, type LessonKey } from "@keybr/lesson";
 import { Key, KeyDetails, useFormatter, useTarget } from "@keybr/lesson-ui";
 import { type KeyStats, summarizeKeySamples, timeToSpeed } from "@keybr/result";
 import { Box } from "@keybr/widget";
+import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { useIntl } from "react-intl";
 import * as styles from "./KeyExtendedDetails.module.less";
@@ -24,11 +26,15 @@ export function KeyExtendedDetails({
   keyStats,
   allUnlockedMode = false,
   shuangpinRoleSplit,
+  activeRole,
+  activeRoleSound,
 }: {
   readonly lessonKey: LessonKey;
   readonly keyStats: KeyStats;
   readonly allUnlockedMode?: boolean;
   readonly shuangpinRoleSplit?: ShuangpinRoleSplit | null;
+  readonly activeRole?: ZhSpRole | null;
+  readonly activeRoleSound?: string | null;
 }): ReactNode {
   const { locale } = useIntl();
   const { formatSpeed } = useFormatter();
@@ -57,8 +63,13 @@ export function KeyExtendedDetails({
       : role === "initial"
         ? "Initial"
         : "Final";
+    const isActive = activeRole === role;
     return (
-      <div className={styles.roleCard} data-role={role}>
+      <div
+        className={clsx(styles.roleCard, isActive && styles.roleCardActive)}
+        data-role={role}
+        data-active={isActive ? "true" : undefined}
+      >
         <div className={styles.roleTitle}>
           {roleName} ({entry.soundLabel})
         </div>
@@ -76,6 +87,21 @@ export function KeyExtendedDetails({
     <div className={styles.root}>
       <Box alignItems="center" justifyContent="center">
         <Key lessonKey={lessonKey} size="large" />
+        {activeRole != null && activeRoleSound != null && (
+          <span
+            className={styles.activeRoleBadge}
+            data-active-role={activeRole}
+          >
+            {isZh
+              ? activeRole === "initial"
+                ? "声母"
+                : "韵母"
+              : activeRole === "initial"
+                ? "Initial"
+                : "Final"}{" "}
+            · {activeRoleSound}
+          </span>
+        )}
         <KeyDetails lessonKey={lessonKey} />
       </Box>
       {shuangpinRoleSplit != null && (

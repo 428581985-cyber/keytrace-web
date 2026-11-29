@@ -1,4 +1,4 @@
-import { type LessonKeys } from "@keybr/lesson";
+import { type LessonKey, type LessonKeys } from "@keybr/lesson";
 import { type ClassName, styleTextTruncate } from "@keybr/widget";
 import { type ReactNode } from "react";
 import { FormattedMessage } from "react-intl";
@@ -10,15 +10,17 @@ export const CurrentKey = ({
   className,
   lessonKeys,
   allUnlockedMode = false,
+  focusedKeyOverride,
   roleBadge,
 }: {
   id?: string;
   className?: ClassName;
   lessonKeys: LessonKeys;
   allUnlockedMode?: boolean;
+  focusedKeyOverride?: LessonKey | null;
   roleBadge?: ReactNode;
 }) => {
-  const focusedKey = lessonKeys.findFocusedKey();
+  const focusedKey = focusedKeyOverride ?? lessonKeys.findFocusedKey();
   return (
     <span id={id} className={className}>
       {focusedKey != null ? (

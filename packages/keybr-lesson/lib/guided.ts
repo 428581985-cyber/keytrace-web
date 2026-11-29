@@ -61,6 +61,8 @@ export type ShuangpinRoleState = {
   readonly schemeId: ZhShuangpinSchemeId;
   readonly roleStatsMap: KeyStatsMap;
   readonly roleLessonKeys: LessonKeys;
+  readonly initialLessonKeys: LessonKeys;
+  readonly finalLessonKeys: LessonKeys;
   readonly focusedRole: ShuangpinRoleFocus | null;
 };
 
@@ -703,7 +705,7 @@ export class GuidedLesson extends Lesson {
     const slots = getShuangpinRoleSlots(schemeId);
     const slotMap = new Map(slots.map((s) => [s.slotCodePoint, s]));
     const roleLetters = slots.map(
-      (s) => new Letter(s.slotCodePoint, 1 / slots.length),
+      (s) => new Letter(s.slotCodePoint, 1 / slots.length, s.key.toUpperCase()),
     );
     const roleStatsMap = makeKeyStatsMap(roleLetters, keyStatsMap.results);
     const roleLessonKeys = new LessonKeys(
@@ -712,13 +714,18 @@ export class GuidedLesson extends Lesson {
       ),
     );
 
-    const includedKeys = lessonKeys.findIncludedKeys();
     const includedPhysSet = new Set(
-      includedKeys.map((k) => k.letter.codePoint),
+      lessonKeys.findIncludedKeys().map((k) => k.letter.codePoint),
     );
     for (const slotKey of roleLessonKeys) {
       const slot = slotMap.get(slotKey.letter.codePoint);
-      if (slot != null && includedPhysSet.has(slot.asciiCodePoint)) {
+      if (slot == null) {
+        continue;
+      }
+      const phys = lessonKeys.find(slot.asciiCodePoint);
+      if (phys?.isForced) {
+        roleLessonKeys.force(slotKey.letter);
+      } else if (phys?.isIncluded || (phys == null && unlockAllKeys)) {
         roleLessonKeys.include(slotKey.letter);
       }
     }
@@ -945,7 +952,49 @@ export class GuidedLesson extends Lesson {
     if (focusedRole != null) {
       roleLessonKeys.clearFocus();
       roleLessonKeys.focus(focusedRole.lessonKey.letter);
+      const updatedFocusedKey = roleLessonKeys.find(focusedRole.slotCodePoint);
+      if (updatedFocusedKey != null) {
+        focusedRole = { ...focusedRole, lessonKey: updatedFocusedKey };
+      }
     }
+
+    const orderedInitialKeys: LessonKey[] = [];
+    const orderedFinalKeys: LessonKey[] = [];
+    const seenInitial = new Set<number>();
+    const seenFinal = new Set<number>();
+    for (const physKey of lessonKeys) {
+      const initCp = encodeShuangpinSlotCodePoint(
+        physKey.letter.codePoint,
+        "initial",
+      );
+      const initKey = roleLessonKeys.find(initCp);
+      if (initKey != null) {
+        orderedInitialKeys.push(initKey);
+        seenInitial.add(initCp);
+      }
+      const finCp = encodeShuangpinSlotCodePoint(
+        physKey.letter.codePoint,
+        "final",
+      );
+      const finKey = roleLessonKeys.find(finCp);
+      if (finKey != null) {
+        orderedFinalKeys.push(finKey);
+        seenFinal.add(finCp);
+      }
+    }
+    for (const slotKey of roleLessonKeys) {
+      const slot = slotMap.get(slotKey.letter.codePoint);
+      if (slot == null) {
+        continue;
+      }
+      if (slot.role === "initial" && !seenInitial.has(slot.slotCodePoint)) {
+        orderedInitialKeys.push(slotKey);
+      } else if (slot.role === "final" && !seenFinal.has(slot.slotCodePoint)) {
+        orderedFinalKeys.push(slotKey);
+      }
+    }
+    const initialLessonKeys = new LessonKeys(orderedInitialKeys);
+    const finalLessonKeys = new LessonKeys(orderedFinalKeys);
 
     const roleWeights = hasRoleStats
       ? computeShuangpinRoleWeights(roleLessonKeys)
@@ -961,6 +1010,8 @@ export class GuidedLesson extends Lesson {
       schemeId,
       roleStatsMap,
       roleLessonKeys,
+      initialLessonKeys,
+      finalLessonKeys,
       focusedRole,
     };
   }

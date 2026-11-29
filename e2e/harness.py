@@ -820,6 +820,11 @@ def measure_practice_boxes(page: Page) -> dict[str, Any]:
             const textContentEl = document.querySelector('main [data-scheme], main div[dir="ltr"]');
             const kbSvg = document.querySelector('main section svg[height="23rem"]');
             const keyboardEl = kbSvg ? kbSvg.parentElement : null;
+            const dualWrap = document.querySelector('main section [data-shuangpin-dual-keyset="true"]');
+            const initRow = dualWrap ? dualWrap.querySelector('[data-shuangpin-keyset="initial"]') : null;
+            const keySetExtraHeight = (dualWrap && initRow)
+                ? Math.max(0, dualWrap.getBoundingClientRect().height - initRow.getBoundingClientRect().height)
+                : 0;
             return {
                 main: rect(mainEl),
                 controls: rect(controlsEl),
@@ -831,6 +836,7 @@ def measure_practice_boxes(page: Page) -> dict[str, Any]:
                 keyboard: rect(keyboardEl),
                 zhBtn: rect(grpBtn0),
                 enBtn: rect(grpBtn1),
+                keySetExtraHeight,
                 clientWidth: document.documentElement.clientWidth,
                 scrollY: window.scrollY,
             };
@@ -863,6 +869,7 @@ def max_chrome_delta(
     chrome_keys: tuple[str, ...] = ("controls", "indicators", "zhBtn", "enBtn"),
     anchor_keys: tuple[str, ...] = ("main", "textArea"),
 ) -> float:
+    expected_row_delta = float(a.get("keySetExtraHeight") or 0.0) - float(b.get("keySetExtraHeight") or 0.0)
     max_d = 0.0
     for k in chrome_keys:
         ra = a.get(k)
@@ -872,7 +879,10 @@ def max_chrome_delta(
         if ra is None or rb is None:
             return 9999.0
         for field in ("x", "y", "width", "height"):
-            d = abs(float(ra[field]) - float(rb[field]))
+            diff = float(ra[field]) - float(rb[field])
+            if k == "indicators" and field == "height":
+                diff -= expected_row_delta
+            d = abs(diff)
             if d > max_d:
                 max_d = d
     for k in anchor_keys:
@@ -883,7 +893,10 @@ def max_chrome_delta(
         if ra is None or rb is None:
             return 9999.0
         for field in ("x", "y", "width"):
-            d = abs(float(ra[field]) - float(rb[field]))
+            diff = float(ra[field]) - float(rb[field])
+            if k == "textArea" and field == "y":
+                diff -= expected_row_delta
+            d = abs(diff)
             if d > max_d:
                 max_d = d
     if "clientWidth" in a and "clientWidth" in b:
@@ -942,6 +955,10 @@ def measure_tour_spotlight_and_anchor(page: Page, slide_index: int) -> dict[str,
                 const kbSvg = document.querySelector('main section svg[height="23rem"]');
                 anchorEl = kbSvg ? kbSvg.closest('section > div') : null;
             } else if (slideIdx >= 6 && slideIdx <= 11) {
+                if (slideIdx === 9 || slideIdx === 10) {
+                    const dual = document.querySelector('main section [data-shuangpin-dual-keyset="true"]');
+                    if (dual) anchorEl = dual;
+                }
                 const labelMap = {
                     6: ['输入速度', 'Speed'],
                     7: ['准确度', 'Accuracy'],
@@ -950,13 +967,15 @@ def measure_tour_spotlight_and_anchor(page: Page, slide_index: int) -> dict[str,
                     10: ['所有键位', 'All keys'],
                     11: ['当前字符', 'Current key'],
                 };
-                const targets = labelMap[slideIdx] || [];
-                const spans = Array.from(document.querySelectorAll('main section span'));
-                for (const sp of spans) {
-                    const clean = (sp.textContent || '').trim().replace(/[:：]\\s*$/, '');
-                    if (targets.includes(clean)) {
-                        anchorEl = slideIdx <= 8 ? sp.parentElement : (sp.nextElementSibling || sp.parentElement);
-                        break;
+                if (!anchorEl) {
+                    const targets = labelMap[slideIdx] || [];
+                    const spans = Array.from(document.querySelectorAll('main section span'));
+                    for (const sp of spans) {
+                        const clean = (sp.textContent || '').trim().replace(/[:：]\\s*$/, '');
+                        if (targets.includes(clean)) {
+                            anchorEl = slideIdx <= 8 ? sp.parentElement : (sp.nextElementSibling || sp.parentElement);
+                            break;
+                        }
                     }
                 }
             }
@@ -1365,6 +1384,13 @@ def read_practice_key_set(page: Page) -> dict[str, Any]:
     """Read unlocked/locked/forced/focused state from Practice Indicators KeySet & CurrentKey rows."""
     page.wait_for_function(
         """() => {
+            const dual = document.querySelector('main section [data-shuangpin-dual-keyset="true"]');
+            if (dual) {
+                const finRow = dual.querySelector('[data-shuangpin-keyset="final"]');
+                if (finRow && finRow.querySelectorAll('span[data-code-point]').length >= 26) {
+                    return true;
+                }
+            }
             const spans = Array.from(document.querySelectorAll('main section span'));
             for (const sp of spans) {
                 const clean = (sp.textContent || '').trim().replace(/[:：]\\s*$/, '');
@@ -1379,6 +1405,32 @@ def read_practice_key_set(page: Page) -> dict[str, Any]:
     )
     return page.evaluate(
         """() => {
+            const decodeChar = (cp) => String.fromCodePoint(
+                cp >= 0xE200 ? cp - 0xE200 : cp >= 0xE100 ? cp - 0xE100 : cp
+            );
+            const parseTileRow = (rowEl) => {
+                if (!rowEl) return [];
+                const out = [];
+                for (const el of Array.from(rowEl.querySelectorAll('span[data-code-point]'))) {
+                    const cp = parseInt(el.getAttribute('data-code-point') || '0', 10);
+                    const ch = decodeChar(cp);
+                    const isLocked = el.querySelector('svg') !== null;
+                    const cs = window.getComputedStyle(el);
+                    const td = (cs.textDecorationLine || cs.textDecoration || '').toLowerCase();
+                    const isForced = td.includes('underline');
+                    out.push({
+                        codePoint: cp,
+                        char: ch,
+                        label: (el.textContent || '').trim(),
+                        locked: isLocked,
+                        unlocked: !isLocked,
+                        forced: isForced,
+                        bg: cs.backgroundColor,
+                    });
+                }
+                return out;
+            };
+            const dualWrap = document.querySelector('main section [data-shuangpin-dual-keyset="true"]');
             const spans = Array.from(document.querySelectorAll('main section span'));
             let keySetEl = null;
             let currentKeyEl = null;
@@ -1390,32 +1442,17 @@ def read_practice_key_set(page: Page) -> dict[str, Any]:
                     currentKeyEl = sp.nextElementSibling;
                 }
             }
-            const keys = [];
-            const unlocked = [];
-            const locked = [];
-            const forced = [];
-            if (keySetEl) {
-                for (const el of Array.from(keySetEl.querySelectorAll('span[data-code-point]'))) {
-                    const cp = parseInt(el.getAttribute('data-code-point') || '0', 10);
-                    const ch = String.fromCodePoint(cp);
-                    const isLocked = el.querySelector('svg') !== null;
-                    const cs = window.getComputedStyle(el);
-                    const td = (cs.textDecorationLine || cs.textDecoration || '').toLowerCase();
-                    const isForced = td.includes('underline');
-                    keys.push({
-                        codePoint: cp,
-                        char: ch,
-                        label: (el.textContent || '').trim(),
-                        locked: isLocked,
-                        unlocked: !isLocked,
-                        forced: isForced,
-                        bg: cs.backgroundColor,
-                    });
-                    if (isLocked) locked.push(ch);
-                    else unlocked.push(ch);
-                    if (isForced) forced.push(ch);
-                }
-            }
+            const isDualShuangpin = Boolean(dualWrap);
+            const initialKeys = isDualShuangpin
+                ? parseTileRow(dualWrap.querySelector('[data-shuangpin-keyset="initial"]'))
+                : [];
+            const finalKeys = isDualShuangpin
+                ? parseTileRow(dualWrap.querySelector('[data-shuangpin-keyset="final"]'))
+                : [];
+            const keys = isDualShuangpin ? finalKeys : parseTileRow(keySetEl);
+            const unlocked = keys.filter(k => k.unlocked).map(k => k.char);
+            const locked = keys.filter(k => k.locked).map(k => k.char);
+            const forced = keys.filter(k => k.forced).map(k => k.char);
             let focusedChar = null;
             let currentKeyText = '';
             if (currentKeyEl) {
@@ -1423,10 +1460,13 @@ def read_practice_key_set(page: Page) -> dict[str, Any]:
                 const curSpan = currentKeyEl.querySelector('span[data-code-point]');
                 if (curSpan) {
                     const cp = parseInt(curSpan.getAttribute('data-code-point') || '0', 10);
-                    focusedChar = String.fromCodePoint(cp);
+                    focusedChar = decodeChar(cp);
                 }
             }
             return {
+                isDualShuangpin,
+                initialKeys,
+                finalKeys,
                 keys,
                 unlocked,
                 locked,

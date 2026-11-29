@@ -349,6 +349,8 @@
   "t_Settings": "设置",
   "t_Share_your_profile:": "分享你的资料：",
   "t_Show_statistics_for:": "显示统计数据：",
+  "t_Shuangpin_final_keys": "韵母键位",
+  "t_Shuangpin_initial_keys": "声母键位",
   "t_Shuffle_words": "洗字",
   "t_Signin_with_email": "通过电子邮件登录",
   "t_Signin_with_name": "使用 {name} 进行登录",

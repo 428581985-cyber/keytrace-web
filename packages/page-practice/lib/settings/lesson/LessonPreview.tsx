@@ -47,6 +47,8 @@ export function LessonPreview({
     hasKeyTraceData: hasKeyTraceResults(results),
   });
   const isKeytraceMode = lesson instanceof GuidedLesson && lesson.unlockAllKeys;
+  const shuangpinRoleState =
+    lesson instanceof GuidedLesson ? lesson.shuangpinRoleState : null;
   const { lessonKeys, textInput } = useMemo(() => {
     const effectiveResults =
       practiceMode === "standalone"
@@ -69,6 +71,14 @@ export function LessonPreview({
     );
     return { lessonKeys, textInput };
   }, [settings, lesson, results, layout.xid, lessonCategory, practiceMode]);
+  const focusedKey = lessonKeys.findFocusedKey();
+  const focusedRole =
+    shuangpinRoleState?.focusedRole != null &&
+    focusedKey != null &&
+    focusedKey.letter.codePoint ===
+      shuangpinRoleState.focusedRole.asciiCodePoint
+      ? shuangpinRoleState.focusedRole
+      : null;
   return (
     <FieldSet
       legend={formatMessage({
@@ -77,11 +87,33 @@ export function LessonPreview({
       })}
     >
       <div className={styles.root}>
-        <KeySetRow lessonKeys={lessonKeys} />
+        {shuangpinRoleState != null ? (
+          <div data-shuangpin-dual-keyset="true">
+            <KeySetRow
+              lessonKeys={shuangpinRoleState.initialLessonKeys}
+              label={formatMessage({
+                id: "t_Shuangpin_initial_keys",
+                defaultMessage: "Initial keys",
+              })}
+              dataRole="initial"
+            />
+            <KeySetRow
+              lessonKeys={shuangpinRoleState.finalLessonKeys}
+              label={formatMessage({
+                id: "t_Shuangpin_final_keys",
+                defaultMessage: "Final keys",
+              })}
+              dataRole="final"
+            />
+          </div>
+        ) : (
+          <KeySetRow lessonKeys={lessonKeys} />
+        )}
         {!isAsciiOnly && (
           <CurrentKeyRow
             lessonKeys={lessonKeys}
             allUnlockedMode={isKeytraceMode}
+            focusedKeyOverride={focusedRole?.lessonKey ?? null}
           />
         )}
         <div className={styles.text}>

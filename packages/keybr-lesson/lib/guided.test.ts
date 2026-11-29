@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, test } from "node:test";
 import {
+  decodeShuangpinSlotCodePoint,
   encodeShuangpinSlotCodePoint,
   type Language,
   Layout,
@@ -1958,10 +1959,30 @@ describe("adaptive key weighting and error-aware focus", () => {
         unlockAllKeys: true,
       });
       const lessonKeys = lesson.update(stats);
+      const roleState = lesson.shuangpinRoleState!;
       equal(lessonKeys.findFocusedKey()?.letter.codePoint, qCp);
-      equal(lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, qFinCp);
-      equal(lesson.shuangpinRoleState?.focusedRole?.role, "final");
-      equal(lesson.shuangpinRoleState?.focusedRole?.soundLabel, "iu");
+      equal(roleState.focusedRole?.slotCodePoint, qFinCp);
+      equal(roleState.focusedRole?.role, "final");
+      equal(roleState.focusedRole?.soundLabel, "iu");
+      equal(roleState.focusedRole?.lessonKey.isFocused, true);
+      equal(roleState.initialLessonKeys.letters.length, 23);
+      equal(roleState.finalLessonKeys.letters.length, 26);
+      equal(roleState.finalLessonKeys.find(qFinCp)?.letter.label, "Q");
+      equal(roleState.finalLessonKeys.find(qFinCp)?.isFocused, true);
+      equal(roleState.initialLessonKeys.find(qInitCp)?.letter.label, "Q");
+      equal(roleState.initialLessonKeys.find(qInitCp)?.isFocused, false);
+      for (const letter of [
+        ...roleState.initialLessonKeys.letters,
+        ...roleState.finalLessonKeys.letters,
+      ]) {
+        equal(/^[A-Z]$/.test(letter.label), true);
+      }
+      for (let i = 0; i < lessonKeys.letters.length; i++) {
+        const decoded = decodeShuangpinSlotCodePoint(
+          roleState.finalLessonKeys.letters[i].codePoint,
+        );
+        equal(decoded?.asciiCodePoint, lessonKeys.letters[i].codePoint);
+      }
 
       // Generated words ALL have Q at odd (final) index, never as bare initial word!
       const generated = lesson.generate(lessonKeys, LCG(11));

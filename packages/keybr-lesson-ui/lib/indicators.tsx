@@ -43,30 +43,40 @@ export const GaugeRow = memo(function GaugeRow({
 export const KeySetRow = memo(function KeySetRow({
   lessonKeys,
   names,
+  label,
+  dataRole,
+  getKeyTitle,
   onKeyHoverIn,
   onKeyHoverOut,
   onKeyClick,
 }: {
   lessonKeys: LessonKeys;
   names?: Names;
+  label?: string;
+  dataRole?: string;
+  getKeyTitle?: (key: LessonKey) => string | undefined;
   onKeyHoverIn?: (key: LessonKey, elem: Element) => void;
   onKeyHoverOut?: (key: LessonKey, elem: Element) => void;
   onKeyClick?: (key: LessonKey, elem: Element) => void;
 }) {
   const { formatMessage } = useIntl();
   return (
-    <div className={styles.row}>
+    <div className={styles.row} data-shuangpin-keyset={dataRole}>
       <Name
         className={styles.name}
-        name={formatMessage({
-          id: "t_All_keys",
-          defaultMessage: "All keys",
-        })}
+        name={
+          label ??
+          formatMessage({
+            id: "t_All_keys",
+            defaultMessage: "All keys",
+          })
+        }
       />
       <KeySet
         id={names?.keySet}
         className={styles.value}
         lessonKeys={lessonKeys}
+        getKeyTitle={getKeyTitle}
         onKeyHoverIn={onKeyHoverIn}
         onKeyHoverOut={onKeyHoverOut}
         onKeyClick={onKeyClick}
@@ -79,11 +89,13 @@ export const CurrentKeyRow = memo(function CurrentKeyRow({
   lessonKeys,
   names,
   allUnlockedMode = false,
+  focusedKeyOverride,
   roleBadge,
 }: {
   lessonKeys: LessonKeys;
   names?: Names;
   allUnlockedMode?: boolean;
+  focusedKeyOverride?: LessonKey | null;
   roleBadge?: ReactNode;
 }) {
   const { formatMessage } = useIntl();
@@ -101,6 +113,7 @@ export const CurrentKeyRow = memo(function CurrentKeyRow({
         className={styles.value}
         lessonKeys={lessonKeys}
         allUnlockedMode={allUnlockedMode}
+        focusedKeyOverride={focusedKeyOverride}
         roleBadge={roleBadge}
       />
     </div>

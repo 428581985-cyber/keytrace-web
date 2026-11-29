@@ -7,6 +7,7 @@ export const KeySet = ({
   id,
   className,
   lessonKeys,
+  getKeyTitle,
   onKeyHoverIn,
   onKeyHoverOut,
   onKeyClick,
@@ -14,6 +15,7 @@ export const KeySet = ({
   id?: string;
   className?: ClassName;
   lessonKeys: LessonKeys;
+  getKeyTitle?: (key: LessonKey) => string | undefined;
   onKeyHoverIn?: (key: LessonKey, elem: Element) => void;
   onKeyHoverOut?: (key: LessonKey, elem: Element) => void;
   onKeyClick?: (key: LessonKey, elem: Element) => void;
@@ -35,7 +37,11 @@ export const KeySet = ({
       }}
     >
       {[...lessonKeys].map((lessonKey) => (
-        <Key key={lessonKey.letter.codePoint} lessonKey={lessonKey} />
+        <Key
+          key={lessonKey.letter.codePoint}
+          lessonKey={lessonKey}
+          title={getKeyTitle?.(lessonKey)}
+        />
       ))}
     </span>
   );

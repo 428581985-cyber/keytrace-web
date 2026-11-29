@@ -866,6 +866,8 @@ def t1_f6_04_settings_font_selector_changes_en_text_font(
     ) as (_, page, _, _):
         page.goto(f"{base_url}/", wait_until="domcontentloaded")
         ensure_practice_language(page, "en")
+        default_ff = page.locator('main div[dir="ltr"]').first.evaluate("el => window.getComputedStyle(el).fontFamily")
+        assert "Nunito" in default_ff, f"Expected default EN font Nunito, got {default_ff!r}"
         open_settings(page)
         chosen = select_settings_font(page, r"^Roboto Mono$")
         assert chosen == "Roboto Mono"
@@ -2583,9 +2585,16 @@ def _read_indicator_state(page: Page) -> dict[str, Any]:
                     if (valEl) dailyGoalText = (valEl.textContent || '').trim();
                 }
             }
+            const dualWrap = document.querySelector('main section [data-shuangpin-dual-keyset="true"]');
+            if (dualWrap) {
+                keySetEl = dualWrap.querySelector('[data-shuangpin-keyset="final"]');
+            }
+            const decodeChar = (cp) => String.fromCodePoint(
+                cp >= 0xE200 ? cp - 0xE200 : cp >= 0xE100 ? cp - 0xE100 : cp
+            );
             const keySetChars = keySetEl
                 ? Array.from(keySetEl.querySelectorAll('span[data-code-point]')).map(el =>
-                    String.fromCodePoint(parseInt(el.getAttribute('data-code-point') || '0', 10))
+                    decodeChar(parseInt(el.getAttribute('data-code-point') || '0', 10))
                 )
                 : [];
             return {
@@ -3678,6 +3687,19 @@ def t1_f18_01_shuangpin_initial_final_role_split_keytrace_drill_and_profile_mast
             badge = page.locator('[data-shuangpin-role="final"]')
             expect(badge).to_be_visible(timeout=15000)
             expect(badge).to_have_attribute("data-shuangpin-sound", "iu")
+            expect(page.locator('[data-shuangpin-dual-keyset="true"]')).to_be_visible(timeout=10000)
+            zh_ks = read_practice_key_set(page)
+            assert zh_ks["isDualShuangpin"] is True, zh_ks
+            assert len(zh_ks["initialKeys"]) == 23, f"Expected 23 initial keys, got {len(zh_ks['initialKeys'])}"
+            assert len(zh_ks["finalKeys"]) == 26, f"Expected 26 final keys, got {len(zh_ks['finalKeys'])}"
+            for item in zh_ks["initialKeys"] + zh_ks["finalKeys"]:
+                assert re.fullmatch(r"[A-Z]", item["label"]), f"Unexpected dual key tile label: {item}"
+            q_init_tile = next(t for t in zh_ks["initialKeys"] if t["char"] == "q")
+            q_fin_tile = next(t for t in zh_ks["finalKeys"] if t["char"] == "q")
+            c_init_tile = next(t for t in zh_ks["initialKeys"] if t["char"] == "c")
+            c_fin_tile = next(t for t in zh_ks["finalKeys"] if t["char"] == "c")
+            assert q_init_tile["bg"] != q_fin_tile["bg"], (q_init_tile, q_fin_tile)
+            assert c_init_tile["bg"] != c_fin_tile["bg"], (c_init_tile, c_fin_tile)
 
             # Verify inline roleBadge does not exceed Key tile height and ZH->EN toggle shift stays <= 1.0px
             badge_check = page.evaluate(
@@ -3695,13 +3717,17 @@ def t1_f18_01_shuangpin_initial_final_role_split_keytrace_drill_and_profile_mast
             zh_boxes = measure_practice_boxes(page)
             ensure_practice_language(page, "en")
             page.locator('[data-shuangpin-role]').wait_for(state="detached", timeout=10000)
+            expect(page.locator('[data-shuangpin-dual-keyset="true"]')).to_have_count(0)
+            en_ff = page.locator('main div[dir="ltr"]').first.evaluate("el => window.getComputedStyle(el).fontFamily")
+            assert "Nunito" in en_ff, f"Expected EN font fallback to Nunito, got {en_ff!r}"
             en_boxes = measure_practice_boxes(page)
             delta = max_chrome_delta(zh_boxes, en_boxes)
             assert delta <= 1.0, f"ZH->EN roleBadge layout shift {delta:.2f}px > 1.0px ({zh_boxes} -> {en_boxes})"
 
-            # Switch back to ZH -> verify inline role badge returns and physical key set stays 26 ASCII keys
+            # Switch back to ZH -> verify inline role badge and dual keyset return
             ensure_practice_language(page, "zh")
             expect(page.locator('[data-shuangpin-role="final"]')).to_be_visible(timeout=10000)
+            expect(page.locator('[data-shuangpin-dual-keyset="true"]')).to_be_visible(timeout=10000)
 
             # Visit /profile -> verify 23+26 dual-role mastery matrix renders alongside intact 26 physical 58px tiles
             page.goto(f"{iso_url}/profile", wait_until="domcontentloaded")

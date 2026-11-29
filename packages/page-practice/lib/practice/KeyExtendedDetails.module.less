@@ -2,6 +2,22 @@
   padding: 1rem;
 }
 
+.activeRoleBadge {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  margin-inline-start: 0.5rem;
+  padding-inline: 0.45rem;
+  padding-block: 0.15rem;
+  border: var(--separator-border);
+  border-radius: 0.2rem;
+  color: var(--Value-color);
+  font-family: var(--value-font-family);
+  font-size: 0.9rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
 .roleSplit {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
@@ -14,6 +30,11 @@
   padding-block: 0.45rem;
   border: var(--separator-border);
   border-radius: 0.25rem;
+}
+
+.roleCardActive {
+  border-color: var(--Value-color);
+  box-shadow: inset 0 0 0 1px var(--Value-color);
 }
 
 .roleTitle {
