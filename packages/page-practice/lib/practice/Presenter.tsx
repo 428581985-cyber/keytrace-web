@@ -15,7 +15,8 @@ import {
 } from "@keybr/textinput-events";
 import { TextArea } from "@keybr/textinput-ui";
 import { type Focusable, Zoomer, ZoomerSuspendedContext } from "@keybr/widget";
-import { createRef, PureComponent, type ReactNode } from "react";
+import { clsx } from "clsx";
+import { createRef, PureComponent } from "react";
 import { Controls } from "./Controls.tsx";
 import { Indicators } from "./Indicators.tsx";
 import { DeferredKeyboardPresenter } from "./KeyboardPresenter.tsx";
@@ -124,112 +125,61 @@ export class Presenter extends PureComponent<Props, State> {
     const zh = isZhLayout(layout);
     const scheme = getZhSchemeFromLayout(layout) ?? "zh-sp";
 
-    switch (view) {
-      case View.Normal:
-        return (
-          <NormalLayout
-            state={state}
-            focus={tour || focus}
-            depressedKeys={depressedKeys}
-            toggledKeys={ModifierState.modifiers}
-            controls={
-              <Controls
-                onChangeView={handleChangeView}
-                onResetLesson={handleResetLesson}
-                onSkipLesson={handleSkipLesson}
-                onHelp={handleHelp}
+    const showIndicators = view === View.Normal || view === View.Compact;
+    const showKeyboard = view === View.Normal;
+
+    return (
+      <Screen>
+        <div
+          className={clsx(!showIndicators && styles.indicators_hidden)}
+          aria-hidden={!showIndicators || undefined}
+          inert={!showIndicators || undefined}
+        >
+          <Zoomer id="Indicators/Normal" suspended={!showIndicators}>
+            <Indicators state={state} hidden={!showIndicators} />
+          </Zoomer>
+        </div>
+        <div id={names.textInput} className={styles.textInput}>
+          <Zoomer id="TextArea/Normal">
+            <TextArea
+              focusRef={this.focusRef}
+              settings={state.textDisplaySettings}
+              zh={zh}
+              scheme={zh ? scheme : undefined}
+              lines={lines}
+              size="X0"
+              demo={tour}
+              onFocus={handleFocus}
+              onBlur={handleBlur}
+              onKeyDown={handleKeyDown}
+              onKeyUp={handleKeyUp}
+              onInput={handleInput}
+            />
+          </Zoomer>
+        </div>
+        {showKeyboard && (
+          <div id={names.keyboard} className={styles.keyboard}>
+            <Zoomer id="Keyboard/Normal">
+              <DeferredKeyboardPresenter
+                keyboard={state.lesson.keyboard}
+                focus={tour || focus}
+                depressedKeys={depressedKeys}
+                toggledKeys={ModifierState.modifiers}
+                suffix={state.suffix}
+                lastLesson={state.lastLesson}
               />
-            }
-            textInput={
-              <Zoomer id="TextArea/Normal">
-                <TextArea
-                  focusRef={this.focusRef}
-                  settings={state.textDisplaySettings}
-                  zh={zh}
-                  scheme={zh ? scheme : undefined}
-                  lines={lines}
-                  size="X0"
-                  demo={tour}
-                  onFocus={handleFocus}
-                  onBlur={handleBlur}
-                  onKeyDown={handleKeyDown}
-                  onKeyUp={handleKeyUp}
-                  onInput={handleInput}
-                />
-              </Zoomer>
-            }
-            tour={tour && <PracticeTour onClose={handleTourClose} />}
-          />
-        );
-      case View.Compact:
-        return (
-          <CompactLayout
-            state={state}
-            focus={tour || focus}
-            depressedKeys={depressedKeys}
-            controls={
-              <Controls
-                onChangeView={handleChangeView}
-                onResetLesson={handleResetLesson}
-                onSkipLesson={handleSkipLesson}
-                onHelp={handleHelp}
-              />
-            }
-            textInput={
-              <Zoomer id="TextArea/Compact">
-                <TextArea
-                  focusRef={this.focusRef}
-                  settings={state.textDisplaySettings}
-                  zh={zh}
-                  scheme={zh ? scheme : undefined}
-                  lines={lines}
-                  size="X1"
-                  demo={tour}
-                  onFocus={handleFocus}
-                  onBlur={handleBlur}
-                  onKeyDown={handleKeyDown}
-                  onKeyUp={handleKeyUp}
-                  onInput={handleInput}
-                />
-              </Zoomer>
-            }
-          />
-        );
-      case View.Bare:
-        return (
-          <BareLayout
-            state={state}
-            focus={tour || focus}
-            depressedKeys={depressedKeys}
-            controls={
-              <Controls
-                onChangeView={handleChangeView}
-                onResetLesson={handleResetLesson}
-                onSkipLesson={handleSkipLesson}
-                onHelp={handleHelp}
-              />
-            }
-            textInput={
-              <Zoomer id="TextArea/Bare">
-                <TextArea
-                  focusRef={this.focusRef}
-                  settings={state.textDisplaySettings}
-                  zh={zh}
-                  scheme={zh ? scheme : undefined}
-                  lines={lines}
-                  size="X2"
-                  demo={tour}
-                  onFocus={handleFocus}
-                  onBlur={handleBlur}
-                  onKeyDown={handleKeyDown}
-                  onKeyUp={handleKeyUp}
-                  onInput={handleInput}
-                />
-              </Zoomer>
-            }
-          />
-        );
-    }
+            </Zoomer>
+          </div>
+        )}
+        <Controls
+          onChangeView={handleChangeView}
+          onResetLesson={handleResetLesson}
+          onSkipLesson={handleSkipLesson}
+          onHelp={handleHelp}
+        />
+        {tour && <PracticeTour onClose={handleTourClose} />}
+      </Screen>
+    );
   }
 
   handleResetLesson = () => {
@@ -347,92 +297,4 @@ export class Presenter extends PureComponent<Props, State> {
       },
     );
   };
-}
-
-function NormalLayout({
-  state,
-  focus,
-  depressedKeys,
-  toggledKeys,
-  controls,
-  textInput,
-  tour,
-}: {
-  readonly state: LessonState;
-  readonly focus: boolean;
-  readonly depressedKeys: readonly string[];
-  readonly toggledKeys: readonly string[];
-  readonly controls: ReactNode;
-  readonly textInput: ReactNode;
-  readonly tour: ReactNode;
-}) {
-  return (
-    <Screen>
-      <Zoomer id="Indicators/Normal">
-        <Indicators state={state} />
-      </Zoomer>
-      <div id={names.textInput} className={styles.textInput_normal}>
-        {textInput}
-      </div>
-      <div id={names.keyboard} className={styles.keyboard}>
-        <Zoomer id="Keyboard/Normal">
-          <DeferredKeyboardPresenter
-            keyboard={state.lesson.keyboard}
-            focus={focus}
-            depressedKeys={depressedKeys}
-            toggledKeys={toggledKeys}
-            suffix={state.suffix}
-            lastLesson={state.lastLesson}
-          />
-        </Zoomer>
-      </div>
-      {controls}
-      {tour}
-    </Screen>
-  );
-}
-
-function CompactLayout({
-  state,
-  controls,
-  textInput,
-}: {
-  readonly state: LessonState;
-  readonly focus: boolean;
-  readonly depressedKeys: readonly string[];
-  readonly controls: ReactNode;
-  readonly textInput: ReactNode;
-}) {
-  return (
-    <Screen>
-      <Zoomer id="Indicators/Compact">
-        <Indicators state={state} />
-      </Zoomer>
-      <div id={names.textInput} className={styles.textInput_compact}>
-        {textInput}
-      </div>
-      {controls}
-    </Screen>
-  );
-}
-
-function BareLayout({
-  state,
-  controls,
-  textInput,
-}: {
-  readonly state: LessonState;
-  readonly focus: boolean;
-  readonly depressedKeys: readonly string[];
-  readonly controls: ReactNode;
-  readonly textInput: ReactNode;
-}) {
-  return (
-    <Screen>
-      <div id={names.textInput} className={styles.textInput_bare}>
-        {textInput}
-      </div>
-      {controls}
-    </Screen>
-  );
 }

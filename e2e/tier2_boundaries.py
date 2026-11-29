@@ -215,7 +215,7 @@ def t2_f2_02_bare_view_zh_en_toggle_layout_shift_le_1px(
         page.goto(f"{base_url}/", wait_until="domcontentloaded")
         ensure_practice_language(page, "zh")
         assert get_practice_view(page) == VIEW_BARE
-        expect(page.locator('main section :text("衡量标准")')).to_have_count(0)
+        expect(page.locator('main section :text("衡量标准")')).to_be_hidden()
         before = measure_practice_boxes(page)
         ensure_practice_language(page, "en")
         page.wait_for_timeout(120)
@@ -358,8 +358,8 @@ def t2_f3_04_tour_preserves_zoomer_storage_on_compact_view_across_reload(
     browser: Browser, base_url: str, keytrace_dir: str | None = None
 ) -> None:
     seeded_zoom = {
-        "Indicators/Compact": {"x": 15, "y": 10, "zoom": 1.1},
-        "TextArea/Compact": {"x": -10, "y": 15, "zoom": 0.95},
+        "Indicators/Normal": {"x": 15, "y": 10, "zoom": 1.1},
+        "TextArea/Normal": {"x": -10, "y": 15, "zoom": 0.95},
     }
     with open_context(
         browser,
@@ -385,8 +385,8 @@ def t2_f3_04_tour_preserves_zoomer_storage_on_compact_view_across_reload(
         page.reload(wait_until="domcontentloaded")
         wait_for_practice_ready(page)
         reloaded_storage = get_zoomer_positions(page) or {}
-        assert "Indicators/Compact" in reloaded_storage
-        assert reloaded_storage["Indicators/Compact"]["zoom"] != 1
+        assert "Indicators/Normal" in reloaded_storage
+        assert reloaded_storage["Indicators/Normal"]["zoom"] != 1
 
 
 def t2_f3_05_view_cycle_normal_compact_bare_normal_after_tour(

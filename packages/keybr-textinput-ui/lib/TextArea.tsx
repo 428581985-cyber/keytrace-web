@@ -14,7 +14,6 @@ import {
 } from "@keybr/textinput-events";
 import {
   type Focusable,
-  useHotkeys,
   useWindowEvent,
   type ZoomableProps,
 } from "@keybr/widget";
@@ -91,10 +90,26 @@ export function TextArea({
       setElementCursor(element, "default");
     }
   });
-  useHotkeys({
-    ["Enter"]: () => {
-      innerRef.current?.focus();
-    },
+  useWindowEvent("keydown", (event) => {
+    if (
+      event.defaultPrevented ||
+      event.key !== "Enter" ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    ) {
+      return;
+    }
+    if (
+      event.target instanceof Element &&
+      event.target.closest("button, a, input, select, textarea, label") != null
+    ) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    innerRef.current?.focus();
   });
   const handleFocus = useCallback(() => {
     setFocus(true);

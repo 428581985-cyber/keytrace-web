@@ -26,9 +26,11 @@ export const Indicators = memo(function Indicators({
     streakList,
     dailyGoal,
   },
+  hidden = false,
   moving = false,
 }: {
   readonly state: LessonState;
+  readonly hidden?: boolean;
 } & ZoomableProps): ReactNode {
   const { settings } = useSettings();
   const pageData = useContext(PageDataContext);
@@ -46,7 +48,7 @@ export const Indicators = memo(function Indicators({
   const [state, setState] = useState<State>({ type: "hidden" });
   useEffect(() => {
     const tasks = new Tasks();
-    if (moving) {
+    if (moving || hidden) {
       if (state.type !== "hidden") {
         tasks.delayed(0, () => {
           setState({ type: "hidden" });
@@ -71,7 +73,7 @@ export const Indicators = memo(function Indicators({
     return () => {
       tasks.cancelAll();
     };
-  }, [state, moving]);
+  }, [state, moving, hidden]);
   return (
     <div id={names.indicators} className={styles.indicators}>
       <GaugeRow summaryStats={summaryStats} names={names} />
@@ -79,7 +81,7 @@ export const Indicators = memo(function Indicators({
         lessonKeys={lessonKeys}
         names={names}
         onKeyHoverIn={(key, elem) => {
-          if (!moving) {
+          if (!moving && !hidden) {
             setState({ type: "visible-in", key, elem });
           }
         }}
@@ -105,6 +107,7 @@ export const Indicators = memo(function Indicators({
       )}
       {showKeytracePill && <KeyTracePracticePill />}
       {!moving &&
+        !hidden &&
         (state.type === "visible" || state.type === "visible-out") && (
           <Portal>
             <Popup

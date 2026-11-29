@@ -8,7 +8,7 @@ import {
   usePreferredColorScheme,
 } from "@keybr/themes";
 import { useFullscreen } from "@keybr/widget";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 export function ThemeProvider({ children }: { readonly children: ReactNode }) {
   const fullscreenTarget =
@@ -17,9 +17,15 @@ export function ThemeProvider({ children }: { readonly children: ReactNode }) {
     document.documentElement;
 
   const [fullscreenState, toggleFullscreen] = useFullscreen(fullscreenTarget);
-  const [{ color, font }, setPrefs] = useState(() => readPrefs());
+  const [prefs, setPrefs] = useState(() => readPrefs());
+  const { color, font } = prefs;
+  const prefsRef = useRef(prefs);
   const [hash, setHash] = useState(0);
   usePreferredColorScheme();
+
+  useEffect(() => {
+    prefsRef.current = prefs;
+  }, [prefs]);
 
   useEffect(() => {
     if (color === "custom") {
@@ -44,21 +50,32 @@ export function ThemeProvider({ children }: { readonly children: ReactNode }) {
         hash,
         toggleFullscreen,
         switchColor: (id) => {
-          const prefs = new ThemePrefs({ color: id, font });
+          const prefs = new ThemePrefs({
+            color: id,
+            font: prefsRef.current.font,
+          });
+          prefsRef.current = prefs;
+          if (id !== "custom") {
+            clearTheme();
+          }
           switchTheme(prefs);
           setPrefs(prefs);
-          setHash(hash + 1);
+          setHash((prev) => prev + 1);
           storePrefs(prefs);
         },
         switchFont: (id) => {
-          const prefs = new ThemePrefs({ color, font: id });
+          const prefs = new ThemePrefs({
+            color: prefsRef.current.color,
+            font: id,
+          });
+          prefsRef.current = prefs;
           switchTheme(prefs);
           setPrefs(prefs);
-          setHash(hash + 1);
+          setHash((prev) => prev + 1);
           storePrefs(prefs);
         },
         refresh: () => {
-          setHash(hash + 1);
+          setHash((prev) => prev + 1);
         },
       }}
     >

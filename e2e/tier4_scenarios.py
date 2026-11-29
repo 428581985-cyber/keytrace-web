@@ -184,7 +184,7 @@ def t4_03_customized_workspace_full_12_slide_tour_and_resume_typing(
         page.wait_for_timeout(150)
 
         pre_storage = get_zoomer_positions(page) or {}
-        assert "Indicators/Compact" in pre_storage, f"Expected Indicators/Compact in zoomer storage: {pre_storage}"
+        assert "Indicators/Normal" in pre_storage, f"Expected Indicators/Normal in zoomer storage: {pre_storage}"
         pre_styles = read_zoomer_styles(page)
 
         page.evaluate("() => window.scrollTo(0, 120)")

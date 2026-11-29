@@ -133,7 +133,7 @@ test("help tutorial saves Compact view, scroll, and Zoomer positions, resets to 
           "prefs.practice.view",
         );
 
-        // Drag Indicators/Compact Zoomer to a custom position.
+        // Drag Indicators/Normal Zoomer to a custom position.
         const indicators = r.container.querySelector(`#${names.indicators}`)!;
         const compactZoomerRoot = indicators.parentElement!;
         fireEvent.mouseDown(indicators);
@@ -244,19 +244,24 @@ test("isNew auto-open from Bare view switches to Normal and restores Bare on clo
       );
 
       try {
-        // Auto-opened into NormalLayout with tour active and scroll reset to (0, 0).
+        // Auto-opened with tour active and scroll reset to (0, 0).
         isNotNull(r.container.querySelector(`#${names.keyboard}`));
-        isNotNull(r.container.querySelector(`#${names.indicators}`));
+        const indicatorsWrapper = r.container.querySelector(
+          `#${names.indicators}`,
+        )!.parentElement!.parentElement!;
+        equal(indicatorsWrapper.getAttribute("aria-hidden"), null);
+        equal(indicatorsWrapper.hasAttribute("inert"), false);
         includes(
           document.getElementById(PortalContainer.id)!.textContent!,
           "Learn to Type Faster",
         );
         equal(window.scrollY, 0);
 
-        // Close tour -> restores BareLayout (#id_indicators and #id_keyboard absent) and scroll.
+        // Close tour -> restores Bare view (#id_keyboard absent, indicators hidden & inert) and scroll.
         fireEvent.keyDown(document, { key: "Escape" });
-        isNull(r.container.querySelector(`#${names.indicators}`));
         isNull(r.container.querySelector(`#${names.keyboard}`));
+        equal(indicatorsWrapper.getAttribute("aria-hidden"), "true");
+        equal(indicatorsWrapper.hasAttribute("inert"), true);
         equal(window.scrollY, 180);
       } finally {
         r.unmount();
@@ -331,6 +336,83 @@ test("batched double-close of help tutorial preserves saved Compact view and scr
     });
   } finally {
     cleanupPortal();
+    window.localStorage.clear();
+  }
+});
+
+test("switching view hides sections in place without remounting or resizing shared elements", () => {
+  window.localStorage.clear();
+  const state = makeState(false);
+  const keyboard = state.lesson.keyboard;
+
+  const r = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext initialSettings={state.settings}>
+        <KeyboardContext.Provider value={keyboard}>
+          <Presenter
+            state={state}
+            lines={state.lines}
+            depressedKeys={[]}
+            onResetLesson={() => {}}
+            onSkipLesson={() => {}}
+            onKeyDown={() => {}}
+            onKeyUp={() => {}}
+            onInput={() => {}}
+          />
+        </KeyboardContext.Provider>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    const viewButton = r.getByTitle("Switch the current interface layout.");
+    const textInputEl = r.container.querySelector(`#${names.textInput}`)!;
+    const indicatorsEl = r.container.querySelector(`#${names.indicators}`)!;
+    const indicatorsZoomerRoot = indicatorsEl.parentElement!;
+    const indicatorsWrapper = indicatorsZoomerRoot.parentElement!;
+
+    // Drag Indicators Zoomer in Normal view from its current offset.
+    const startLeft = parseInt(indicatorsZoomerRoot.style.left || "0", 10);
+    const startTop = parseInt(indicatorsZoomerRoot.style.top || "0", 10);
+    fireEvent.mouseDown(indicatorsEl);
+    fireEvent.mouseMove(document, { movementX: 25, movementY: 15 });
+    fireEvent.mouseUp(document);
+    equal(indicatorsZoomerRoot.style.left, `${startLeft + 25}px`);
+    equal(indicatorsZoomerRoot.style.top, `${startTop + 15}px`);
+
+    // Normal -> Compact: keyboard unmounted, textInput & indicators same DOM node, offset intact.
+    fireEvent.click(viewButton);
+    isNull(r.container.querySelector(`#${names.keyboard}`));
+    equal(r.container.querySelector(`#${names.textInput}`), textInputEl);
+    equal(r.container.querySelector(`#${names.indicators}`), indicatorsEl);
+    equal(indicatorsWrapper.getAttribute("aria-hidden"), null);
+    equal(indicatorsWrapper.hasAttribute("inert"), false);
+    equal(indicatorsZoomerRoot.style.left, `${startLeft + 25}px`);
+    equal(indicatorsZoomerRoot.style.top, `${startTop + 15}px`);
+    isNull(textInputEl.querySelector('[class*="size_X1"]'));
+    isNull(textInputEl.querySelector('[class*="size_X2"]'));
+
+    // Compact -> Bare: indicators hidden & inert in place, textInput untouched.
+    fireEvent.click(viewButton);
+    isNull(r.container.querySelector(`#${names.keyboard}`));
+    equal(r.container.querySelector(`#${names.textInput}`), textInputEl);
+    equal(r.container.querySelector(`#${names.indicators}`), indicatorsEl);
+    equal(indicatorsWrapper.getAttribute("aria-hidden"), "true");
+    equal(indicatorsWrapper.hasAttribute("inert"), true);
+    isNull(textInputEl.querySelector('[class*="size_X1"]'));
+    isNull(textInputEl.querySelector('[class*="size_X2"]'));
+
+    // Bare -> Normal: keyboard restored, indicators visible with preserved Zoomer offset.
+    fireEvent.click(viewButton);
+    isNotNull(r.container.querySelector(`#${names.keyboard}`));
+    equal(r.container.querySelector(`#${names.textInput}`), textInputEl);
+    equal(r.container.querySelector(`#${names.indicators}`), indicatorsEl);
+    equal(indicatorsWrapper.getAttribute("aria-hidden"), null);
+    equal(indicatorsWrapper.hasAttribute("inert"), false);
+    equal(indicatorsZoomerRoot.style.left, `${startLeft + 25}px`);
+    equal(indicatorsZoomerRoot.style.top, `${startTop + 15}px`);
+  } finally {
+    r.unmount();
     window.localStorage.clear();
   }
 });

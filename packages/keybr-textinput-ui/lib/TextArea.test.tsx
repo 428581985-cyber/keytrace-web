@@ -71,3 +71,47 @@ test("render text with line template", () => {
 
   r.unmount();
 });
+
+test("Enter focuses TextArea from body without hijacking focused buttons", () => {
+  const r = render(
+    <div>
+      <button type="button">Theme</button>
+      <IntlProvider locale="en">
+        <TextArea
+          settings={textDisplaySettings}
+          lines={{ text: "abc", lines: [toLine("abc")] }}
+        />
+      </IntlProvider>
+    </div>,
+  );
+
+  try {
+    const button = r.container.querySelector("button")!;
+    button.focus();
+    equal(document.activeElement, button);
+
+    const btnEnter = new window.KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    const notCancelled = button.dispatchEvent(btnEnter);
+    equal(notCancelled, true);
+    equal(document.activeElement === button, true);
+
+    button.blur();
+    const bodyEnter = new window.KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    const bodyNotCancelled = document.body.dispatchEvent(bodyEnter);
+    equal(bodyNotCancelled, false);
+    const inputEl = r.container.querySelector(
+      '[role="textbox"], textarea, input',
+    );
+    equal(inputEl != null && document.activeElement === inputEl, true);
+  } finally {
+    r.unmount();
+  }
+});

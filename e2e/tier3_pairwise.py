@@ -182,7 +182,7 @@ def t3_04_f2_f6_settings_font_plus_zh_en_toggle_stability(
 def t3_05_f3_f5_dark_theme_tour_with_bare_view_and_zoomer_restore(
     browser: Browser, base_url: str, keytrace_dir: str | None = None
 ) -> None:
-    seeded_zoom = {"TextArea/Bare": {"x": -14, "y": 16, "zoom": 0.9}}
+    seeded_zoom = {"TextArea/Normal": {"x": -14, "y": 16, "zoom": 0.9}}
     with open_context(
         browser,
         base_url,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import math
 import re
 import time
 from pathlib import Path
@@ -28,6 +29,7 @@ from harness import (
     get_settings_storage,
     get_theme_button,
     get_toolbar_buttons,
+    get_view_switch_button,
     get_zoomer_positions,
     has_keytrace_mode_setting,
     http_get_json,
@@ -484,13 +486,13 @@ def t1_f3_02_bare_view_reset_and_restore_via_finish_close(
         page.goto(f"{base_url}/", wait_until="domcontentloaded")
         wait_for_practice_ready(page)
         assert get_practice_view(page) == VIEW_BARE
-        expect(page.locator('main section :text("衡量标准")')).to_have_count(0)
+        expect(page.locator('main section :text("衡量标准")')).to_be_hidden()
         expect(page.locator(kb_selector)).to_have_count(0)
 
         # Trigger click without Playwright auto-scrolling viewport away from pre_scroll
         get_help_button(page).evaluate("el => el.click()")
         assert is_tour_open(page)
-        expect(page.locator('main section :text("衡量标准")')).to_have_count(1)
+        expect(page.locator('main section :text("衡量标准")')).to_be_visible()
         expect(page.locator(kb_selector)).to_have_count(1)
 
         next_btn = page.locator('main a:has-text("下一个"), main a:has-text("Next")').first
@@ -503,7 +505,7 @@ def t1_f3_02_bare_view_reset_and_restore_via_finish_close(
 
         assert not is_tour_open(page)
         assert get_practice_view(page) == VIEW_BARE
-        expect(page.locator('main section :text("衡量标准")')).to_have_count(0)
+        expect(page.locator('main section :text("衡量标准")')).to_be_hidden()
         expect(page.locator(kb_selector)).to_have_count(0)
 
 
@@ -2417,6 +2419,182 @@ def t1_f14_05_time_decay_mastery_recovery_and_v5_keytrace_calibration(
             created_file.unlink(missing_ok=True)
 
 
+def _measure_view_switch_geometry(page: Page) -> dict[str, Any]:
+    return page.evaluate(
+        """() => {
+            const rect = (el) => {
+                if (!el) return null;
+                const r = el.getBoundingClientRect();
+                return { x: r.x, y: r.y, width: r.width, height: r.height };
+            };
+            const sec = document.querySelector('main section');
+            const indicatorsWrapper = sec ? sec.firstElementChild : null;
+            const grpBtn0 = document.querySelector('main [role="group"] button:nth-of-type(1)');
+            const controls = grpBtn0 ? grpBtn0.closest('div')?.parentElement : null;
+            const taInput = document.querySelector('main [role="textbox"], main textarea');
+            const textAreaBox = taInput ? taInput.closest('section > div') : null;
+            const textNode = document.querySelector('main [data-scheme] span, main div[dir="ltr"] span');
+            const kbSvg = document.querySelector('main section svg[height="23rem"]');
+            return {
+                controls: rect(controls),
+                indicators: rect(indicatorsWrapper),
+                indicatorsVisibility: indicatorsWrapper ? getComputedStyle(indicatorsWrapper).visibility : null,
+                indicatorsAriaHidden: indicatorsWrapper ? indicatorsWrapper.getAttribute('aria-hidden') : null,
+                indicatorsInert: indicatorsWrapper ? indicatorsWrapper.hasAttribute('inert') : false,
+                textArea: rect(textAreaBox),
+                textFontSize: textNode ? getComputedStyle(textNode).fontSize : null,
+                keyboardVisible: kbSvg !== null,
+            };
+        }"""
+    )
+
+
+def _assert_rect_close(a: dict[str, Any] | None, b: dict[str, Any] | None, label: str) -> None:
+    assert a is not None and b is not None, f"Missing rect for {label}: a={a}, b={b}"
+    for field in ("x", "y", "width", "height"):
+        delta = abs(float(a[field]) - float(b[field]))
+        assert delta <= 1.0, f"{label}.{field} shifted by {delta:.2f}px (a={a}, b={b})"
+
+
+def t1_f14_06_view_switch_hides_sections_in_place_without_shifting_elements(
+    browser: Browser, base_url: str, keytrace_dir: str | None = None
+) -> None:
+    with open_context(
+        browser,
+        base_url,
+        viewport={"width": 1699, "height": 935},
+        settings={"keyboard.language": "zh-sp", "keyboard.layout": "zh-sp"},
+        practice_view=VIEW_NORMAL,
+    ) as (_, page, _, _):
+        page.goto(f"{base_url}/", wait_until="domcontentloaded")
+        for lang in ("zh", "en"):
+            ensure_practice_language(page, lang)
+            assert get_practice_view(page) == VIEW_NORMAL
+
+            base = _measure_view_switch_geometry(page)
+            assert base["keyboardVisible"] is True
+            assert base["indicatorsVisibility"] == "visible"
+            assert base["indicatorsAriaHidden"] is None
+            assert base["indicatorsInert"] is False
+
+            # Normal -> Compact: keyboard hidden, shared elements stay in place & same font size.
+            get_view_switch_button(page).click()
+            assert get_practice_view(page) == VIEW_COMPACT
+            cmp_geo = _measure_view_switch_geometry(page)
+            assert cmp_geo["keyboardVisible"] is False
+            assert cmp_geo["indicatorsVisibility"] == "visible"
+            assert cmp_geo["indicatorsAriaHidden"] is None
+            assert cmp_geo["indicatorsInert"] is False
+            assert cmp_geo["textFontSize"] == base["textFontSize"]
+            _assert_rect_close(base["controls"], cmp_geo["controls"], f"{lang}.compact.controls")
+            _assert_rect_close(base["indicators"], cmp_geo["indicators"], f"{lang}.compact.indicators")
+            _assert_rect_close(base["textArea"], cmp_geo["textArea"], f"{lang}.compact.textArea")
+
+            # Compact -> Bare: indicators hidden & inert, controls + textArea stay in place & same font size.
+            get_view_switch_button(page).click()
+            assert get_practice_view(page) == VIEW_BARE
+            bare_geo = _measure_view_switch_geometry(page)
+            assert bare_geo["keyboardVisible"] is False
+            assert bare_geo["indicatorsVisibility"] == "hidden"
+            assert bare_geo["indicatorsAriaHidden"] == "true"
+            assert bare_geo["indicatorsInert"] is True
+            assert bare_geo["textFontSize"] == base["textFontSize"]
+            _assert_rect_close(base["controls"], bare_geo["controls"], f"{lang}.bare.controls")
+            _assert_rect_close(base["textArea"], bare_geo["textArea"], f"{lang}.bare.textArea")
+
+            # Bare -> Normal: keyboard & indicators restored with 0px shift.
+            get_view_switch_button(page).click()
+            assert get_practice_view(page) == VIEW_NORMAL
+            norm_geo = _measure_view_switch_geometry(page)
+            assert norm_geo["keyboardVisible"] is True
+            assert norm_geo["indicatorsVisibility"] == "visible"
+            assert norm_geo["indicatorsAriaHidden"] is None
+            assert norm_geo["indicatorsInert"] is False
+            assert norm_geo["textFontSize"] == base["textFontSize"]
+            _assert_rect_close(base["controls"], norm_geo["controls"], f"{lang}.restored.controls")
+            _assert_rect_close(base["indicators"], norm_geo["indicators"], f"{lang}.restored.indicators")
+            _assert_rect_close(base["textArea"], norm_geo["textArea"], f"{lang}.restored.textArea")
+
+
+def t1_f14_07_theme_toggle_triggers_circular_view_transition_from_button(
+    browser: Browser, base_url: str, keytrace_dir: str | None = None
+) -> None:
+    with open_context(
+        browser,
+        base_url,
+        viewport={"width": 1699, "height": 935},
+        settings={"keyboard.language": "zh-sp"},
+        prefs_cookie={"color": "light", "font": "open-sans"},
+    ) as (ctx, page, _, _):
+        ctx.add_init_script(
+            """(() => {
+                window.__vtCalls = 0;
+                window.__vtAnimLogs = [];
+                const origVT = document.startViewTransition?.bind(document);
+                if (origVT) {
+                    document.startViewTransition = function(cb) {
+                        window.__vtCalls += 1;
+                        return origVT(cb);
+                    };
+                }
+                const origAnimate = Element.prototype.animate;
+                Element.prototype.animate = function(keyframes, options) {
+                    if (
+                        this === document.documentElement &&
+                        options &&
+                        options.pseudoElement === '::view-transition-new(root)'
+                    ) {
+                        window.__vtAnimLogs.push({
+                            clipPath: keyframes && keyframes.clipPath ? keyframes.clipPath : null,
+                            duration: options.duration,
+                            pseudoElement: options.pseudoElement,
+                        });
+                    }
+                    return origAnimate.call(this, keyframes, options);
+                };
+            })();"""
+        )
+        page.goto(f"{base_url}/", wait_until="domcontentloaded")
+        wait_for_practice_ready(page)
+        btn = get_theme_button(page)
+        box = btn.bounding_box()
+        assert box is not None
+        bx = box["x"] + box["width"] / 2.0
+        by = box["y"] + box["height"] / 2.0
+        expected_r = math.hypot(max(bx, 1699.0 - bx), max(by, 935.0 - by))
+
+        # Mouse click light -> dark triggers View Transition clipPath animation centered on button.
+        btn.click()
+        expect(page.locator("html")).to_have_attribute("data-color", "dark")
+        page.wait_for_function("() => window.__vtAnimLogs.length >= 1", timeout=5000)
+
+        # Keyboard Enter dark -> light also centers reveal on button (not 0, 0).
+        btn.focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("html")).to_have_attribute("data-color", "light")
+        page.wait_for_function("() => window.__vtAnimLogs.length >= 2", timeout=5000)
+
+        logs = page.evaluate("() => ({ vtCalls: window.__vtCalls, anims: window.__vtAnimLogs })")
+        assert logs["vtCalls"] >= 2, logs
+        for idx in (0, 1):
+            anim = logs["anims"][idx]
+            assert anim["pseudoElement"] == "::view-transition-new(root)", anim
+            cp = anim["clipPath"]
+            assert isinstance(cp, list) and len(cp) == 2, anim
+            m0 = re.match(r"circle\(0px at ([\d.]+)px ([\d.]+)px\)", cp[0])
+            m1 = re.match(r"circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)", cp[1])
+            assert m0 is not None and m1 is not None, cp
+            assert abs(float(m0.group(1)) - bx) <= 2.0 and abs(float(m0.group(2)) - by) <= 2.0, (cp, box)
+            assert abs(float(m1.group(1)) - expected_r) <= 2.0, (cp, expected_r)
+
+        # Reduced-motion mode bypasses View Transition and switches cleanly.
+        pre_vt = int(page.evaluate("() => window.__vtCalls"))
+        page.emulate_media(reduced_motion="reduce")
+        btn.click()
+        expect(page.locator("html")).to_have_attribute("data-color", "dark")
+        assert page.evaluate("() => window.__vtCalls") == pre_vt
+
+
 TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [
     ("t1_f1_01_profile_high_error_fast_key_not_green", t1_f1_01_profile_high_error_fast_key_not_green),
     ("t1_f1_02_profile_low_sample_fast_key_not_green", t1_f1_02_profile_low_sample_fast_key_not_green),
@@ -2491,5 +2669,13 @@ TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [
     (
         "t1_f14_05_time_decay_mastery_recovery_and_v5_keytrace_calibration",
         t1_f14_05_time_decay_mastery_recovery_and_v5_keytrace_calibration,
+    ),
+    (
+        "t1_f14_06_view_switch_hides_sections_in_place_without_shifting_elements",
+        t1_f14_06_view_switch_hides_sections_in_place_without_shifting_elements,
+    ),
+    (
+        "t1_f14_07_theme_toggle_triggers_circular_view_transition_from_button",
+        t1_f14_07_theme_toggle_triggers_circular_view_transition_from_button,
     ),
 ]
