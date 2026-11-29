@@ -141,31 +141,48 @@ test("TextLines shows error highlight on 1st miss and badge 2..10 for both stopO
       "10",
     );
 
-    // Backspace decrements 10 -> 9 -> ... -> 2 -> 1 (badge hides) -> 0 (error clears).
-    ti.clearChar();
-    rerenderLines();
-    equal(
-      r.container.querySelector("[data-error-badge='1']")?.textContent,
-      "9",
-    );
-    for (let i = 0; i < 8; i++) {
+    if (stopOnError) {
+      // With stopOnError=true, Backspace must NOT decrement badge or errorCount; right key clears and advances.
       ti.clearChar();
-    }
-    rerenderLines();
-    // At errorCount = 1: NO badge, still red highlight!
-    isNull(r.container.querySelector("[data-error-badge='1']"));
-    equal(findCursor(r.container)?.dataset.errorCount, "1");
-    equal(getCaret()?.dataset.cursorError, "1");
+      ti.clearChar();
+      rerenderLines();
+      equal(
+        r.container.querySelector("[data-error-badge='1']")?.textContent,
+        "10",
+      );
+      equal(findCursor(r.container)?.dataset.errorCount, "10");
+      equal(getCaret()?.dataset.cursorError, "1");
+    } else {
+      // Backspace decrements 10 -> 9 -> ... -> 2 -> 1 (badge hides) -> 0 (error clears).
+      ti.clearChar();
+      rerenderLines();
+      equal(
+        r.container.querySelector("[data-error-badge='1']")?.textContent,
+        "9",
+      );
+      for (let i = 0; i < 8; i++) {
+        ti.clearChar();
+      }
+      rerenderLines();
+      // At errorCount = 1: NO badge, still red highlight!
+      isNull(r.container.querySelector("[data-error-badge='1']"));
+      equal(findCursor(r.container)?.dataset.errorCount, "1");
+      equal(getCaret()?.dataset.cursorError, "1");
 
-    // Clear last error -> back to clean state; type 'a' -> advances to space ' '.
-    ti.clearChar();
+      // Clear last error -> back to clean state.
+      ti.clearChar();
+      rerenderLines();
+      isNull(r.container.querySelector("[data-error-badge='1']"));
+      equal(findCursor(r.container)?.dataset.errorCount, undefined);
+      equal(getCaret()?.dataset.cursorError, undefined);
+    }
+
+    // Type 'a' -> clears badge/error and advances to space ' '.
+    ti.appendChar(1200, "a".codePointAt(0)!, 100);
     rerenderLines();
     isNull(r.container.querySelector("[data-error-badge='1']"));
     equal(findCursor(r.container)?.dataset.errorCount, undefined);
     equal(getCaret()?.dataset.cursorError, undefined);
-
-    ti.appendChar(1200, "a".codePointAt(0)!, 100);
-    rerenderLines();
     equal(getCaret()?.textContent, "\uE000");
 
     // Test whitespace/space char errors: 1st miss -> red no badge, 2nd miss -> badge "2", space recovers -> clears!

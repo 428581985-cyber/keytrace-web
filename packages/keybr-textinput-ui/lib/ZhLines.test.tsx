@@ -1140,18 +1140,34 @@ test("ZhLines shows consecutive error badge (2..10, hidden on 1) for both stopOn
     );
     r11.unmount();
 
-    // Backspace down to 1 hides badge while keeping red error highlight
-    for (let i = 0; i < 9; i++) {
+    if (stopOnError) {
+      // With stopOnError=true, Backspace keeps badge at "10" and preserves red error state.
       ti.clearChar();
+      ti.clearChar();
+      const rAfterBs = renderSp();
+      const uAfterBs =
+        rAfterBs.container.querySelector<HTMLElement>("[data-unit='1']");
+      isNotNull(uAfterBs);
+      equal(uAfterBs.dataset.errorCount, "10");
+      equal(
+        uAfterBs.querySelector("[data-garbage-badge='1']")?.textContent,
+        "10",
+      );
+      rAfterBs.unmount();
+    } else {
+      // Backspace down to 1 hides badge while keeping red error highlight
+      for (let i = 0; i < 9; i++) {
+        ti.clearChar();
+      }
+      const rBack1 = renderSp();
+      isNull(rBack1.container.querySelector("[data-garbage-badge='1']"));
+      equal(
+        rBack1.container.querySelector<HTMLElement>("[data-caret-shape]")
+          ?.dataset.cursorError,
+        "1",
+      );
+      rBack1.unmount();
     }
-    const rBack1 = renderSp();
-    isNull(rBack1.container.querySelector("[data-garbage-badge='1']"));
-    equal(
-      rBack1.container.querySelector<HTMLElement>("[data-caret-shape]")?.dataset
-        .cursorError,
-      "1",
-    );
-    rBack1.unmount();
 
     // Recover with right key 'a': badge gone, cursor advances to 'g' cleanly
     ti.appendChar(500, "a".codePointAt(0)!, 100);

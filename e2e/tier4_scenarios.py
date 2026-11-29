@@ -543,11 +543,10 @@ def t4_08_v01_standalone_zh_error_badge_and_unlock_alert_session(
             press_char(page, wrong)
             assert read_zh_lesson_tokens(page)["words"][0]["units"][0]["badgeText"] == "3"
             page.keyboard.press("Backspace")
-            assert read_zh_lesson_tokens(page)["words"][0]["units"][0]["badgeText"] == "2"
             page.keyboard.press("Backspace")
-            assert read_zh_lesson_tokens(page)["words"][0]["units"][0]["badgeText"] is None
-            page.keyboard.press("Backspace")
-            assert read_zh_lesson_tokens(page)["words"][0]["units"][0]["errorCount"] == 0
+            tok_bs = read_zh_lesson_tokens(page)
+            assert tok_bs["words"][0]["units"][0]["badgeText"] == "3"
+            assert tok_bs["words"][0]["units"][0]["errorCount"] == 3
 
             # Complete the lesson cleanly and verify unlock toast without duplicate focus-key toast
             time.sleep(0.06)

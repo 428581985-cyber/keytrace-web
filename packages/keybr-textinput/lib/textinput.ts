@@ -210,8 +210,6 @@ export class TextInput {
     this.#ignoredSpace = null;
     if (!this.stopOnError) {
       this.#errorCountAtPos = this.#garbage.length;
-    } else if (this.#errorCountAtPos > 0) {
-      this.#errorCountAtPos--;
     }
     this.#typo = true;
     return this.#return(Feedback.Succeeded);

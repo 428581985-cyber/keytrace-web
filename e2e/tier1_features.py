@@ -1828,32 +1828,36 @@ def _assert_en_consecutive_error_badge_flow(
                 f"EN badge must cap at '10' (stopOnError={stop_on_error}), got {st}"
             )
 
-        # Backspace decrements: 10 -> 9 -> ... -> 2 -> 1 (hides badge) -> 0 (clears error)
-        page.keyboard.press("Backspace")
-        st9 = read_en_cursor_error_state(page)
-        assert st9["errorCount"] == 9 and st9["badgeText"] == "9", f"Expected Backspace 10->9: {st9}"
-
-        for _ in range(7):
-            page.keyboard.press("Backspace")
-        st2 = read_en_cursor_error_state(page)
-        assert st2["errorCount"] == 2 and st2["badgeText"] == "2", f"Expected decrement to 2: {st2}"
-
-        page.keyboard.press("Backspace")
-        st1_bs = read_en_cursor_error_state(page)
-        assert st1_bs["errorCount"] == 1 and st1_bs["badgeCount"] == 0 and st1_bs["cursorError"], (
-            f"Backspace 2->1 must hide badge while retaining error tint: {st1_bs}"
-        )
-
         if stop_on_error:
-            # Re-trigger badge "2", then pressing right key clears badge & advances directly
-            press_char(page, wrong)
-            assert read_en_cursor_error_state(page)["badgeText"] == "2"
+            # With stopOnError=True, Backspace must NOT decrement badge or errorCount; right key clears & advances.
+            for _ in range(3):
+                page.keyboard.press("Backspace")
+            st_bs = read_en_cursor_error_state(page)
+            assert st_bs["errorCount"] == 10 and st_bs["badgeText"] == "10", (
+                f"stopOnError=True Backspace must keep badge '10': {st_bs}"
+            )
             press_char(page, expected)
             st_clear = read_en_cursor_error_state(page)
             assert st_clear["errorCount"] == 0 and st_clear["badgeCount"] == 0 and not st_clear["cursorError"], (
                 f"Right key must clear EN badge & error (stopOnError=True): {st_clear}"
             )
         else:
+            # Backspace decrements: 10 -> 9 -> ... -> 2 -> 1 (hides badge) -> 0 (clears error)
+            page.keyboard.press("Backspace")
+            st9 = read_en_cursor_error_state(page)
+            assert st9["errorCount"] == 9 and st9["badgeText"] == "9", f"Expected Backspace 10->9: {st9}"
+
+            for _ in range(7):
+                page.keyboard.press("Backspace")
+            st2 = read_en_cursor_error_state(page)
+            assert st2["errorCount"] == 2 and st2["badgeText"] == "2", f"Expected decrement to 2: {st2}"
+
+            page.keyboard.press("Backspace")
+            st1_bs = read_en_cursor_error_state(page)
+            assert st1_bs["errorCount"] == 1 and st1_bs["badgeCount"] == 0 and st1_bs["cursorError"], (
+                f"Backspace 2->1 must hide badge while retaining error tint: {st1_bs}"
+            )
+
             # Final Backspace 1->0 clears garbage & error, then right key advances cleanly
             page.keyboard.press("Backspace")
             st_zero = read_en_cursor_error_state(page)
@@ -1920,24 +1924,35 @@ def _assert_zh_consecutive_error_badge_flow(
             )
             assert tok["words"][0]["fullHanzi"] == expected_hanzi
 
-        # Backspace decrements: 10 -> 9 -> ... -> 2 -> 1 (hides badge)
-        page.keyboard.press("Backspace")
-        assert read_zh_lesson_tokens(page)["words"][0]["units"][0]["badgeText"] == "9"
-
-        for _ in range(7):
+        if stop_on_error:
+            # With stopOnError=True, Backspace keeps badge at "10"; right key clears & advances.
+            for _ in range(3):
+                page.keyboard.press("Backspace")
+            tok_bs = read_zh_lesson_tokens(page)
+            u_bs = tok_bs["words"][0]["units"][0]
+            assert u_bs["errorCount"] == 10 and u_bs["badgeText"] == "10", (
+                f"stopOnError=True Backspace must keep ZH badge '10': {u_bs}"
+            )
+        else:
+            # Backspace decrements: 10 -> 9 -> ... -> 2 -> 1 (hides badge)
             page.keyboard.press("Backspace")
-        assert read_zh_lesson_tokens(page)["words"][0]["units"][0]["badgeText"] == "2"
+            assert read_zh_lesson_tokens(page)["words"][0]["units"][0]["badgeText"] == "9"
 
-        page.keyboard.press("Backspace")
-        tok_bs1 = read_zh_lesson_tokens(page)
-        u_bs1 = tok_bs1["words"][0]["units"][0]
-        assert u_bs1["errorCount"] == 1 and u_bs1["badgeText"] is None and tok_bs1["cursorError"], (
-            f"ZH Backspace 2->1 must hide badge while retaining error tint: {u_bs1}"
-        )
+            for _ in range(7):
+                page.keyboard.press("Backspace")
+            assert read_zh_lesson_tokens(page)["words"][0]["units"][0]["badgeText"] == "2"
 
-        # Re-trigger badge "2", then press right key -> clears badge & advances active segment
-        press_char(page, wrong)
-        assert read_zh_lesson_tokens(page)["words"][0]["units"][0]["badgeText"] == "2"
+            page.keyboard.press("Backspace")
+            tok_bs1 = read_zh_lesson_tokens(page)
+            u_bs1 = tok_bs1["words"][0]["units"][0]
+            assert u_bs1["errorCount"] == 1 and u_bs1["badgeText"] is None and tok_bs1["cursorError"], (
+                f"ZH Backspace 2->1 must hide badge while retaining error tint: {u_bs1}"
+            )
+
+            # Re-trigger badge "2"
+            press_char(page, wrong)
+            assert read_zh_lesson_tokens(page)["words"][0]["units"][0]["badgeText"] == "2"
+
         press_char(page, expected)
         tok_ok = read_zh_lesson_tokens(page)
         u_ok = tok_ok["words"][0]["units"][0]
@@ -1945,6 +1960,30 @@ def _assert_zh_consecutive_error_badge_flow(
             f"Right key must clear ZH badge & error (stopOnError={stop_on_error}): {u_ok}"
         )
         assert tok_ok["cursorActiveIndex"] == 1 or not u_ok["cursor"]
+
+        if stop_on_error:
+            # Also verify user's exact setting combo (stopOnError=True, forgiveErrors=True):
+            # Backspace still does NOT decrement the consecutive error badge.
+            open_settings(page)
+            set_typing_options(page, stop_on_error=True, forgive_errors=True, space_skips_words=False)
+            save_settings(page)
+            focus_zh_input(page)
+            tok_fe = read_zh_lesson_tokens(page)
+            seg_expected = tok_fe["words"][0]["bodyCode"][0]
+            seg_wrong = "z" if seg_expected != "z" else "q"
+            press_char(page, seg_wrong)
+            press_char(page, seg_wrong)
+            assert read_zh_lesson_tokens(page)["words"][0]["units"][0]["badgeText"] == "2"
+            page.keyboard.press("Backspace")
+            page.keyboard.press("Backspace")
+            tok_fe_bs = read_zh_lesson_tokens(page)
+            assert tok_fe_bs["words"][0]["units"][0]["badgeText"] == "2", (
+                f"stopOnError=True+forgiveErrors=True Backspace must keep badge '2': {tok_fe_bs['words'][0]['units'][0]}"
+            )
+            press_char(page, seg_expected)
+            tok_fe_ok = read_zh_lesson_tokens(page)
+            assert tok_fe_ok["words"][0]["units"][0]["badgeText"] is None
+            assert not tok_fe_ok["cursorError"]
 
 
 def t1_f13_01_en_error_badge_stop_on_error_true(

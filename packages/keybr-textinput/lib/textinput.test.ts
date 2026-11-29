@@ -1360,9 +1360,10 @@ test("tracks consecutive errorCount (0..10) on cursor char for both stopOnError=
     );
     equal(getCursor(stopNoForgive)?.errorCount, Math.min(10, i));
   }
-  // Backspace decrements from 10 -> 9, and correct key resets errorCount to 0.
+  // Backspace must NOT decrement errorCount when stopOnError is true; correct key resets errorCount to 0.
   equal(stopNoForgive.clearChar(), Feedback.Succeeded);
-  equal(getCursor(stopNoForgive)?.errorCount, 9);
+  equal(stopNoForgive.clearChar(), Feedback.Succeeded);
+  equal(getCursor(stopNoForgive)?.errorCount, 10);
   equal(stopNoForgive.appendChar(1300, A, 100), Feedback.Recovered);
   equal(stopNoForgive.pos, 1);
   equal(getCursor(stopNoForgive)?.codePoint, B);
@@ -1394,7 +1395,7 @@ test("tracks consecutive errorCount (0..10) on cursor char for both stopOnError=
   equal(stopNoForgive.pos, 0);
   equal(getCursor(stopNoForgive)?.errorCount, undefined);
 
-  // 2. stopOnError = true, forgiveErrors = true: lookahead recovery resets errorCount on next cursor char.
+  // 2. stopOnError = true, forgiveErrors = true: Backspace preserves errorCount, lookahead/correct key resets it.
   const stopForgive = new TextInput("abcde", {
     stopOnError: true,
     forgiveErrors: true,
@@ -1402,13 +1403,26 @@ test("tracks consecutive errorCount (0..10) on cursor char for both stopOnError=
   });
   equal(stopForgive.appendChar(100, X, 100), Feedback.Failed);
   equal(getCursor(stopForgive)?.errorCount, 1);
-  equal(stopForgive.appendChar(200, B, 100), Feedback.Failed);
+  equal(stopForgive.appendChar(200, X, 100), Feedback.Failed);
   equal(getCursor(stopForgive)?.errorCount, 2);
-  equal(stopForgive.appendChar(300, C, 100), Feedback.Failed);
+  equal(stopForgive.clearChar(), Feedback.Succeeded);
+  equal(getCursor(stopForgive)?.errorCount, 2);
+  equal(stopForgive.appendChar(300, A, 100), Feedback.Recovered);
+  equal(stopForgive.pos, 1);
+  equal(getCursor(stopForgive)?.codePoint, B);
+  equal(getCursor(stopForgive)?.errorCount, undefined);
+
+  equal(stopForgive.appendChar(400, X, 100), Feedback.Failed);
+  equal(getCursor(stopForgive)?.errorCount, 1);
+  equal(stopForgive.appendChar(500, C, 100), Feedback.Failed);
+  equal(getCursor(stopForgive)?.errorCount, 2);
+  equal(stopForgive.appendChar(600, D, 100), Feedback.Failed);
   equal(getCursor(stopForgive)?.errorCount, 3);
-  equal(stopForgive.appendChar(400, D, 100), Feedback.Recovered);
-  equal(stopForgive.pos, 4);
-  equal(getCursor(stopForgive)?.codePoint, "e".codePointAt(0));
+  equal(
+    stopForgive.appendChar(700, "e".codePointAt(0)!, 100),
+    Feedback.Recovered,
+  );
+  equal(stopForgive.pos, 5);
   equal(getCursor(stopForgive)?.errorCount, undefined);
 
   // 3. stopOnError = false, forgiveErrors = false: errorCount tracks garbage count 1..10 and decrements on Backspace.
