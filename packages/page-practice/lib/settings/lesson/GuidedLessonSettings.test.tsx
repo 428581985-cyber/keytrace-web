@@ -53,7 +53,8 @@ test("standalone ZH shows progressive unlock controls without ResultProvider and
   );
 
   try {
-    isNotNull(r.queryByText("Target typing speed (Chinese):"));
+    isNull(r.queryByText(/Target typing speed/));
+    isNull(r.queryByText("Fuzzy pinyin:"));
     isNotNull(r.queryByText("Unlock a next key only when:"));
     isNotNull(r.queryByText("Sort letters in the order of keyboard keys"));
     isNotNull(r.queryByText("Unlock more letters:"));

@@ -469,11 +469,35 @@ def skip_lesson(page: Page) -> None:
 # ---------------------------------------------------------------------------
 
 
+_SETTINGS_SECTION_LABELS = {
+    "practice": re.compile(r"^(练习课程|Practice)$"),
+    "keyboard": re.compile(r"^(语言与键盘|Language & Keyboard)$"),
+    "general": re.compile(r"^(打字与通用|Typing & General)$"),
+}
+
+
+def select_settings_section(page: Page, section: str) -> None:
+    if section not in _SETTINGS_SECTION_LABELS:
+        raise ValueError(f"Unsupported settings section {section!r}")
+    panel = page.locator(f'main [data-settings-section="{section}"]')
+    if panel.count() > 0 and panel.is_visible():
+        return
+    sections = page.locator('main [data-testid="settings-sections"]')
+    sections.wait_for(state="visible", timeout=10000)
+    sections.locator(":scope > div:first-child > span").filter(
+        has_text=_SETTINGS_SECTION_LABELS[section]
+    ).first.click()
+    panel.wait_for(state="visible", timeout=10000)
+
+
 def open_settings(page: Page) -> None:
     btn = get_settings_button(page)
     btn.wait_for(state="visible", timeout=15000)
     btn.click()
-    page.locator("main fieldset:nth-of-type(4)").wait_for(state="visible", timeout=10000)
+    page.locator('main [data-testid="settings-sections"]').wait_for(state="visible", timeout=10000)
+    page.locator('main [data-settings-section="practice"] fieldset:nth-of-type(1)').wait_for(
+        state="visible", timeout=10000
+    )
 
 
 def save_settings(page: Page) -> None:
@@ -490,23 +514,25 @@ def reset_settings(page: Page) -> None:
 
 
 def select_zh_scheme(page: Page, scheme_label_pattern: str) -> None:
-    """In SettingsScreen, select Chinese language and a specific scheme from fieldset 6."""
-    fs6 = page.locator("main fieldset:nth-of-type(6)")
-    fs6.wait_for(state="visible", timeout=10000)
-    lang_btn = fs6.locator('span[tabindex="0"]').nth(0)
+    """In SettingsScreen Language & Keyboard tab, select Chinese language and scheme."""
+    select_settings_section(page, "keyboard")
+    fs_opts = page.locator('main [data-settings-fieldset="keyboard-options"] fieldset').first
+    fs_opts.wait_for(state="visible", timeout=10000)
+    lang_btn = fs_opts.locator('span[tabindex="0"]').nth(0)
     lang_btn.click()
     page.locator('ul[role="menu"]').wait_for(state="visible", timeout=5000)
     page.locator('ul[role="menu"] li[role="menuitem"]').filter(
         has_text=re.compile(r"^(中文|Chinese)$")
     ).first.click()
 
-    scheme_btn = fs6.locator('span[tabindex="0"]').nth(1)
+    scheme_btn = fs_opts.locator('span[tabindex="0"]').nth(1)
     scheme_btn.wait_for(state="visible", timeout=5000)
     scheme_btn.click()
     page.locator('ul[role="menu"]').wait_for(state="visible", timeout=5000)
     page.locator('ul[role="menu"] li[role="menuitem"]').filter(
         has_text=re.compile(scheme_label_pattern)
     ).first.click()
+    select_settings_section(page, "practice")
 
 
 def set_typing_options(
@@ -516,9 +542,14 @@ def set_typing_options(
     forgive_errors: bool | None = None,
     space_skips_words: bool | None = None,
 ) -> None:
-    fs4 = page.locator("main fieldset:nth-of-type(4)")
-    fs4.wait_for(state="visible", timeout=10000)
-    labels = fs4.locator("label")
+    select_settings_section(page, "general")
+    fs_typing = (
+        page.locator('main [data-settings-section="general"] fieldset')
+        .filter(has=page.locator("legend", has_text=re.compile(r"输入选项|Typing options")))
+        .first
+    )
+    fs_typing.wait_for(state="visible", timeout=10000)
+    labels = fs_typing.locator("label")
     mapping = [
         (0, stop_on_error),
         (1, forgive_errors),
@@ -531,23 +562,27 @@ def set_typing_options(
             if cb.is_checked() != desired:
                 lbl.click()
             expect(cb).to_be_checked(checked=desired)
+    select_settings_section(page, "practice")
 
 
 def set_fuzzy_options(page: Page, labels: dict[str, bool]) -> None:
-    fs1 = page.locator("main fieldset:nth-of-type(1)")
-    fs1.wait_for(state="visible", timeout=10000)
+    select_settings_section(page, "keyboard")
+    fs_fuzzy = page.locator('main [data-settings-fieldset="fuzzy-pinyin"] fieldset').first
+    fs_fuzzy.wait_for(state="visible", timeout=10000)
     for label_text, desired in labels.items():
-        lbl = fs1.locator("label").filter(has_text=label_text).first
+        lbl = fs_fuzzy.locator("label").filter(has_text=label_text).first
         lbl.wait_for(state="visible", timeout=5000)
         cb = lbl.locator('input[type="checkbox"]')
         if cb.is_checked() != desired:
             lbl.click()
         expect(cb).to_be_checked(checked=desired)
+    select_settings_section(page, "practice")
 
 
 def set_punctuation_slider(page: Page, percent: int) -> None:
-    """Set punctuation ratio slider (0 to 100) in fieldset 1."""
-    fs1 = page.locator("main fieldset:nth-of-type(1)")
+    """Set punctuation ratio slider (0 to 100) in Practice options fieldset."""
+    select_settings_section(page, "practice")
+    fs1 = page.locator('main [data-settings-section="practice"] fieldset:nth-of-type(1)')
     fs1.wait_for(state="visible", timeout=10000)
     row = fs1.locator("div").filter(has_text=re.compile(r"标点符号|punctuation")).first
     slider = row.locator('input[type="range"]').first
@@ -555,8 +590,9 @@ def set_punctuation_slider(page: Page, percent: int) -> None:
 
 
 def set_lesson_length_slider(page: Page, percent: int) -> None:
-    """Set lesson length slider (1 to 100) in fieldset 1."""
-    fs1 = page.locator("main fieldset:nth-of-type(1)")
+    """Set lesson length slider (1 to 100) in Practice options fieldset."""
+    select_settings_section(page, "practice")
+    fs1 = page.locator('main [data-settings-section="practice"] fieldset:nth-of-type(1)')
     fs1.wait_for(state="visible", timeout=10000)
     row = fs1.locator("div").filter(has_text=re.compile(r"每轮词数|单词量|Word list size")).first
     slider = row.locator('input[type="range"]').first
@@ -564,10 +600,15 @@ def set_lesson_length_slider(page: Page, percent: int) -> None:
 
 
 def select_settings_font(page: Page, font_name_pattern: str) -> str:
-    """In SettingsScreen fieldset 5 (Text appearance), open Font OptionList and pick a font."""
-    fs5 = page.locator("main fieldset:nth-of-type(5)")
-    fs5.wait_for(state="visible", timeout=10000)
-    font_btn = fs5.locator('span[tabindex="0"]').first
+    """In SettingsScreen Typing & General tab (Text appearance), open Font OptionList and pick a font."""
+    select_settings_section(page, "general")
+    fs_app = (
+        page.locator('main [data-settings-section="general"] fieldset')
+        .filter(has=page.locator("legend", has_text=re.compile(r"文本外观|Text appearance")))
+        .first
+    )
+    fs_app.wait_for(state="visible", timeout=10000)
+    font_btn = fs_app.locator('span[tabindex="0"]').first
     font_btn.click()
     page.locator('ul[role="menu"]').wait_for(state="visible", timeout=5000)
     item = page.locator('ul[role="menu"] li[role="menuitem"]').filter(
@@ -575,6 +616,7 @@ def select_settings_font(page: Page, font_name_pattern: str) -> str:
     ).first
     chosen_text = (item.inner_text() or "").strip()
     item.click()
+    select_settings_section(page, "practice")
     return chosen_text
 
 
@@ -1402,10 +1444,13 @@ def read_practice_key_set(page: Page) -> dict[str, Any]:
 
 
 def read_target_speed_setting(page: Page) -> dict[str, Any]:
-    """Read TargetSpeedProp label, bounds, CPM value, and formatted display text in Settings fieldset 1."""
-    row = page.locator('main fieldset:nth-of-type(1) > div:has(input[type="range"][max="750"])').first
+    """Read TargetSpeedProp label, bounds, CPM value, and formatted display text in Practice goals."""
+    select_settings_section(page, "general")
+    row = page.locator(
+        'main [data-settings-fieldset="practice-goals"] fieldset > div:has(input[type="range"][max="750"])'
+    ).first
     row.wait_for(state="visible", timeout=10000)
-    return row.evaluate(
+    result = row.evaluate(
         """(el) => {
             const labelEl = el.querySelector(':scope > span:nth-of-type(1)');
             const slider = el.querySelector('input[type="range"]');
@@ -1420,26 +1465,33 @@ def read_target_speed_setting(page: Page) -> dict[str, Any]:
             };
         }"""
     )
+    select_settings_section(page, "practice")
+    return result
 
 
 def set_target_speed_setting(page: Page, cpm: int) -> None:
-    """Set TargetSpeedProp range slider to exact CPM value in Settings fieldset 1."""
-    slider = page.locator('main fieldset:nth-of-type(1) input[type="range"][max="750"]').first
+    """Set TargetSpeedProp range slider to exact CPM value in Practice goals."""
+    select_settings_section(page, "general")
+    slider = page.locator(
+        'main [data-settings-fieldset="practice-goals"] input[type="range"][max="750"]'
+    ).first
     slider.wait_for(state="visible", timeout=10000)
     slider.fill(str(int(cpm)))
     expect(slider).to_have_value(str(int(cpm)), timeout=5000)
+    select_settings_section(page, "practice")
 
 
 def has_keytrace_mode_setting(page: Page) -> bool:
-    """Return True if KeytraceModeProp ('练习模式：' / 'Practice mode:') is rendered in Settings fieldset 1."""
-    row = page.locator("main fieldset:nth-of-type(1) > div").filter(
+    """Return True if KeytraceModeProp ('练习模式：' / 'Practice mode:') is rendered in Practice options."""
+    select_settings_section(page, "practice")
+    row = page.locator('main [data-settings-section="practice"] fieldset:nth-of-type(1) > div').filter(
         has_text=re.compile(r"练习模式|Practice mode")
     )
     return row.count() > 0
 
 
 def select_keytrace_mode_setting(page: Page, mode: str) -> None:
-    """Select KeytraceModeProp ('auto' | 'keytrace' | 'standalone') in Settings fieldset 1."""
+    """Select KeytraceModeProp ('auto' | 'keytrace' | 'standalone') in Practice options."""
     patterns = {
         "auto": r"自动检测|Auto detect",
         "keytrace": r"KeyTrace 联动全解锁|KeyTrace linked",
@@ -1447,9 +1499,12 @@ def select_keytrace_mode_setting(page: Page, mode: str) -> None:
     }
     if mode not in patterns:
         raise ValueError(f"Unsupported keytrace mode {mode!r}; expected one of {tuple(patterns)}")
-    row = page.locator("main fieldset:nth-of-type(1) > div").filter(
-        has_text=re.compile(r"练习模式|Practice mode")
-    ).first
+    select_settings_section(page, "practice")
+    row = (
+        page.locator('main [data-settings-section="practice"] fieldset:nth-of-type(1) > div')
+        .filter(has_text=re.compile(r"练习模式|Practice mode"))
+        .first
+    )
     row.wait_for(state="visible", timeout=10000)
     opt = row.locator('span[tabindex="0"]').first
     opt.click()

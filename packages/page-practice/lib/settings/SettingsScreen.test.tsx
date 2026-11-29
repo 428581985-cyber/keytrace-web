@@ -32,42 +32,55 @@ test("render", async () => {
   );
 
   try {
+    // Top-level 3 tabs; legacy Miscellaneous heading removed.
     isNotNull(await r.findByText("Practice"));
-    isNotNull(await r.findByText("Typing"));
-    isNotNull(await r.findByText("Keyboard"));
-    isNotNull(await r.findByText("Miscellaneous"));
+    isNotNull(await r.findByText("Language & Keyboard"));
+    isNotNull(await r.findByText("Typing & General"));
+    isNull(r.queryByText("Miscellaneous"));
 
-    fireEvent.click(r.getByText("Practice"));
-
-    isNotNull(r.queryByText("Practice options"));
-    isNotNull(r.queryByText("Practice preview"));
-
-    // All 4 V1 tabs exist in order.
-    isNotNull(await r.findByText("Guided lessons"));
-    isNotNull(r.queryByText("Numbers"));
-    isNotNull(r.queryByText("Code"));
-    isNotNull(r.queryByText("Custom text"));
+    // Tab 0 ("Practice"): 4 segmented mode buttons + ONLY 2 fieldsets, zero global/duplicate sections.
+    const modeSwitcher = r.container.querySelector<HTMLElement>(
+      '[data-testid="lesson-mode-switcher"]',
+    )!;
+    isNotNull(modeSwitcher);
+    equal(modeSwitcher.querySelectorAll("button").length, 4);
+    isNotNull(await within(modeSwitcher).findByText("Guided lessons"));
+    isNotNull(within(modeSwitcher).queryByText("Numbers"));
+    isNotNull(within(modeSwitcher).queryByText("Code"));
+    isNotNull(within(modeSwitcher).queryByText("Custom text"));
     isNull(r.queryByText("Word list"));
     isNull(r.queryByText("Books"));
 
-    fireEvent.click(r.getByText("Typing"));
+    equal(r.container.querySelectorAll("fieldset").length, 2);
+    isNotNull(r.queryByText("Practice options"));
+    isNotNull(r.queryByText("Practice preview"));
+    isNull(r.queryByText("Daily goal:"));
+    isNull(r.queryByText(/Target typing speed/));
+    isNull(r.queryByText("Fuzzy pinyin:"));
+    isNull(r.queryByText("Typing options"));
+    isNull(r.queryByText("Interface options"));
 
-    isNotNull(r.queryByText("Typing options"));
-
-    fireEvent.click(r.getByText("Keyboard"));
-
-    isNotNull(r.queryByText("Options"));
+    // Tab 1 ("Language & Keyboard"): Language & input + Preview; Fuzzy pinyin hidden in EN mode.
+    fireEvent.click(r.getByText("Language & Keyboard"));
+    isNotNull(await r.findByText("Language & input"));
     isNotNull(r.queryByText("Preview"));
+    isNull(r.queryByText("Fuzzy pinyin"));
+    isNull(r.queryByText("Practice preview"));
 
-    fireEvent.click(r.getByText("Miscellaneous"));
-
+    // Tab 2 ("Typing & General"): Practice goals + Typing options + Text appearance + Interface options.
+    fireEvent.click(r.getByText("Typing & General"));
+    isNotNull(await r.findByText("Practice goals"));
+    isNotNull(r.queryByText(/Target typing speed/));
+    isNotNull(r.queryByText("Daily goal:"));
+    isNotNull(r.queryByText("Typing options"));
+    isNotNull(r.queryByText("Text appearance"));
     isNotNull(r.queryByText("Interface options"));
   } finally {
     r.unmount();
   }
 });
 
-test("LessonSettings supports Numbers and Code tabs under zh-sp-ms with translated flags, syntaxChosen persistence, and ASCII preview", async () => {
+test("LessonSettings mode switcher supports Numbers/Code/Custom text under zh-sp-ms with ASCII preview, Fuzzy pinyin on Tab 1, and cross-tab Done commit", async () => {
   PhoneticModelLoader.loader = FakePhoneticModel.loader;
 
   let committedSettings = KeyboardOptions.default()
@@ -100,38 +113,47 @@ test("LessonSettings supports Numbers and Code tabs under zh-sp-ms with translat
   const r = render(<TestHarness />);
 
   try {
-    // Guided lessons tab shows Current key and zh-sp-ms preview initially.
+    // Guided lessons: only 2 fieldsets, shows Current key and zh-sp-ms preview, zero TargetSpeed/FuzzyPinyin/DailyGoal.
     const guidedPreview = (await r.findByText("Practice preview")).closest(
       "fieldset",
     )!;
     isNotNull(within(guidedPreview).queryByText(/Current key/));
     isNotNull(guidedPreview.querySelector('[data-scheme="zh-sp-ms"]'));
+    equal(r.container.querySelectorAll("fieldset").length, 2);
+    isNull(r.queryByText("Daily goal:"));
+    isNull(r.queryByText(/Target typing speed/));
+    isNull(r.queryByText("Fuzzy pinyin:"));
 
-    // Switch to Numbers tab.
+    // Switch to Numbers mode via segmented bar -> only 2 fieldsets.
     fireEvent.click(r.getByText("Numbers"));
     const benfordCheckbox = await r.findByLabelText("Benford’s law");
     isNotNull(benfordCheckbox);
+    equal(r.container.querySelectorAll("fieldset").length, 2);
     const numbersPreview = r.getByText("Practice preview").closest("fieldset")!;
     isNull(within(numbersPreview).queryByText(/Current key/));
     isNull(numbersPreview.querySelector("[data-scheme]"));
 
     fireEvent.click(benfordCheckbox);
 
-    // Switch to Custom text -> Numbers -> verify lastTextType stays CUSTOM, then switch to Code.
+    // Switch to Custom text -> still only 2 fieldsets, no Fuzzy/TargetSpeed/DailyGoal; then Numbers -> preserves lastTextType=CUSTOM.
     fireEvent.click(r.getByText("Custom text"));
     await r.findByPlaceholderText("Custom text");
+    equal(r.container.querySelectorAll("fieldset").length, 2);
+    isNull(r.queryByText(/Target typing speed/));
+    isNull(r.queryByText("Fuzzy pinyin:"));
+    isNull(r.queryByText("Daily goal:"));
     fireEvent.click(r.getByText("Numbers"));
     await r.findByLabelText("Benford’s law");
 
-    // Switch to Code tab.
+    // Switch to Code mode -> 2 fieldsets, 13 mainstream options, translated flags.
     fireEvent.click(r.getByText("Code"));
+    equal(r.container.querySelectorAll("fieldset").length, 2);
     const syntaxTrigger = await r.findByText("Python");
     isNotNull(syntaxTrigger);
     const codePreview = r.getByText("Practice preview").closest("fieldset")!;
     isNull(within(codePreview).queryByText(/Current key/));
     isNull(codePreview.querySelector("[data-scheme]"));
 
-    // Translated flag labels appear for Python (not raw internal flag keys).
     isNotNull(r.queryByText("Function & variable definitions"));
     isNotNull(r.queryByText("Strings"));
     isNotNull(r.queryByText("Number literals"));
@@ -140,7 +162,6 @@ test("LessonSettings supports Numbers and Code tabs under zh-sp-ms with translat
     isNull(r.queryByText("defs"));
     isNull(r.queryByText("types"));
 
-    // Open OptionList menu -> 13 mainstream options; select TypeScript -> syntax flags update.
     fireEvent.click(syntaxTrigger);
     const menuItems = await r.findAllByRole("menuitem");
     equal(menuItems.length, 13);
@@ -151,12 +172,25 @@ test("LessonSettings supports Numbers and Code tabs under zh-sp-ms with translat
       isNotNull(r.queryByText("Comments"));
     });
 
-    // Toggle "Comments" checkbox on -> persists in lessonProps.code.flags.
     const commentsCheckbox = r.getByLabelText("Comments") as HTMLInputElement;
     equal(commentsCheckbox.checked, false);
     fireEvent.click(commentsCheckbox);
 
-    // Save via Done -> persists syntax, syntaxChosen=true, flags, benford=false, and lastTextType=CUSTOM.
+    // Tab 1 ("Language & Keyboard") shows Fuzzy pinyin for ZH.
+    fireEvent.click(r.getByText("Language & Keyboard"));
+    isNotNull(await r.findByText("Fuzzy pinyin"));
+    isNotNull(r.queryByText("en ↔ eng"));
+
+    // Tab 2 ("Typing & General") shows Practice goals (Target speed + Daily goal) & preserves cross-tab edits.
+    fireEvent.click(r.getByText("Typing & General"));
+    isNotNull(await r.findByText("Practice goals"));
+    const targetSlider = r.container.querySelector(
+      'input[type="range"][max="750"]',
+    ) as HTMLInputElement;
+    isNotNull(targetSlider);
+    fireEvent.change(targetSlider, { target: { value: "250" } });
+
+    // Save via Done -> persists edits from ALL tabs together!
     fireEvent.click(r.getByText("Done"));
     equal(committedSettings.get(lessonProps.type), LessonType.CODE);
     equal(committedSettings.get(lessonProps.lastTextType), LessonType.CUSTOM);
@@ -167,6 +201,7 @@ test("LessonSettings supports Numbers and Code tabs under zh-sp-ms with translat
       true,
     );
     equal(committedSettings.get(lessonProps.numbers.benford), false);
+    equal(committedSettings.get(lessonProps.targetSpeed), 250);
   } finally {
     r.unmount();
   }

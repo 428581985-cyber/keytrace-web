@@ -62,6 +62,7 @@ from harness import (
     select_keytrace_mode_setting,
     select_profile_grouper,
     select_settings_font,
+    select_settings_section,
     select_zh_scheme,
     set_target_speed_setting,
     set_typing_options,
@@ -3193,6 +3194,86 @@ def t1_f15_04_summary_stats_isolated_between_text_numbers_and_code(
         assert (ind_back["dailyGoalText"] or "").startswith("30%/"), ind_back
 
 
+def t1_f16_01_settings_three_top_tabs_deduplicated_and_isolated(
+    browser: Browser, base_url: str, keytrace_dir: str | None = None
+) -> None:
+    with open_context(
+        browser,
+        base_url,
+        settings={"keyboard.language": "zh-sp", "keyboard.layout": "zh-sp"},
+    ) as (_, page, _, _):
+        page.goto(f"{base_url}/", wait_until="domcontentloaded")
+        wait_for_practice_ready(page)
+        assert (get_html_attrs(page)["lang"] or "").startswith("zh"), get_html_attrs(page)
+
+        open_settings(page)
+        main = page.locator("main")
+        sections = main.locator('[data-testid="settings-sections"]')
+        top_tabs = sections.locator(":scope > div:first-child > span").filter(
+            has_text=re.compile(r"^(练习课程|语言与键盘|打字与通用|Practice|Language & Keyboard|Typing & General)$")
+        )
+        expect(top_tabs).to_have_count(3, timeout=5000)
+        assert main.locator("h1").count() == 0, "Expected refactored tabs with zero H1 stacked sections"
+
+        # 1) Practice tab: 4 segmented mode buttons + ONLY 2 fieldsets across every mode, zero duplicated global blocks.
+        mode_switcher = main.locator('[data-testid="lesson-mode-switcher"]')
+        expect(mode_switcher).to_be_visible(timeout=5000)
+        mode_buttons = mode_switcher.locator("button")
+        expect(mode_buttons).to_have_count(4, timeout=5000)
+        for idx in range(4):
+            mode_buttons.nth(idx).click()
+            expect(mode_buttons.nth(idx)).to_have_attribute("aria-pressed", "true", timeout=5000)
+            expect(main.locator("fieldset")).to_have_count(2, timeout=5000)
+            txt = main.inner_text()
+            for forbidden in ("每日目标", "Daily goal", "目标打字速度", "Target typing speed", "模糊音", "Fuzzy pinyin", "输入选项", "Typing options", "接口选项", "Interface options"):
+                assert forbidden not in txt, f"Unexpected repeated setting {forbidden!r} in practice mode idx={idx}"
+
+        # Make a draft edit on Practice tab (Code -> TypeScript).
+        mode_switcher.locator('button[data-lesson-type="code"]').click()
+        code_fs = main.locator('[data-settings-section="practice"] fieldset:nth-of-type(1)')
+        code_fs.locator('span[tabindex="0"]').first.click()
+        page.locator('ul[role="menu"] li[role="menuitem"]').filter(has_text=re.compile(r"^TypeScript$")).first.click()
+
+        # 2) Language & Keyboard tab: Language & Scheme + Fuzzy pinyin (ZH) + Preview; hides Fuzzy pinyin when EN.
+        select_settings_section(page, "keyboard")
+        kb = main.locator('[data-settings-section="keyboard"]')
+        expect(kb.locator('[data-settings-fieldset="keyboard-options"]')).to_be_visible(timeout=5000)
+        expect(kb.locator('[data-settings-fieldset="fuzzy-pinyin"]')).to_be_visible(timeout=5000)
+        expect(kb.locator('[data-settings-fieldset="keyboard-preview"]')).to_be_visible(timeout=5000)
+
+        # Toggle language to EN -> Fuzzy pinyin disappears.
+        kb_opts = kb.locator('[data-settings-fieldset="keyboard-options"] fieldset').first
+        kb_opts.locator('span[tabindex="0"]').nth(0).click()
+        page.locator('ul[role="menu"] li[role="menuitem"]').filter(has_text=re.compile(r"^(英文|English)$")).first.click()
+        expect(kb.locator('[data-settings-fieldset="fuzzy-pinyin"]')).to_have_count(0, timeout=5000)
+
+        # Toggle back to ZH so ZH practice assertions stay clean.
+        kb_opts.locator('span[tabindex="0"]').nth(0).click()
+        page.locator('ul[role="menu"] li[role="menuitem"]').filter(has_text=re.compile(r"^(中文|Chinese)$")).first.click()
+        expect(kb.locator('[data-settings-fieldset="fuzzy-pinyin"]')).to_be_visible(timeout=5000)
+
+        # 3) Typing & General tab: Practice goals + Typing options + Text appearance + Interface options.
+        select_settings_section(page, "general")
+        gen = main.locator('[data-settings-section="general"]')
+        goals = gen.locator('[data-settings-fieldset="practice-goals"]')
+        expect(goals).to_be_visible(timeout=5000)
+        assert re.search(r"每日目标|Daily goal", goals.inner_text()), goals.inner_text()
+        target_slider = goals.locator('input[type="range"][max="750"]').first
+        target_slider.fill("240")
+        expect(gen.locator("fieldset")).to_have_count(4, timeout=5000)
+        gen_txt = gen.inner_text()
+        for expected in ("练习目标", "输入选项", "文本外观", "接口选项"):
+            assert expected in gen_txt, f"Missing expected section {expected!r} in Typing & General tab: {gen_txt!r}"
+
+        # Save via Done -> commits draft edits from BOTH Practice (Code=TypeScript) and General (targetSpeed=240).
+        save_settings(page)
+        stored = get_settings_storage(page) or {}
+        assert stored.get("lesson.type") == "code", stored
+        assert stored.get("lesson.code.syntax") == "typescript", stored
+        assert stored.get("lesson.code.syntaxChosen") is True, stored
+        assert stored.get("lesson.targetSpeed") == 240, stored
+
+
 TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [
     ("t1_f1_01_profile_high_error_fast_key_not_green", t1_f1_01_profile_high_error_fast_key_not_green),
     ("t1_f1_02_profile_low_sample_fast_key_not_green", t1_f1_02_profile_low_sample_fast_key_not_green),
@@ -3291,5 +3372,9 @@ TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [
     (
         "t1_f15_04_summary_stats_isolated_between_text_numbers_and_code",
         t1_f15_04_summary_stats_isolated_between_text_numbers_and_code,
+    ),
+    (
+        "t1_f16_01_settings_three_top_tabs_deduplicated_and_isolated",
+        t1_f16_01_settings_three_top_tabs_deduplicated_and_isolated,
     ),
 ]

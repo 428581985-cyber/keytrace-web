@@ -13,12 +13,12 @@ import {
 import { type ReactNode } from "react";
 import { FormattedMessage, useIntl } from "react-intl";
 
-export function DailyGoalSettings(): ReactNode {
+export function DailyGoalProp(): ReactNode {
   const { formatMessage } = useIntl();
   const { formatDuration } = useIntlDurations();
   const { settings, updateSettings } = useSettings();
   return (
-    <FieldSet>
+    <>
       <FieldList>
         <Field>
           <FormattedMessage id="t_Daily_goal:" defaultMessage="Daily goal:" />
@@ -58,6 +58,14 @@ export function DailyGoalSettings(): ReactNode {
           />
         </Description>
       </Explainer>
+    </>
+  );
+}
+
+export function DailyGoalSettings(): ReactNode {
+  return (
+    <FieldSet>
+      <DailyGoalProp />
     </FieldSet>
   );
 }

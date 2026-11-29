@@ -1,6 +1,11 @@
 import { Dir } from "@keybr/intl";
 import { KeyboardOptions, Language } from "@keybr/keyboard";
-import { getTargetSpeedProp, isZhTargetContext } from "@keybr/lesson";
+import {
+  getTargetSpeedProp,
+  isAsciiOnlyLessonType,
+  isZhTargetContext,
+  lessonProps,
+} from "@keybr/lesson";
 import { useFormatter } from "@keybr/lesson-ui";
 import { useSettings } from "@keybr/settings";
 import {
@@ -33,7 +38,8 @@ export function TargetSpeedProp(): ReactNode {
               id="settings.targetSpeed.zh.label"
               defaultMessage="Target typing speed (Chinese):"
             />
-          ) : options.language === Language.EN ? (
+          ) : options.language === Language.EN ||
+            isAsciiOnlyLessonType(settings.get(lessonProps.type)) ? (
             <FormattedMessage
               id="settings.targetSpeed.en.label"
               defaultMessage="Target typing speed (English):"

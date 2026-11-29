@@ -7,17 +7,20 @@ import {
   ExplainerBoundary,
   Field,
   FieldList,
-  Header,
+  FieldSet,
   Icon,
-  Spacer,
+  Tab,
+  TabList,
   useView,
 } from "@keybr/widget";
 import { mdiCheckCircle, mdiDeleteForever } from "@mdi/js";
 import { useState } from "react";
-import { FormattedMessage, useIntl } from "react-intl";
+import { useIntl } from "react-intl";
 import { views } from "../views.tsx";
 import { ExplainSettings } from "./ExplainSettings.tsx";
 import { KeyboardSettings } from "./KeyboardSettings.tsx";
+import { DailyGoalProp } from "./lesson/DailyGoalSettings.tsx";
+import { TargetSpeedProp } from "./lesson/TargetSpeedProp.tsx";
 import { LessonSettings } from "./LessonSettings.tsx";
 import { MiscSettings } from "./MiscSettings.tsx";
 import * as styles from "./SettingsScreen.module.less";
@@ -48,39 +51,61 @@ export function SettingsScreen() {
 function Content({ onSubmit }: { readonly onSubmit: () => void }) {
   const { formatMessage } = useIntl();
   const { settings, updateSettings } = useSettings();
+  const [sectionIndex, setSectionIndex] = useState(0);
   return (
     <Screen>
       <ExplainerBoundary>
         <ExplainSettings />
 
-        <Header level={1}>
-          <FormattedMessage id="t_Lessons" defaultMessage="Practice" />
-        </Header>
-        <LessonSettings />
-
-        <Spacer size={5} />
-
-        <Header level={1}>
-          <FormattedMessage id="t_Typing" defaultMessage="Typing" />
-        </Header>
-        <TypingSettings />
-
-        <Spacer size={5} />
-
-        <Header level={1}>
-          <FormattedMessage id="t_Keyboard" defaultMessage="Keyboard" />
-        </Header>
-        <KeyboardSettings />
-
-        <Spacer size={5} />
-
-        <Header level={1}>
-          <FormattedMessage
-            id="t_Miscellaneous"
-            defaultMessage="Miscellaneous"
-          />
-        </Header>
-        <MiscSettings />
+        <div data-testid="settings-sections">
+          <TabList selectedIndex={sectionIndex} onSelect={setSectionIndex}>
+            <Tab
+              label={formatMessage({
+                id: "settings.tab.practice",
+                defaultMessage: "Practice",
+              })}
+            >
+              <div data-settings-section="practice">
+                <LessonSettings />
+              </div>
+            </Tab>
+            <Tab
+              label={formatMessage({
+                id: "settings.tab.languageKeyboard",
+                defaultMessage: "Language & Keyboard",
+              })}
+            >
+              <div data-settings-section="keyboard">
+                <KeyboardSettings />
+              </div>
+            </Tab>
+            <Tab
+              label={formatMessage({
+                id: "settings.tab.typingGeneral",
+                defaultMessage: "Typing & General",
+              })}
+            >
+              <div data-settings-section="general">
+                <div
+                  className={styles.goalsGroup}
+                  data-settings-fieldset="practice-goals"
+                >
+                  <FieldSet
+                    legend={formatMessage({
+                      id: "settings.goals.legend",
+                      defaultMessage: "Practice goals",
+                    })}
+                  >
+                    <TargetSpeedProp />
+                    <DailyGoalProp />
+                  </FieldSet>
+                </div>
+                <TypingSettings />
+                <MiscSettings />
+              </div>
+            </Tab>
+          </TabList>
+        </div>
 
         <div className={styles.footer}>
           <FieldList>

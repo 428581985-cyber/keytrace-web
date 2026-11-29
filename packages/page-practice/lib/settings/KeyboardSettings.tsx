@@ -1,6 +1,8 @@
 import {
   Geometry,
+  getZhSchemeFromLayout,
   isZhLanguage,
+  isZhQuanpin,
   KeyboardOptions,
   keyboardProps,
   Language,
@@ -27,28 +29,62 @@ import {
 } from "@keybr/widget";
 import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { FormattedMessage, useIntl } from "react-intl";
+import * as styles from "./KeyboardSettings.module.less";
+import { FuzzyPinyinProp } from "./lesson/FuzzyPinyinProp.tsx";
 
 export function KeyboardSettings(): ReactNode {
   const { formatMessage } = useIntl();
+  const { settings } = useSettings();
+  const options = KeyboardOptions.from(settings);
+  const isZh = isZhLanguage(options.language);
+  const zhSchemeId =
+    getZhSchemeFromLayout(options.layout) ??
+    getZhSchemeFromLayout(resolveZhScheme(settings)) ??
+    (isZhQuanpin(options.language) ? "zh-qp" : "zh-sp");
   return (
     <>
-      <FieldSet
-        legend={formatMessage({
-          id: "t_Options",
-          defaultMessage: "Options",
-        })}
+      <div
+        className={styles.fieldsetGroup}
+        data-settings-fieldset="keyboard-options"
       >
-        <LayoutProp />
-      </FieldSet>
-      <FieldSet
-        legend={formatMessage({
-          id: "t_Preview",
-          defaultMessage: "Preview",
-        })}
+        <FieldSet
+          legend={formatMessage({
+            id: "settings.keyboard.options.legend",
+            defaultMessage: "Language & input",
+          })}
+        >
+          <LayoutProp />
+        </FieldSet>
+      </div>
+      {isZh && (
+        <div
+          className={styles.fieldsetGroup}
+          data-settings-fieldset="fuzzy-pinyin"
+        >
+          <FieldSet
+            legend={formatMessage({
+              id: "settings.fuzzyPinyin.legend",
+              defaultMessage: "Fuzzy pinyin",
+            })}
+          >
+            <FuzzyPinyinProp scheme={zhSchemeId} />
+          </FieldSet>
+        </div>
+      )}
+      <div
+        className={styles.fieldsetGroup}
+        data-settings-fieldset="keyboard-preview"
       >
-        <KeyboardPreview />
-        <GeometryProp />
-      </FieldSet>
+        <FieldSet
+          legend={formatMessage({
+            id: "t_Preview",
+            defaultMessage: "Preview",
+          })}
+        >
+          <KeyboardPreview />
+          <GeometryProp />
+        </FieldSet>
+      </div>
     </>
   );
 }

@@ -6,7 +6,7 @@ import {
   Layout,
   switchPracticeLanguage,
 } from "@keybr/keyboard";
-import { lessonProps } from "@keybr/lesson";
+import { lessonProps, LessonType } from "@keybr/lesson";
 import { Settings, SettingsContext } from "@keybr/settings";
 import { fireEvent, render } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
@@ -132,6 +132,37 @@ test("uses legacy target speed label for non-EN non-ZH languages", () => {
 
   try {
     isNotNull(r.queryByText("Target typing speed:"));
+  } finally {
+    r.unmount();
+  }
+});
+
+test("uses English target speed label and prop when in Code/Numbers mode under ZH layout", () => {
+  let latest = KeyboardOptions.default()
+    .withLanguage(Language.ZH_SP)
+    .withLayout(Layout.ZH_SP_MS)
+    .save(new Settings())
+    .set(lessonProps.type, LessonType.CODE);
+
+  const r = render(
+    <Harness
+      initialSettings={latest}
+      onSettingsChange={(next) => {
+        latest = next;
+      }}
+    >
+      <TargetSpeedProp />
+    </Harness>,
+  );
+
+  try {
+    isNotNull(r.queryByText("Target typing speed (English):"));
+    const slider = r.getByRole("slider") as HTMLInputElement;
+    equal(slider.min, "75");
+    equal(slider.value, "175");
+    fireEvent.change(slider, { target: { value: "210" } });
+    equal(latest.get(lessonProps.targetSpeed), 210);
+    equal(latest.get(lessonProps.zhTargetSpeed), 125);
   } finally {
     r.unmount();
   }

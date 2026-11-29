@@ -1,4 +1,4 @@
-import { getZhSchemeFromLayout, isZhLanguage } from "@keybr/keyboard";
+import { isZhLanguage } from "@keybr/keyboard";
 import {
   type GuidedLesson,
   lessonProps,
@@ -11,14 +11,12 @@ import { Description, Explainer, FieldSet } from "@keybr/widget";
 import { type ReactNode, useContext } from "react";
 import { FormattedMessage, useIntl } from "react-intl";
 import { AlphabetSizeProp } from "./AlphabetSizeProp.tsx";
-import { FuzzyPinyinProp } from "./FuzzyPinyinProp.tsx";
 import { KeyboardOrderProp } from "./KeyboardOrderProp.tsx";
 import { KeytraceModeProp } from "./KeytraceModeProp.tsx";
 import { LessonLengthProp } from "./LessonLengthProp.tsx";
 import { NaturalWordsProp } from "./NaturalWordsProp.tsx";
 import { RecoverKeysProp } from "./RecoverKeysProp.tsx";
 import { RepeatWordsProp } from "./RepeatWordsProp.tsx";
-import { TargetSpeedProp } from "./TargetSpeedProp.tsx";
 import { TextManglingProp } from "./TextManglingProp.tsx";
 import { ZhProp } from "./ZhProp.tsx";
 
@@ -45,7 +43,6 @@ export function GuidedLessonSettings({
     settings.get(lessonProps.keytraceMode) !== "auto";
   const { language } = lesson.model;
   const isZh = isZhLanguage(language);
-  const zhScheme = getZhSchemeFromLayout(lesson.keyboard.layout) ?? "zh-sp";
   return (
     <>
       <Explainer>
@@ -62,7 +59,6 @@ export function GuidedLessonSettings({
           defaultMessage: "Practice options",
         })}
       >
-        <TargetSpeedProp />
         {showKeytraceModeSelector && <KeytraceModeProp />}
         {isStandalone && <RecoverKeysProp />}
         {isStandalone && <KeyboardOrderProp />}
@@ -71,7 +67,6 @@ export function GuidedLessonSettings({
         {isStandalone && <AlphabetSizeProp />}
         <TextManglingProp showCapitals={!isZh} />
         {isZh && <ZhProp />}
-        {isZh && <FuzzyPinyinProp scheme={zhScheme} />}
         <LessonLengthProp />
       </FieldSet>
     </>

@@ -39,9 +39,7 @@ import {
 import { FormattedMessage, useIntl } from "react-intl";
 import * as styles from "./CustomTextLessonSettings.module.less";
 import { exampleTexts, zhExampleTexts } from "./example-texts.ts";
-import { FuzzyPinyinProp } from "./FuzzyPinyinProp.tsx";
 import { LessonLengthProp } from "./LessonLengthProp.tsx";
-import { TargetSpeedProp } from "./TargetSpeedProp.tsx";
 
 const INITIAL_POLYPHONE_LIMIT = 24;
 
@@ -87,8 +85,6 @@ export function CustomTextLessonSettings({
           <ZhPolyphoneReview analysis={lesson.zhAnalysis} scheme={zhScheme} />
         )}
         <CustomTextProcessing isZh={isZh} />
-        {isZh && <FuzzyPinyinProp scheme={zhScheme} />}
-        <TargetSpeedProp />
         <LessonLengthProp />
       </FieldSet>
     </>

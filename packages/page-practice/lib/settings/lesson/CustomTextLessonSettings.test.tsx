@@ -45,6 +45,8 @@ test("CustomTextLessonSettings separates EN vs ZH controls, cycles polyphone pil
     </FakeIntlProvider>,
   );
   try {
+    isNull(rEn.queryByText(/Target typing speed/));
+    isNull(rEn.queryByText("Fuzzy pinyin:"));
     isNotNull(rEn.queryByText("All words:"));
     isNotNull(rEn.queryByText("Transform to lowercase"));
     isNull(rEn.queryByText("Allow any valid polyphone reading"));
@@ -85,6 +87,8 @@ test("CustomTextLessonSettings separates EN vs ZH controls, cycles polyphone pil
 
   const rZh = render(<StatefulZh />);
   try {
+    isNull(rZh.queryByText(/Target typing speed/));
+    isNull(rZh.queryByText("Fuzzy pinyin:"));
     isNotNull(rZh.queryByText("Hanzi count:"));
     isNull(rZh.queryByText("Transform to lowercase"));
     isNotNull(rZh.queryByText("Allow any valid polyphone reading"));

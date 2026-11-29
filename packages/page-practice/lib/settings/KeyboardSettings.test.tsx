@@ -56,12 +56,19 @@ test("KeyboardSettings separates persistent Chinese scheme preference from Chine
   );
 
   try {
-    // Switch language to Chinese -> defaults to Xiaohe Shuangpin.
+    // EN default hides Fuzzy pinyin section.
+    isNull(r.queryByText("Fuzzy pinyin"));
+    isNull(r.queryByText("en ↔ eng"));
+
+    // Switch language to Chinese -> defaults to Xiaohe Shuangpin and reveals Fuzzy pinyin section.
     fireEvent.click(await r.findByText("English"));
     fireEvent.click(await r.findByText("Chinese"));
     equal(KeyboardOptions.from(latestSettings).language, Language.ZH_SP);
     equal(KeyboardOptions.from(latestSettings).layout, Layout.ZH_SP);
     equal(latestSettings.get(keyboardProps.zhScheme), Layout.ZH_SP);
+    isNotNull(r.queryByText("Fuzzy pinyin"));
+    isNotNull(r.queryByText("en ↔ eng"));
+    isNull(r.queryByText("Retroflex"));
 
     // Select Microsoft Shuangpin -> updates scheme and virtual keyboard preview (; = ing).
     fireEvent.click(await r.findByText("Xiaohe Shuangpin"));
@@ -72,12 +79,23 @@ test("KeyboardSettings separates persistent Chinese scheme preference from Chine
     isNotNull(semicolonKey);
     equal(semicolonKey.textContent, ";ing");
 
-    // Switch to English -> hint appears while Microsoft Shuangpin stays selected & persisted!
+    // Select Full Pinyin -> shows Quanpin fuzzy pinyin groups.
+    fireEvent.click(await r.findByText("Microsoft Shuangpin"));
+    fireEvent.click(await r.findByText("Full Pinyin"));
+    equal(KeyboardOptions.from(latestSettings).language, Language.ZH_QP);
+    isNotNull(r.queryByText("Retroflex"));
+    isNotNull(r.queryByText("Nasals"));
+    isNotNull(r.queryByText("Other"));
+
+    // Restore Microsoft Shuangpin, then switch to English -> hint appears while Microsoft Shuangpin stays selected & persisted, and Fuzzy pinyin hides.
+    fireEvent.click(await r.findByText("Full Pinyin"));
+    fireEvent.click(await r.findByText("Microsoft Shuangpin"));
     fireEvent.click(await r.findByText("Chinese"));
     fireEvent.click(await r.findByText("English"));
     equal(KeyboardOptions.from(latestSettings).language, Language.EN);
     equal(KeyboardOptions.from(latestSettings).layout, Layout.EN_US);
     equal(latestSettings.get(keyboardProps.zhScheme), Layout.ZH_SP_MS);
+    isNull(r.queryByText("Fuzzy pinyin"));
     isNotNull(
       r.queryByText(
         "Currently practicing English; this scheme will be used when switching to Chinese.",
