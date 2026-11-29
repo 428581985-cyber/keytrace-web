@@ -470,10 +470,21 @@ def skip_lesson(page: Page) -> None:
 
 
 _SETTINGS_SECTION_LABELS = {
-    "practice": re.compile(r"^(练习课程|Practice)$"),
-    "keyboard": re.compile(r"^(语言与键盘|Language & Keyboard)$"),
-    "general": re.compile(r"^(打字与通用|Typing & General)$"),
+    "zh": re.compile(r"^(中文练习|Chinese)$"),
+    "en": re.compile(r"^(英文练习|English)$"),
+    "numbers": re.compile(r"^(数字练习|Numbers)$"),
+    "code": re.compile(r"^(代码练习|Code)$"),
+    "general": re.compile(r"^(键盘与通用|Keyboard & General)$"),
 }
+
+
+def _active_settings_section(page: Page) -> str:
+    sec = page.locator("main [data-settings-section]").first
+    if sec.count() > 0:
+        attr = sec.get_attribute("data-settings-section")
+        if attr in _SETTINGS_SECTION_LABELS:
+            return attr
+    return "zh"
 
 
 def select_settings_section(page: Page, section: str) -> None:
@@ -495,7 +506,7 @@ def open_settings(page: Page) -> None:
     btn.wait_for(state="visible", timeout=15000)
     btn.click()
     page.locator('main [data-testid="settings-sections"]').wait_for(state="visible", timeout=10000)
-    page.locator('main [data-settings-section="practice"] fieldset:nth-of-type(1)').wait_for(
+    page.locator("main [data-settings-section] fieldset").first.wait_for(
         state="visible", timeout=10000
     )
 
@@ -514,25 +525,16 @@ def reset_settings(page: Page) -> None:
 
 
 def select_zh_scheme(page: Page, scheme_label_pattern: str) -> None:
-    """In SettingsScreen Language & Keyboard tab, select Chinese language and scheme."""
-    select_settings_section(page, "keyboard")
-    fs_opts = page.locator('main [data-settings-fieldset="keyboard-options"] fieldset').first
-    fs_opts.wait_for(state="visible", timeout=10000)
-    lang_btn = fs_opts.locator('span[tabindex="0"]').nth(0)
-    lang_btn.click()
-    page.locator('ul[role="menu"]').wait_for(state="visible", timeout=5000)
-    page.locator('ul[role="menu"] li[role="menuitem"]').filter(
-        has_text=re.compile(r"^(中文|Chinese)$")
-    ).first.click()
-
-    scheme_btn = fs_opts.locator('span[tabindex="0"]').nth(1)
-    scheme_btn.wait_for(state="visible", timeout=5000)
+    """In SettingsScreen Chinese tab, select the Chinese input scheme."""
+    select_settings_section(page, "zh")
+    field_opts = page.locator('main [data-settings-field="zh-scheme"]').first
+    field_opts.wait_for(state="visible", timeout=10000)
+    scheme_btn = field_opts.locator('span[tabindex="0"]').first
     scheme_btn.click()
     page.locator('ul[role="menu"]').wait_for(state="visible", timeout=5000)
     page.locator('ul[role="menu"] li[role="menuitem"]').filter(
         has_text=re.compile(scheme_label_pattern)
     ).first.click()
-    select_settings_section(page, "practice")
 
 
 def set_typing_options(
@@ -542,6 +544,7 @@ def set_typing_options(
     forgive_errors: bool | None = None,
     space_skips_words: bool | None = None,
 ) -> None:
+    prev_section = _active_settings_section(page)
     select_settings_section(page, "general")
     fs_typing = (
         page.locator('main [data-settings-section="general"] fieldset')
@@ -562,11 +565,12 @@ def set_typing_options(
             if cb.is_checked() != desired:
                 lbl.click()
             expect(cb).to_be_checked(checked=desired)
-    select_settings_section(page, "practice")
+    if prev_section != "general":
+        select_settings_section(page, prev_section)
 
 
 def set_fuzzy_options(page: Page, labels: dict[str, bool]) -> None:
-    select_settings_section(page, "keyboard")
+    select_settings_section(page, "zh")
     fs_fuzzy = page.locator('main [data-settings-fieldset="fuzzy-pinyin"] fieldset').first
     fs_fuzzy.wait_for(state="visible", timeout=10000)
     for label_text, desired in labels.items():
@@ -576,13 +580,11 @@ def set_fuzzy_options(page: Page, labels: dict[str, bool]) -> None:
         if cb.is_checked() != desired:
             lbl.click()
         expect(cb).to_be_checked(checked=desired)
-    select_settings_section(page, "practice")
 
 
 def set_punctuation_slider(page: Page, percent: int) -> None:
     """Set punctuation ratio slider (0 to 100) in Practice options fieldset."""
-    select_settings_section(page, "practice")
-    fs1 = page.locator('main [data-settings-section="practice"] fieldset:nth-of-type(1)')
+    fs1 = page.locator('main [data-settings-fieldset="practice-options"] fieldset').first
     fs1.wait_for(state="visible", timeout=10000)
     row = fs1.locator("div").filter(has_text=re.compile(r"标点符号|punctuation")).first
     slider = row.locator('input[type="range"]').first
@@ -591,8 +593,7 @@ def set_punctuation_slider(page: Page, percent: int) -> None:
 
 def set_lesson_length_slider(page: Page, percent: int) -> None:
     """Set lesson length slider (1 to 100) in Practice options fieldset."""
-    select_settings_section(page, "practice")
-    fs1 = page.locator('main [data-settings-section="practice"] fieldset:nth-of-type(1)')
+    fs1 = page.locator('main [data-settings-fieldset="practice-options"] fieldset').first
     fs1.wait_for(state="visible", timeout=10000)
     row = fs1.locator("div").filter(has_text=re.compile(r"每轮词数|单词量|Word list size")).first
     slider = row.locator('input[type="range"]').first
@@ -600,15 +601,10 @@ def set_lesson_length_slider(page: Page, percent: int) -> None:
 
 
 def select_settings_font(page: Page, font_name_pattern: str) -> str:
-    """In SettingsScreen Typing & General tab (Text appearance), open Font OptionList and pick a font."""
-    select_settings_section(page, "general")
-    fs_app = (
-        page.locator('main [data-settings-section="general"] fieldset')
-        .filter(has=page.locator("legend", has_text=re.compile(r"文本外观|Text appearance")))
-        .first
-    )
-    fs_app.wait_for(state="visible", timeout=10000)
-    font_btn = fs_app.locator('span[tabindex="0"]').first
+    """In the active Chinese/English tab, open Font OptionList and pick a font."""
+    font_field = page.locator('main [data-settings-field="font"]').first
+    font_field.wait_for(state="visible", timeout=10000)
+    font_btn = font_field.locator('span[tabindex="0"]').first
     font_btn.click()
     page.locator('ul[role="menu"]').wait_for(state="visible", timeout=5000)
     item = page.locator('ul[role="menu"] li[role="menuitem"]').filter(
@@ -616,7 +612,6 @@ def select_settings_font(page: Page, font_name_pattern: str) -> str:
     ).first
     chosen_text = (item.inner_text() or "").strip()
     item.click()
-    select_settings_section(page, "practice")
     return chosen_text
 
 
@@ -1444,13 +1439,12 @@ def read_practice_key_set(page: Page) -> dict[str, Any]:
 
 
 def read_target_speed_setting(page: Page) -> dict[str, Any]:
-    """Read TargetSpeedProp label, bounds, CPM value, and formatted display text in Practice goals."""
-    select_settings_section(page, "general")
+    """Read TargetSpeedProp label, bounds, CPM value, and formatted display text in the active tab."""
     row = page.locator(
-        'main [data-settings-fieldset="practice-goals"] fieldset > div:has(input[type="range"][max="750"])'
+        'main [data-settings-field="target-speed"] div:has(input[type="range"][max="750"])'
     ).first
     row.wait_for(state="visible", timeout=10000)
-    result = row.evaluate(
+    return row.evaluate(
         """(el) => {
             const labelEl = el.querySelector(':scope > span:nth-of-type(1)');
             const slider = el.querySelector('input[type="range"]');
@@ -1465,26 +1459,21 @@ def read_target_speed_setting(page: Page) -> dict[str, Any]:
             };
         }"""
     )
-    select_settings_section(page, "practice")
-    return result
 
 
 def set_target_speed_setting(page: Page, cpm: int) -> None:
-    """Set TargetSpeedProp range slider to exact CPM value in Practice goals."""
-    select_settings_section(page, "general")
+    """Set TargetSpeedProp range slider to exact CPM value in the active tab."""
     slider = page.locator(
-        'main [data-settings-fieldset="practice-goals"] input[type="range"][max="750"]'
+        'main [data-settings-field="target-speed"] input[type="range"][max="750"]'
     ).first
     slider.wait_for(state="visible", timeout=10000)
     slider.fill(str(int(cpm)))
     expect(slider).to_have_value(str(int(cpm)), timeout=5000)
-    select_settings_section(page, "practice")
 
 
 def has_keytrace_mode_setting(page: Page) -> bool:
     """Return True if KeytraceModeProp ('练习模式：' / 'Practice mode:') is rendered in Practice options."""
-    select_settings_section(page, "practice")
-    row = page.locator('main [data-settings-section="practice"] fieldset:nth-of-type(1) > div').filter(
+    row = page.locator('main [data-settings-fieldset="practice-options"] fieldset > div').filter(
         has_text=re.compile(r"练习模式|Practice mode")
     )
     return row.count() > 0
@@ -1499,9 +1488,8 @@ def select_keytrace_mode_setting(page: Page, mode: str) -> None:
     }
     if mode not in patterns:
         raise ValueError(f"Unsupported keytrace mode {mode!r}; expected one of {tuple(patterns)}")
-    select_settings_section(page, "practice")
     row = (
-        page.locator('main [data-settings-section="practice"] fieldset:nth-of-type(1) > div')
+        page.locator('main [data-settings-fieldset="practice-options"] fieldset > div')
         .filter(has_text=re.compile(r"练习模式|Practice mode"))
         .first
     )

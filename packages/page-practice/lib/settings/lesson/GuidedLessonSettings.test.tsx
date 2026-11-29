@@ -37,35 +37,59 @@ function makeLesson(
   });
 }
 
-test("standalone ZH shows progressive unlock controls without ResultProvider and hides NaturalWordsProp", () => {
-  const settings = KeyboardOptions.default()
+test("standalone ZH shows scheme, target speed, font, fuzzy pinyin, and progressive unlock controls", async () => {
+  let latestSettings = KeyboardOptions.default()
     .withLanguage(Language.ZH_SP)
     .withLayout(Layout.ZH_SP)
     .save(new Settings());
-  const lesson = makeLesson(settings, Layout.ZH_SP, false);
 
-  const r = render(
-    <FakeIntlProvider>
-      <SettingsContext.Provider value={{ settings, updateSettings: () => {} }}>
-        <GuidedLessonSettings lesson={lesson} />
-      </SettingsContext.Provider>
-    </FakeIntlProvider>,
-  );
+  function StatefulZhView() {
+    const [settings, setSettings] = useState(latestSettings);
+    const layout = KeyboardOptions.from(settings).layout;
+    const lesson = makeLesson(settings, layout, false);
+    return (
+      <FakeIntlProvider>
+        <SettingsContext.Provider
+          value={{
+            settings,
+            updateSettings: (next) => {
+              latestSettings = next;
+              setSettings(next);
+            },
+          }}
+        >
+          <GuidedLessonSettings lesson={lesson} />
+        </SettingsContext.Provider>
+      </FakeIntlProvider>
+    );
+  }
+
+  const r = render(<StatefulZhView />);
 
   try {
-    isNull(r.queryByText(/Target typing speed/));
-    isNull(r.queryByText("Fuzzy pinyin:"));
+    isNotNull(r.queryByText("Chinese input scheme:"));
+    isNotNull(r.queryByText("Target typing speed (Chinese):"));
+    isNotNull(r.queryByText("Font:"));
+    isNotNull(r.queryByText("Fuzzy pinyin"));
+    isNotNull(r.queryByText("en ↔ eng"));
     isNotNull(r.queryByText("Unlock a next key only when:"));
     isNotNull(r.queryByText("Sort letters in the order of keyboard keys"));
     isNotNull(r.queryByText("Unlock more letters:"));
     isNull(r.queryByText("Prefer natural words"));
     isNull(r.queryByText("Practice mode:"));
+
+    // Switch scheme to Full Pinyin -> Fuzzy pinyin updates live to Quanpin groups.
+    fireEvent.click(r.getByText("Xiaohe Shuangpin"));
+    fireEvent.click(await r.findByText("Full Pinyin"));
+    equal(KeyboardOptions.from(latestSettings).layout, Layout.ZH_QP);
+    isNotNull(r.queryByText("Retroflex"));
+    isNotNull(r.queryByText("Nasals"));
   } finally {
     r.unmount();
   }
 });
 
-test("KeyTrace mode hides progressive unlock controls and mode selector switches to standalone live", async () => {
+test("EN KeyTrace mode shows EN target speed and font, hides ZH controls and progressive unlock controls", async () => {
   let latestSettings = new Settings();
 
   function StatefulView() {
@@ -99,6 +123,10 @@ test("KeyTrace mode hides progressive unlock controls and mode selector switches
   const r = render(<StatefulView />);
   try {
     // Initially auto + keytraceAvailable=true -> KeyTrace all-unlocked mode.
+    isNotNull(r.queryByText("Target typing speed (English):"));
+    isNotNull(r.queryByText("Font:"));
+    isNull(r.queryByText("Chinese input scheme:"));
+    isNull(r.queryByText("Fuzzy pinyin"));
     isNotNull(r.queryByText("Practice mode:"));
     isNotNull(r.queryByText("Prefer natural words"));
     isNull(r.queryByText("Unlock a next key only when:"));

@@ -1108,7 +1108,7 @@ def t1_f8_02_zh_settings_repeat_words_description_uses_ciyu(
         page.goto(f"{base_url}/", wait_until="domcontentloaded")
         ensure_practice_language(page, "zh")
         open_settings(page)
-        fs1_text = page.locator("main fieldset:nth-of-type(1)").inner_text()
+        fs1_text = page.locator('main [data-settings-fieldset="practice-options"] fieldset').first.inner_text()
         assert "重复每个词语多次" in fs1_text, f"Expected '重复每个词语多次' in fieldset 1: {fs1_text!r}"
         assert "重复每个单词" not in fs1_text
 
@@ -2074,184 +2074,48 @@ def t1_f14_01_en_guided_excludes_rare_alphabetical_tail_on_z_focus(
             assert not rare_hits, f"Unexpected rare alphabetical tail words in EN guided lessons: {rare_hits}"
 
 
-def _open_custom_text_tab(page: Page) -> None:
-    main = page.locator("main")
-    main.get_by_text(re.compile(r"^(自定义文本|Custom text)$")).first.click()
-    main.locator("fieldset:nth-of-type(1) textarea").first.wait_for(state="visible", timeout=10000)
-
-
-def t1_f14_02_custom_text_zh_polyphone_review_inline_pin_and_tolerance(
-    browser: Browser, base_url: str, keytrace_dir: str | None = None
-) -> None:
-    with open_context(
-        browser,
-        base_url,
-        settings={"keyboard.language": "zh-sp", "keyboard.layout": "zh-sp"},
-    ) as (_, page, _, _):
-        page.goto(f"{base_url}/", wait_until="domcontentloaded")
-        ensure_practice_language(page, "zh")
-
-        # Layer 1 & 2: auto-disambiguation + clickable polyphone pill cycles & rewrites inline annotation.
-        open_settings(page)
-        _open_custom_text_tab(page)
-        fs1 = page.locator("main fieldset:nth-of-type(1)").first
-        ta = fs1.locator("textarea").first
-        ta.fill("银行行长")
-
-        review = fs1.locator('[data-polyphone-review="1"]')
-        review.wait_for(state="visible", timeout=10000)
-        first_hang = fs1.locator('[data-polyphone-pill="1"][data-hanzi="行"]').first
-        expect(first_hang).to_have_attribute("data-reading", "hang")
-        first_hang.click()
-
-        expect(ta).to_have_value("银行(heng)行长")
-        updated_hang = fs1.locator('[data-polyphone-pill="1"][data-hanzi="行"]').first
-        expect(updated_hang).to_have_attribute("data-reading", "heng")
-        expect(updated_hang).to_have_attribute("data-pinned", "1")
-
-        save_settings(page)
-        tok_pinned = read_zh_lesson_tokens(page)
-        w0 = tok_pinned["words"][0]
-        assert "(" not in w0["fullHanzi"] and "heng" not in w0["fullHanzi"], (
-            f"Practice display must strip inline (pinyin) annotations: {w0['fullHanzi']}"
-        )
-        assert w0["fullHanzi"].startswith("银行行长"), f"Unexpected ZH custom text rendered: {w0}"
-        assert w0["units"][0]["hanzi"] == "银" and w0["units"][0]["code"] == "yb", w0["units"][0]
-        assert w0["units"][1]["hanzi"] == "行" and w0["units"][1]["code"] == "hg", (
-            f"Expected pinned 'heng' -> Xiaohe 'hg': {w0['units'][1]}"
-        )
-
-        # Layer 3: zhPolyphoneTolerance OFF rejects alternate reading, ON dynamically switches unit.
-        open_settings(page)
-        fs1 = page.locator("main fieldset:nth-of-type(1)").first
-        fs1.locator("textarea").first.fill("长大")
-        tolerance_label = fs1.get_by_text(re.compile(r"多音字宽容判定|Allow any valid polyphone reading")).first
-        tolerance_checkbox = tolerance_label.locator("xpath=ancestor::label[1]//input[@type='checkbox']")
-        if tolerance_checkbox.count() > 0 and tolerance_checkbox.is_checked():
-            tolerance_label.click()
-        save_settings(page)
-
-        focus_zh_input(page)
-        tok_strict = read_zh_lesson_tokens(page)
-        u_chang = tok_strict["words"][0]["units"][0]
-        assert u_chang["hanzi"] == "长" and u_chang["code"] == "vh", f"Expected 'zhang' -> 'vh': {u_chang}"
-        press_char(page, "i")
-        tok_err = read_zh_lesson_tokens(page)
-        assert tok_err["words"][0]["units"][0]["errorCount"] == 1 and tok_err["cursorError"], (
-            f"Tolerance OFF must reject alternate 'chang' first key 'i': {tok_err}"
-        )
-
-        open_settings(page)
-        fs1 = page.locator("main fieldset:nth-of-type(1)").first
-        tolerance_label = fs1.get_by_text(re.compile(r"多音字宽容判定|Allow any valid polyphone reading")).first
-        tolerance_label.click()
-        save_settings(page)
-
-        focus_zh_input(page)
-        tok_tol_before = read_zh_lesson_tokens(page)
-        assert tok_tol_before["words"][0]["units"][0]["code"] == "vh"
-        press_char(page, "i")
-        tok_tol_mid = read_zh_lesson_tokens(page)
-        u_switched = tok_tol_mid["words"][0]["units"][0]
-        assert u_switched["errorCount"] == 0 and u_switched["code"] == "ih", (
-            f"Tolerance ON must accept 'i' and switch '长' to 'ih' ('chang'): {u_switched}"
-        )
-        type_key_stream(page, "hda")
-        tok_tol_after = read_zh_lesson_tokens(page)
-        assert not tok_tol_after["cursorError"] and not tok_tol_after["hasMissAnywhere"], (
-            f"Completing '长大' via alternate reading 'ihda' must finish cleanly: {tok_tol_after}"
-        )
-
-        stored = get_settings_storage(page) or {}
-        assert stored.get("lesson.type") == "custom"
-        assert stored.get("lesson.customText.zhContent") == "长大"
-        assert stored.get("lesson.customText.zhPolyphoneTolerance") is True
-
-
 def t1_f14_03_custom_text_en_zh_isolation_and_unlocked_indicator(
     browser: Browser, base_url: str, keytrace_dir: str | None = None
 ) -> None:
+    """Verify legacy custom/guided UI is retired, old lesson.type=custom auto-normalizes to guided, and zhScheme stays isolated."""
     with open_context(
         browser,
         base_url,
-        settings={"keyboard.language": "en", "keyboard.layout": "en-us"},
+        settings={
+            "keyboard.language": "zh-sp",
+            "keyboard.layout": "zh-sp-ms",
+            "keyboard.zhScheme": "zh-sp-ms",
+            "lesson.type": "custom",
+            "lesson.lastTextType": "custom",
+        },
     ) as (_, page, _, _):
         page.goto(f"{base_url}/", wait_until="domcontentloaded")
-        ensure_practice_language(page, "en")
+        wait_for_practice_ready(page)
 
         open_settings(page)
         main = page.locator("main")
-        # V1 4-tab lesson settings: Guided lessons, Numbers, Code, and Custom text exist; Word list & Books remain hidden.
-        for tab_pat in [
-            r"^(引导课程|Guided lessons)$",
-            r"^(数字|Numbers)$",
-            r"^(代码|Code)$",
-            r"^(自定义文本|Custom text)$",
-        ]:
-            assert main.get_by_text(re.compile(tab_pat)).count() == 1, (
-                f"Expected 1 tab matching {tab_pat}, main text={main.inner_text()!r}"
-            )
-        for removed in [r"^(单词表|Word list)$", r"^(书籍|Books)$"]:
-            assert main.get_by_text(re.compile(removed)).count() == 0, f"Unexpected removed tab matching {removed}"
+        expect(main.locator('[data-settings-section="zh"]')).to_be_visible(timeout=5000)
+        assert main.locator('[data-testid="lesson-mode-switcher"]').count() == 0
+        for retired in ("引导课程", "Guided lessons", "自定义文本", "Custom text", "语言与键盘", "Language & Keyboard"):
+            assert retired not in main.inner_text(), f"Unexpected retired settings label {retired!r}"
 
-        _open_custom_text_tab(page)
-        fs1 = page.locator("main fieldset:nth-of-type(1)").first
-        assert fs1.get_by_text(re.compile(r"所有字词[:：]|All words[:：]")).count() >= 1, (
-            f"Missing All words stat in EN Custom text: {fs1.inner_text()!r}"
-        )
-        assert fs1.get_by_text(re.compile(r"转换为小写|Transform to lowercase")).count() == 1, (
-            f"Missing Transform to lowercase in EN Custom text: {fs1.inner_text()!r}"
-        )
-        assert fs1.locator('[data-polyphone-review="1"]').count() == 0, "Unexpected ZH polyphone review in EN mode"
-        assert fs1.get_by_text(re.compile(r"多音字宽容判定|Allow any valid polyphone reading")).count() == 0, (
-            "Unexpected ZH polyphone tolerance toggle in EN mode"
-        )
+        # Legacy lesson.type=custom automatically normalizes to guided while keeping Microsoft Shuangpin.
+        scheme_field = main.locator('[data-settings-field="zh-scheme"]')
+        expect(scheme_field).to_be_visible(timeout=5000)
+        assert "微软双拼" in scheme_field.inner_text() or "Microsoft Shuangpin" in scheme_field.inner_text()
 
-        en_custom = "alpha beta gamma"
-        fs1.locator("textarea").first.fill(en_custom)
+        # Switch to English tab -> adjusts EN independently and preserves zhScheme on Done.
+        select_settings_section(page, "en")
+        expect(main.locator('[data-settings-section="en"]')).to_be_visible(timeout=5000)
+        expect(main.locator('[data-settings-field="zh-scheme"]')).to_have_count(0)
+        select_settings_section(page, "zh")
+
         save_settings(page)
-
-        en_text = read_en_lesson_text(page)
-        assert "alpha" in en_text and "beta" in en_text and "gamma" in en_text, en_text
-        expect(page.locator("main section").first).to_contain_text(
-            re.compile(r"All keys are unlocked\.|所有键位已解锁。")
-        )
-
-        # Switching to ZH keeps EN text isolated and shows separate ZH editor & polyphone UI.
-        ensure_practice_language(page, "zh")
-        open_settings(page)
-        fs1 = page.locator("main fieldset:nth-of-type(1)").first
-        zh_ta = fs1.locator("textarea").first
-        assert zh_ta.input_value() != en_custom, "ZH custom text editor must not show EN custom text"
-        assert fs1.get_by_text(re.compile(r"汉字数[:：]|Hanzi count[:：]")).count() >= 1, (
-            f"Missing Hanzi count stat in ZH Custom text: {fs1.inner_text()!r}"
-        )
-        assert fs1.get_by_text(re.compile(r"转换为小写|Transform to lowercase")).count() == 0, (
-            "Unexpected EN lowercase option in ZH Custom text"
-        )
-        assert fs1.get_by_text(re.compile(r"多音字宽容判定|Allow any valid polyphone reading")).count() == 1, (
-            f"Missing ZH polyphone tolerance option: {fs1.inner_text()!r}"
-        )
-
-        zh_custom = "重庆银行"
-        zh_ta.fill(zh_custom)
-        fs1.locator('[data-polyphone-review="1"]').wait_for(state="visible", timeout=10000)
-        save_settings(page)
-
-        tok_zh = read_zh_lesson_tokens(page)
-        assert tok_zh["words"][0]["fullHanzi"].startswith(zh_custom), tok_zh["words"][0]
-        expect(page.locator("main section").first).to_contain_text(
-            re.compile(r"All keys are unlocked\.|所有键位已解锁。")
-        )
-
-        # Switching back to EN preserves EN custom words and independent storage.
-        ensure_practice_language(page, "en")
-        en_text_again = read_en_lesson_text(page)
-        assert "alpha" in en_text_again and "beta" in en_text_again, en_text_again
-
         stored = get_settings_storage(page) or {}
-        assert stored.get("lesson.customText.content") == en_custom
-        assert stored.get("lesson.customText.zhContent") == zh_custom
+        assert stored.get("lesson.type") == "guided", stored
+        assert stored.get("lesson.lastTextType") == "guided", stored
+        assert stored.get("keyboard.zhScheme") == "zh-sp-ms", stored
+        assert stored.get("keyboard.layout") == "zh-sp-ms", stored
 
 
 def _assert_zh_unfocused_blur_state(page: Page) -> None:
@@ -2853,15 +2717,14 @@ def t1_f15_01_four_way_mode_switcher_ascii_isolation_and_zh_scheme_restore(
         assert stored_zh.get("keyboard.layout") == "zh-sp-ms", stored_zh
         assert stored_zh.get("keyboard.zhScheme") == "zh-sp-ms", stored_zh
 
-        # EN CUSTOM -> Numbers -> EN restores CUSTOM.
+        # EN Settings edit -> Numbers -> EN restores EN GUIDED and preserves targetSpeed & zhScheme.
         ensure_practice_language(page, "en")
         open_settings(page)
-        _open_custom_text_tab(page)
-        page.locator("main fieldset:nth-of-type(1) textarea").first.fill("alpha beta gamma")
+        expect(page.locator('main [data-settings-section="en"]')).to_be_visible(timeout=5000)
+        set_target_speed_setting(page, 210)
         save_settings(page)
-        en_custom_text = read_en_lesson_text(page)
-        assert "alpha" in en_custom_text, en_custom_text
-        assert (get_settings_storage(page) or {}).get("lesson.type") == "custom"
+        assert (get_settings_storage(page) or {}).get("lesson.type") == "guided"
+        assert (get_settings_storage(page) or {}).get("lesson.targetSpeed") == 210
 
         btns = _assert_practice_group_buttons(page)
         btns.nth(2).click()
@@ -2874,18 +2737,14 @@ def t1_f15_01_four_way_mode_switcher_ascii_isolation_and_zh_scheme_restore(
             timeout=10000,
         )
         assert (get_settings_storage(page) or {}).get("lesson.type") == "numbers"
-        assert (get_settings_storage(page) or {}).get("lesson.lastTextType") == "custom"
 
         btns.nth(1).click()
         expect(btns.nth(1)).to_have_attribute("aria-pressed", "true", timeout=10000)
-        page.wait_for_function(
-            """() => {
-                const t = Array.from(document.querySelectorAll('main div[dir="ltr"]')).map(e => e.textContent || '').join('').replace(/[\\uE000\\uE001\\u00A0]/g, ' ');
-                return t.includes('alpha') && t.includes('beta');
-            }""",
-            timeout=10000,
-        )
-        assert (get_settings_storage(page) or {}).get("lesson.type") == "custom"
+        wait_for_practice_ready(page)
+        stored_en_back = get_settings_storage(page) or {}
+        assert stored_en_back.get("lesson.type") == "guided", stored_en_back
+        assert stored_en_back.get("lesson.targetSpeed") == 210, stored_en_back
+        assert stored_en_back.get("keyboard.zhScheme") == "zh-sp-ms", stored_en_back
 
 
 def t1_f15_02_code_first_entry_mandatory_picker_and_inline_language_switch(
@@ -2987,8 +2846,8 @@ def t1_f15_03_settings_numbers_benford_and_code_flags_tabs(
         main = page.locator("main")
 
         # 1) Numbers tab: Benford toggle updates digits preview without Hanzi or CurrentKeyRow.
-        main.get_by_text(re.compile(r"^(数字|Numbers)$")).first.click()
-        fs1 = page.locator("main fieldset:nth-of-type(1)").first
+        select_settings_section(page, "numbers")
+        fs1 = page.locator('main [data-settings-fieldset="practice-options"] fieldset').first
         benford_label = fs1.locator("label").filter(has_text=re.compile(r"本福[德特]定律|Benford")).first
         benford_label.wait_for(state="visible", timeout=10000)
         benford_cb = benford_label.locator('input[type="checkbox"]')
@@ -3033,8 +2892,8 @@ def t1_f15_03_settings_numbers_benford_and_code_flags_tabs(
         expect(benford_cb).to_be_checked(timeout=5000)
 
         # 2) Code tab: 13-syntax OptionList, translated flags, preview updates & hides CurrentKeyRow.
-        main.get_by_text(re.compile(r"^(代码|Code)$")).first.click()
-        fs1 = page.locator("main fieldset:nth-of-type(1)").first
+        select_settings_section(page, "code")
+        fs1 = page.locator('main [data-settings-fieldset="practice-options"] fieldset').first
         fs1.get_by_text(re.compile(r"语法[:：]|Syntax[:：]")).first.wait_for(state="visible", timeout=10000)
 
         syntax_trigger = fs1.locator('span[tabindex="0"]').first
@@ -3220,62 +3079,72 @@ def t1_f16_01_settings_three_top_tabs_deduplicated_and_isolated(
         main = page.locator("main")
         sections = main.locator('[data-testid="settings-sections"]')
         top_tabs = sections.locator(":scope > div:first-child > span").filter(
-            has_text=re.compile(r"^(练习课程|语言与键盘|打字与通用|Practice|Language & Keyboard|Typing & General)$")
+            has_text=re.compile(
+                r"^(中文练习|英文练习|数字练习|代码练习|键盘与通用|Chinese|English|Numbers|Code|Keyboard & General)$"
+            )
         )
-        expect(top_tabs).to_have_count(3, timeout=5000)
-        assert main.locator("h1").count() == 0, "Expected refactored tabs with zero H1 stacked sections"
+        expect(top_tabs).to_have_count(5, timeout=5000)
+        assert main.locator("h1").count() == 0, "Expected flat 5 tabs with zero H1 stacked sections"
+        assert main.locator('[data-testid="lesson-mode-switcher"]').count() == 0, (
+            "Nested mode switcher should be completely removed"
+        )
+        for retired in ("引导课程", "Guided lessons", "自定义文本", "Custom text", "语言与键盘", "Language & Keyboard"):
+            assert retired not in main.inner_text(), f"Unexpected retired settings label {retired!r}"
 
-        # 1) Practice tab: 4 segmented mode buttons + ONLY 2 fieldsets across every mode, zero duplicated global blocks.
-        mode_switcher = main.locator('[data-testid="lesson-mode-switcher"]')
-        expect(mode_switcher).to_be_visible(timeout=5000)
-        mode_buttons = mode_switcher.locator("button")
-        expect(mode_buttons).to_have_count(4, timeout=5000)
-        for idx in range(4):
-            mode_buttons.nth(idx).click()
-            expect(mode_buttons.nth(idx)).to_have_attribute("aria-pressed", "true", timeout=5000)
-            expect(main.locator("fieldset")).to_have_count(2, timeout=5000)
-            txt = main.inner_text()
-            for forbidden in ("每日目标", "Daily goal", "目标打字速度", "Target typing speed", "模糊音", "Fuzzy pinyin", "输入选项", "Typing options", "接口选项", "Interface options"):
-                assert forbidden not in txt, f"Unexpected repeated setting {forbidden!r} in practice mode idx={idx}"
+        # 1) Chinese tab (auto-selected for zh-sp): Scheme + ZH TargetSpeed + Font + Fuzzy pinyin + Preview (3 fieldsets).
+        zh_sec = main.locator('[data-settings-section="zh"]')
+        expect(zh_sec).to_be_visible(timeout=5000)
+        expect(zh_sec.locator("fieldset")).to_have_count(3, timeout=5000)
+        expect(zh_sec.locator('[data-settings-field="zh-scheme"]')).to_be_visible(timeout=5000)
+        expect(zh_sec.locator('[data-settings-field="target-speed"]')).to_be_visible(timeout=5000)
+        expect(zh_sec.locator('[data-settings-field="font"]')).to_be_visible(timeout=5000)
+        expect(zh_sec.locator('[data-settings-fieldset="fuzzy-pinyin"]')).to_be_visible(timeout=5000)
+        zh_txt = zh_sec.inner_text()
+        for forbidden in ("每日目标", "Daily goal", "虚拟键盘", "Virtual keyboard", "输入选项", "Typing options", "光标与音效", "Cursor & sounds"):
+            assert forbidden not in zh_txt, f"Unexpected repeated setting {forbidden!r} in ZH tab: {zh_txt!r}"
 
-        # Make a draft edit on Practice tab (Code -> TypeScript).
-        mode_switcher.locator('button[data-lesson-type="code"]').click()
-        code_fs = main.locator('[data-settings-section="practice"] fieldset:nth-of-type(1)')
+        # 2) English tab: EN TargetSpeed + Font + Preview (2 fieldsets, NO ZH scheme or Fuzzy pinyin).
+        select_settings_section(page, "en")
+        en_sec = main.locator('[data-settings-section="en"]')
+        expect(en_sec.locator("fieldset")).to_have_count(2, timeout=5000)
+        expect(en_sec.locator('[data-settings-field="zh-scheme"]')).to_have_count(0)
+        expect(en_sec.locator('[data-settings-fieldset="fuzzy-pinyin"]')).to_have_count(0)
+        expect(en_sec.locator('[data-settings-field="target-speed"]')).to_be_visible(timeout=5000)
+        expect(en_sec.locator('[data-settings-field="font"]')).to_be_visible(timeout=5000)
+        en_slider = en_sec.locator('input[type="range"][max="750"]').first
+        en_slider.fill("240")
+
+        # 3) Numbers & Code tabs: 2 fieldsets each, NO target speed / font / fuzzy / daily goal.
+        select_settings_section(page, "numbers")
+        num_sec = main.locator('[data-settings-section="numbers"]')
+        expect(num_sec.locator("fieldset")).to_have_count(2, timeout=5000)
+        expect(num_sec.locator('[data-settings-field="target-speed"]')).to_have_count(0)
+        expect(num_sec.locator('[data-settings-field="font"]')).to_have_count(0)
+
+        select_settings_section(page, "code")
+        code_sec = main.locator('[data-settings-section="code"]')
+        expect(code_sec.locator("fieldset")).to_have_count(2, timeout=5000)
+        code_fs = code_sec.locator('[data-settings-fieldset="practice-options"] fieldset').first
         code_fs.locator('span[tabindex="0"]').first.click()
         page.locator('ul[role="menu"] li[role="menuitem"]').filter(has_text=re.compile(r"^TypeScript$")).first.click()
 
-        # 2) Language & Keyboard tab: Language & Scheme + Fuzzy pinyin (ZH) + Preview; hides Fuzzy pinyin when EN.
-        select_settings_section(page, "keyboard")
-        kb = main.locator('[data-settings-section="keyboard"]')
-        expect(kb.locator('[data-settings-fieldset="keyboard-options"]')).to_be_visible(timeout=5000)
-        expect(kb.locator('[data-settings-fieldset="fuzzy-pinyin"]')).to_be_visible(timeout=5000)
-        expect(kb.locator('[data-settings-fieldset="keyboard-preview"]')).to_be_visible(timeout=5000)
-
-        # Toggle language to EN -> Fuzzy pinyin disappears.
-        kb_opts = kb.locator('[data-settings-fieldset="keyboard-options"] fieldset').first
-        kb_opts.locator('span[tabindex="0"]').nth(0).click()
-        page.locator('ul[role="menu"] li[role="menuitem"]').filter(has_text=re.compile(r"^(英文|English)$")).first.click()
-        expect(kb.locator('[data-settings-fieldset="fuzzy-pinyin"]')).to_have_count(0, timeout=5000)
-
-        # Toggle back to ZH so ZH practice assertions stay clean.
-        kb_opts.locator('span[tabindex="0"]').nth(0).click()
-        page.locator('ul[role="menu"] li[role="menuitem"]').filter(has_text=re.compile(r"^(中文|Chinese)$")).first.click()
-        expect(kb.locator('[data-settings-fieldset="fuzzy-pinyin"]')).to_be_visible(timeout=5000)
-
-        # 3) Typing & General tab: Practice goals + Typing options + Text appearance + Interface options.
+        # 4) Keyboard & General tab: Virtual keyboard + Typing options + Cursor & sounds (no Font!) + General & goals (no TargetSpeed!).
         select_settings_section(page, "general")
         gen = main.locator('[data-settings-section="general"]')
-        goals = gen.locator('[data-settings-fieldset="practice-goals"]')
-        expect(goals).to_be_visible(timeout=5000)
-        assert re.search(r"每日目标|Daily goal", goals.inner_text()), goals.inner_text()
-        target_slider = goals.locator('input[type="range"][max="750"]').first
-        target_slider.fill("240")
         expect(gen.locator("fieldset")).to_have_count(4, timeout=5000)
+        expect(gen.locator('[data-settings-fieldset="keyboard-preview"]')).to_be_visible(timeout=5000)
+        expect(gen.locator('[data-settings-fieldset="general-options"]')).to_be_visible(timeout=5000)
+        expect(gen.locator('[data-settings-field="font"]')).to_have_count(0)
+        expect(gen.locator('[data-settings-field="target-speed"]')).to_have_count(0)
+        expect(gen.locator('[data-settings-field="zh-scheme"]')).to_have_count(0)
+        expect(gen.locator('[data-settings-fieldset="fuzzy-pinyin"]')).to_have_count(0)
         gen_txt = gen.inner_text()
-        for expected in ("练习目标", "输入选项", "文本外观", "接口选项"):
-            assert expected in gen_txt, f"Missing expected section {expected!r} in Typing & General tab: {gen_txt!r}"
+        for expected in ("虚拟键盘", "输入选项", "光标与音效", "通用与目标", "每日目标", "用于衡量打字速度"):
+            assert expected in gen_txt, f"Missing expected section {expected!r} in Keyboard & General tab: {gen_txt!r}"
+        for duplicate in ("字体：", "目标打字速度"):
+            assert duplicate not in gen_txt, f"Unexpected duplicate {duplicate!r} in Keyboard & General tab: {gen_txt!r}"
 
-        # Save via Done -> commits draft edits from BOTH Practice (Code=TypeScript) and General (targetSpeed=240).
+        # Save via Done -> commits draft edits from BOTH Practice tabs (EN targetSpeed=240, Code=TypeScript) cleanly!
         save_settings(page)
         stored = get_settings_storage(page) or {}
         assert stored.get("lesson.type") == "code", stored
@@ -3701,10 +3570,6 @@ TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [
     (
         "t1_f14_01_en_guided_excludes_rare_alphabetical_tail_on_z_focus",
         t1_f14_01_en_guided_excludes_rare_alphabetical_tail_on_z_focus,
-    ),
-    (
-        "t1_f14_02_custom_text_zh_polyphone_review_inline_pin_and_tolerance",
-        t1_f14_02_custom_text_zh_polyphone_review_inline_pin_and_tolerance,
     ),
     (
         "t1_f14_03_custom_text_en_zh_isolation_and_unlocked_indicator",

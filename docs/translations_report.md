@@ -1,12 +1,12 @@
 # English
 
-Translated: 421 messages, 5137 words
+Translated: 418 messages, 5122 words
 
 Untranslated: 0 messages, 0 words
 
 # Simplified Chinese
 
-Translated: 419 messages, 5126 words
+Translated: 416 messages, 5111 words
 
 Untranslated: 2 messages, 11 words
 

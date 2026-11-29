@@ -3,7 +3,8 @@ import { FakeIntlProvider } from "@keybr/intl";
 import { KeyboardProvider } from "@keybr/keyboard";
 import { FakeSettingsContext } from "@keybr/settings";
 import { fireEvent, render } from "@testing-library/react";
-import { TypingSettings } from "./TypingSettings.tsx";
+import { equal, isNotNull, isNull } from "rich-assert";
+import { FontProp, TypingSettings } from "./TypingSettings.tsx";
 
 test("render", () => {
   const r = render(
@@ -15,6 +16,9 @@ test("render", () => {
       </FakeSettingsContext>
     </FakeIntlProvider>,
   );
+
+  isNotNull(r.queryByText("Text appearance"));
+  isNotNull(r.queryByText("Font:"));
 
   fireEvent.click(r.getByText("Stop cursor on error"));
   fireEvent.click(r.getByText("Forgive errors"));
@@ -32,4 +36,43 @@ test("render", () => {
   fireEvent.click(r.getByText("Smooth cursor"));
 
   r.unmount();
+});
+
+test("TypingSettings supports hiding duplicate FontProp and overriding appearance legend, while FontProp works standalone", () => {
+  const r = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext>
+        <KeyboardProvider>
+          <TypingSettings showFont={false} appearanceLegend="Cursor & sounds" />
+        </KeyboardProvider>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    isNull(r.queryByText("Font:"));
+    isNotNull(r.queryByText("Cursor & sounds"));
+  } finally {
+    r.unmount();
+  }
+
+  const rFont = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext>
+        <KeyboardProvider>
+          <FontProp />
+        </KeyboardProvider>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    isNotNull(rFont.queryByText("Font:"));
+    equal(
+      rFont.container.querySelectorAll('[data-settings-field="font"]').length,
+      1,
+    );
+  } finally {
+    rFont.unmount();
+  }
 });

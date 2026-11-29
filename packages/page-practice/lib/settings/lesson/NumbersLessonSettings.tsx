@@ -20,14 +20,16 @@ export function NumbersLessonSettings({
           />
         </Description>
       </Explainer>
-      <FieldSet
-        legend={formatMessage({
-          id: "t_Lesson_options",
-          defaultMessage: "Practice options",
-        })}
-      >
-        <BenfordProp />
-      </FieldSet>
+      <div data-settings-fieldset="practice-options">
+        <FieldSet
+          legend={formatMessage({
+            id: "t_Lesson_options",
+            defaultMessage: "Practice options",
+          })}
+        >
+          <BenfordProp />
+        </FieldSet>
+      </div>
     </>
   );
 }

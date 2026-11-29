@@ -1,16 +1,7 @@
 import {
   Geometry,
-  getZhSchemeFromLayout,
-  isZhLanguage,
-  isZhQuanpin,
   KeyboardOptions,
   keyboardProps,
-  Language,
-  Layout,
-  resolveZhScheme,
-  setZhScheme,
-  switchPracticeLanguage,
-  useFormattedNames,
   useKeyboard,
   ZoneMod,
 } from "@keybr/keyboard";
@@ -30,188 +21,24 @@ import {
 import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { FormattedMessage, useIntl } from "react-intl";
 import * as styles from "./KeyboardSettings.module.less";
-import { FuzzyPinyinProp } from "./lesson/FuzzyPinyinProp.tsx";
 
 export function KeyboardSettings(): ReactNode {
   const { formatMessage } = useIntl();
-  const { settings } = useSettings();
-  const options = KeyboardOptions.from(settings);
-  const isZh = isZhLanguage(options.language);
-  const zhSchemeId =
-    getZhSchemeFromLayout(options.layout) ??
-    getZhSchemeFromLayout(resolveZhScheme(settings)) ??
-    (isZhQuanpin(options.language) ? "zh-qp" : "zh-sp");
   return (
-    <>
-      <div
-        className={styles.fieldsetGroup}
-        data-settings-fieldset="keyboard-options"
+    <div
+      className={styles.fieldsetGroup}
+      data-settings-fieldset="keyboard-preview"
+    >
+      <FieldSet
+        legend={formatMessage({
+          id: "settings.keyboard.preview.legend",
+          defaultMessage: "Virtual keyboard",
+        })}
       >
-        <FieldSet
-          legend={formatMessage({
-            id: "settings.keyboard.options.legend",
-            defaultMessage: "Language & input",
-          })}
-        >
-          <LayoutProp />
-        </FieldSet>
-      </div>
-      {isZh && (
-        <div
-          className={styles.fieldsetGroup}
-          data-settings-fieldset="fuzzy-pinyin"
-        >
-          <FieldSet
-            legend={formatMessage({
-              id: "settings.fuzzyPinyin.legend",
-              defaultMessage: "Fuzzy pinyin",
-            })}
-          >
-            <FuzzyPinyinProp scheme={zhSchemeId} />
-          </FieldSet>
-        </div>
-      )}
-      <div
-        className={styles.fieldsetGroup}
-        data-settings-fieldset="keyboard-preview"
-      >
-        <FieldSet
-          legend={formatMessage({
-            id: "t_Preview",
-            defaultMessage: "Preview",
-          })}
-        >
-          <KeyboardPreview />
-          <GeometryProp />
-        </FieldSet>
-      </div>
-    </>
-  );
-}
-
-function LayoutProp(): ReactNode {
-  const { formatMessage } = useIntl();
-  const { formatLanguageName } = useFormattedNames();
-  const { settings, updateSettings } = useSettings();
-  const options = KeyboardOptions.from(settings);
-  const isZh = isZhLanguage(options.language);
-  const zhScheme = resolveZhScheme(settings);
-
-  const languageOptions = [
-    {
-      value: "zh",
-      name: formatMessage({
-        id: "settings.keyboard.language.zh",
-        defaultMessage: "Chinese",
-      }),
-    },
-    {
-      value: Language.EN.id,
-      name: formatMessage({
-        id: "settings.keyboard.language.en",
-        defaultMessage: "English",
-      }),
-    },
-  ];
-  if (!isZh && options.language !== Language.EN) {
-    languageOptions.push({
-      value: options.language.id,
-      name: formatLanguageName(options.language),
-    });
-  }
-
-  const schemeOptions = [
-    {
-      value: Layout.ZH_SP.id,
-      name: formatMessage({
-        id: "settings.keyboard.scheme.shuangpin",
-        defaultMessage: "Xiaohe Shuangpin",
-      }),
-    },
-    {
-      value: Layout.ZH_SP_ZRM.id,
-      name: formatMessage({
-        id: "settings.keyboard.scheme.ziranma",
-        defaultMessage: "Ziranma Shuangpin",
-      }),
-    },
-    {
-      value: Layout.ZH_SP_MS.id,
-      name: formatMessage({
-        id: "settings.keyboard.scheme.microsoft",
-        defaultMessage: "Microsoft Shuangpin",
-      }),
-    },
-    {
-      value: Layout.ZH_SP_SG.id,
-      name: formatMessage({
-        id: "settings.keyboard.scheme.sogou",
-        defaultMessage: "Sogou Shuangpin",
-      }),
-    },
-    {
-      value: Layout.ZH_QP.id,
-      name: formatMessage({
-        id: "settings.keyboard.scheme.quanpin",
-        defaultMessage: "Full Pinyin",
-      }),
-    },
-  ];
-
-  return (
-    <>
-      <FieldList>
-        <Field>
-          <FormattedMessage id="t_Language:" defaultMessage="Language:" />
-        </Field>
-        <Field>
-          <OptionList
-            options={languageOptions}
-            value={isZh ? "zh" : options.language.id}
-            onSelect={(value) => {
-              if (value === "zh") {
-                updateSettings(switchPracticeLanguage(settings, "zh"));
-              } else if (value === Language.EN.id) {
-                updateSettings(switchPracticeLanguage(settings, "en"));
-              } else {
-                updateSettings(
-                  options
-                    .withLanguage(Language.ALL.get(value))
-                    .withGeometry(options.geometry)
-                    .withZones(options.zones)
-                    .save(settings),
-                );
-              }
-            }}
-          />
-        </Field>
-        <Field>
-          <FormattedMessage
-            id="settings.keyboard.scheme.label"
-            defaultMessage="Chinese input scheme:"
-          />
-        </Field>
-        <Field>
-          <OptionList
-            options={schemeOptions}
-            value={zhScheme.id}
-            onSelect={(value) => {
-              updateSettings(setZhScheme(settings, Layout.ALL.get(value)));
-            }}
-          />
-        </Field>
-      </FieldList>
-      {!isZh ? (
-        <Explainer>
-          <Description>
-            <FormattedMessage
-              id="settings.keyboard.scheme.hintWhenEn"
-              defaultMessage="Currently practicing English; this scheme will be used when switching to Chinese."
-            />
-          </Description>
-        </Explainer>
-      ) : null}
-    </>
+        <KeyboardPreview />
+        <GeometryProp />
+      </FieldSet>
+    </div>
   );
 }
 

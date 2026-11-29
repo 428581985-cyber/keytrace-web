@@ -36,7 +36,13 @@ import { FormattedMessage, useIntl } from "react-intl";
 import { AnimatedText } from "./AnimatedText.tsx";
 import * as styles from "./TypingSettings.module.less";
 
-export function TypingSettings() {
+export function TypingSettings({
+  showFont = true,
+  appearanceLegend,
+}: {
+  readonly showFont?: boolean;
+  readonly appearanceLegend?: string;
+} = {}) {
   const { formatMessage } = useIntl();
   return (
     <>
@@ -59,13 +65,16 @@ export function TypingSettings() {
         <SpaceSkipsWordsProp />
       </FieldSet>
       <FieldSet
-        legend={formatMessage({
-          id: "t_Text_appearance",
-          defaultMessage: "Text appearance",
-        })}
+        legend={
+          appearanceLegend ??
+          formatMessage({
+            id: "t_Text_appearance",
+            defaultMessage: "Text appearance",
+          })
+        }
       >
         <ExampleText />
-        <FontProp />
+        {showFont && <FontProp />}
         <WhitespaceProp />
         <CursorShapeProp />
         <CursorMovementProp />
@@ -184,31 +193,33 @@ function SpaceSkipsWordsProp() {
   );
 }
 
-function FontProp() {
+export function FontProp() {
   const { settings, updateSettings } = useSettings();
   const { language } = KeyboardOptions.from(settings);
   const fonts = Font.select(language);
   const font = Font.find(fonts, settings.get(textDisplayProps.font));
   return (
-    <FieldList>
-      <Field size={10}>
-        <FormattedMessage id="t_Font:" defaultMessage="Font:" />
-      </Field>
-      <Field>
-        <OptionList
-          options={fonts.map((item) => ({
-            value: item.id,
-            name: <span style={item.cssProperties}>{item.name}</span>,
-          }))}
-          value={font.id}
-          onSelect={(id) => {
-            updateSettings(
-              settings.set(textDisplayProps.font, Font.ALL.get(id)),
-            );
-          }}
-        />
-      </Field>
-    </FieldList>
+    <div data-settings-field="font">
+      <FieldList>
+        <Field size={10}>
+          <FormattedMessage id="t_Font:" defaultMessage="Font:" />
+        </Field>
+        <Field>
+          <OptionList
+            options={fonts.map((item) => ({
+              value: item.id,
+              name: <span style={item.cssProperties}>{item.name}</span>,
+            }))}
+            value={font.id}
+            onSelect={(id) => {
+              updateSettings(
+                settings.set(textDisplayProps.font, Font.ALL.get(id)),
+              );
+            }}
+          />
+        </Field>
+      </FieldList>
+    </div>
   );
 }
 

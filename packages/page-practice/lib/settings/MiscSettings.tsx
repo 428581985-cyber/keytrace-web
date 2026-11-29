@@ -27,7 +27,7 @@ export function MiscSettings(): ReactNode {
   );
 }
 
-function SpeedUnitProp(): ReactNode {
+export function SpeedUnitProp(): ReactNode {
   const { formatMessage } = useIntl();
   const { settings, updateSettings } = useSettings();
   return (

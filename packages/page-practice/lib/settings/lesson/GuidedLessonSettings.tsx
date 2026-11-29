@@ -1,4 +1,10 @@
-import { isZhLanguage } from "@keybr/keyboard";
+import {
+  getZhSchemeFromLayout,
+  isZhLanguage,
+  isZhQuanpin,
+  KeyboardOptions,
+  resolveZhScheme,
+} from "@keybr/keyboard";
 import {
   type GuidedLesson,
   lessonProps,
@@ -7,18 +13,23 @@ import {
 import { PageDataContext } from "@keybr/pages-shared";
 import { hasKeyTraceResults, ResultContext } from "@keybr/result";
 import { useSettings } from "@keybr/settings";
+import { FontProp } from "@keybr/textinput-ui";
 import { Description, Explainer, FieldSet } from "@keybr/widget";
 import { type ReactNode, useContext } from "react";
 import { FormattedMessage, useIntl } from "react-intl";
 import { AlphabetSizeProp } from "./AlphabetSizeProp.tsx";
+import { FuzzyPinyinProp } from "./FuzzyPinyinProp.tsx";
+import * as styles from "./GuidedLessonSettings.module.less";
 import { KeyboardOrderProp } from "./KeyboardOrderProp.tsx";
 import { KeytraceModeProp } from "./KeytraceModeProp.tsx";
 import { LessonLengthProp } from "./LessonLengthProp.tsx";
 import { NaturalWordsProp } from "./NaturalWordsProp.tsx";
 import { RecoverKeysProp } from "./RecoverKeysProp.tsx";
 import { RepeatWordsProp } from "./RepeatWordsProp.tsx";
+import { TargetSpeedProp } from "./TargetSpeedProp.tsx";
 import { TextManglingProp } from "./TextManglingProp.tsx";
 import { ZhProp } from "./ZhProp.tsx";
+import { ZhSchemeProp } from "./ZhSchemeProp.tsx";
 
 export function GuidedLessonSettings({
   lesson,
@@ -41,8 +52,15 @@ export function GuidedLessonSettings({
     keytraceAvailable ||
     hasKeyTraceData ||
     settings.get(lessonProps.keytraceMode) !== "auto";
+  const options = KeyboardOptions.from(settings);
   const { language } = lesson.model;
-  const isZh = isZhLanguage(language);
+  const isZh = isZhLanguage(options.language) || isZhLanguage(language);
+  const zhSchemeId =
+    getZhSchemeFromLayout(options.layout) ??
+    getZhSchemeFromLayout(resolveZhScheme(settings)) ??
+    (isZhQuanpin(options.language) || isZhQuanpin(language)
+      ? "zh-qp"
+      : "zh-sp");
   return (
     <>
       <Explainer>
@@ -53,22 +71,45 @@ export function GuidedLessonSettings({
           />
         </Description>
       </Explainer>
-      <FieldSet
-        legend={formatMessage({
-          id: "t_Lesson_options",
-          defaultMessage: "Practice options",
-        })}
+      <div
+        className={styles.fieldsetGroup}
+        data-settings-fieldset="practice-options"
       >
-        {showKeytraceModeSelector && <KeytraceModeProp />}
-        {isStandalone && <RecoverKeysProp />}
-        {isStandalone && <KeyboardOrderProp />}
-        {!isZh && <NaturalWordsProp />}
-        <RepeatWordsProp />
-        {isStandalone && <AlphabetSizeProp />}
-        <TextManglingProp showCapitals={!isZh} />
-        {isZh && <ZhProp />}
-        <LessonLengthProp />
-      </FieldSet>
+        <FieldSet
+          legend={formatMessage({
+            id: "t_Lesson_options",
+            defaultMessage: "Practice options",
+          })}
+        >
+          {isZh && <ZhSchemeProp />}
+          <TargetSpeedProp />
+          <FontProp />
+          {showKeytraceModeSelector && <KeytraceModeProp />}
+          {isStandalone && <RecoverKeysProp />}
+          {isStandalone && <KeyboardOrderProp />}
+          {!isZh && <NaturalWordsProp />}
+          <RepeatWordsProp />
+          {isStandalone && <AlphabetSizeProp />}
+          <TextManglingProp showCapitals={!isZh} />
+          {isZh && <ZhProp />}
+          <LessonLengthProp />
+        </FieldSet>
+      </div>
+      {isZh && (
+        <div
+          className={styles.fieldsetGroup}
+          data-settings-fieldset="fuzzy-pinyin"
+        >
+          <FieldSet
+            legend={formatMessage({
+              id: "settings.fuzzyPinyin.legend",
+              defaultMessage: "Fuzzy pinyin",
+            })}
+          >
+            <FuzzyPinyinProp scheme={zhSchemeId} />
+          </FieldSet>
+        </div>
+      )}
     </>
   );
 }

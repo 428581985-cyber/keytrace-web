@@ -72,63 +72,65 @@ export function CodeLessonSettings({
           />
         </Description>
       </Explainer>
-      <FieldSet
-        legend={formatMessage({
-          id: "t_Lesson_options",
-          defaultMessage: "Practice options",
-        })}
-      >
-        <FieldList>
-          <Field>
-            <FormattedMessage id="t_Syntax:" defaultMessage="Syntax:" />
-          </Field>
-          <Field>
-            <OptionList
-              options={Syntax.MAINSTREAM.map((item) => ({
-                value: item.id,
-                name: item.name,
-              }))}
-              value={syntax.id}
-              onSelect={(id) => {
-                updateSettings(
-                  settings
-                    .set(lessonProps.code.syntax, Syntax.ALL.get(id))
-                    .set(lessonProps.code.syntaxChosen, true),
-                );
-              }}
-            />
-          </Field>
-          {[...syntax.flags].map((flag) => {
-            return (
-              <Field key={flag}>
-                <CheckBox
-                  label={formatCodeFlagLabel(formatMessage, flag)}
-                  checked={flags.includes(flag)}
-                  onChange={(checked) => {
-                    const set = new Set(flags);
-                    if (checked) {
-                      set.add(flag);
-                    } else {
-                      set.delete(flag);
-                    }
-                    updateSettings(
-                      settings.set(lessonProps.code.flags, [...set]),
-                    );
-                  }}
-                />
-              </Field>
-            );
+      <div data-settings-fieldset="practice-options">
+        <FieldSet
+          legend={formatMessage({
+            id: "t_Lesson_options",
+            defaultMessage: "Practice options",
           })}
-        </FieldList>
-        <Explainer>
-          <Description>
-            <FormattedMessage
-              id="lessonType.syntax.description"
-              defaultMessage="Generate lessons that resemble the specified programming language syntax."
-            />
-          </Description>
-        </Explainer>
-      </FieldSet>
+        >
+          <FieldList>
+            <Field>
+              <FormattedMessage id="t_Syntax:" defaultMessage="Syntax:" />
+            </Field>
+            <Field>
+              <OptionList
+                options={Syntax.MAINSTREAM.map((item) => ({
+                  value: item.id,
+                  name: item.name,
+                }))}
+                value={syntax.id}
+                onSelect={(id) => {
+                  updateSettings(
+                    settings
+                      .set(lessonProps.code.syntax, Syntax.ALL.get(id))
+                      .set(lessonProps.code.syntaxChosen, true),
+                  );
+                }}
+              />
+            </Field>
+            {[...syntax.flags].map((flag) => {
+              return (
+                <Field key={flag}>
+                  <CheckBox
+                    label={formatCodeFlagLabel(formatMessage, flag)}
+                    checked={flags.includes(flag)}
+                    onChange={(checked) => {
+                      const set = new Set(flags);
+                      if (checked) {
+                        set.add(flag);
+                      } else {
+                        set.delete(flag);
+                      }
+                      updateSettings(
+                        settings.set(lessonProps.code.flags, [...set]),
+                      );
+                    }}
+                  />
+                </Field>
+              );
+            })}
+          </FieldList>
+          <Explainer>
+            <Description>
+              <FormattedMessage
+                id="lessonType.syntax.description"
+                defaultMessage="Generate lessons that resemble the specified programming language syntax."
+              />
+            </Description>
+          </Explainer>
+        </FieldSet>
+      </div>
     </>
   );
 }

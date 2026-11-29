@@ -30,7 +30,7 @@ export function TargetSpeedProp(): ReactNode {
   const prop = getTargetSpeedProp(settings);
   const targetSpeed = settings.get(prop);
   return (
-    <>
+    <div data-settings-field="target-speed">
       <FieldList>
         <Field>
           {isZh ? (
@@ -109,6 +109,6 @@ export function TargetSpeedProp(): ReactNode {
           />
         </Description>
       </Explainer>
-    </>
+    </div>
   );
 }
