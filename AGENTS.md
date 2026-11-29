@@ -62,6 +62,24 @@ guessing the imports.
 To run compile/test for one package (with its dependency graph) instead of the whole repo, use
 lage's scoping, e.g. `npx lage test --scope @keybr/lesson`.
 
+### Verification granularity (incremental by default)
+
+Match verification scope to the blast radius of the change; avoid repeating full-repo runs during edit-fix loops:
+
+- **Targeted UI tweaks, small features, and localized bug fixes (default)**:
+  - Compile & unit-test only modified packages and direct dependents via `npx lage compile test --scope <pkg> ...` or `npm --workspace <pkg> test` (with `DATABASE_CLIENT=sqlite`).
+  - Lint/format only changed files (`npx eslint <files>`, `npx stylelint <files>`, `npx prettier --check <files>`).
+  - Run `npm run build` (webpack) when updating `root/` for E2E or restarting `keybr-server.bat`.
+  - Run **targeted** Playwright E2E covering the affected feature group(s), e.g. `python e2e/run_e2e.py --isolated --all --filter <pattern>`.
+  - Let GitHub Actions CI (`.github/workflows/ci.yml`) cover the full 70-package `compile`, full `lint`/`stylelint`, and 59-package `test` sweep on push.
+- **Full local regression (only once at phase end, when warranted)**:
+  - Run full 59-package `npm test` and/or full Playwright E2E (`python e2e/run_e2e.py --isolated --all`) only for cross-cutting/core changes (e.g., `keybr-result`, `keybr-lesson`, `keytrace-events`, routing/shell, major refactors) or when explicitly requested.
+  - Note: `.github/workflows/ci.yml` runs `compile`, `lint`, `stylelint`, `build`, and `test`, **not** Playwright E2E—so E2E coverage relies on local targeted (or, for core changes, full) runs.
+- **Handling transient/environmental test failures**:
+  - If a single unrelated test fails due to an obvious environmental interruption (e.g., OS sleep timeout during a long E2E run), re-run only the failed test(s) via `--filter` instead of re-running the entire suite.
+- **Windows shell note for `tstest`**:
+  - Prepend Git Bash (`C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin`) to `PATH` and set `npm_config_script_shell=C:\Program Files\Git\bin\bash.exe` alongside `DATABASE_CLIENT=sqlite` so `tstest` does not fall back to WSL bash.
+
 ## Architecture
 
 ### Workspace layout
