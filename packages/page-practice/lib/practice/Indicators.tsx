@@ -1,6 +1,5 @@
 import {
   decodeShuangpinSlotCodePoint,
-  encodeShuangpinSlotCodePoint,
   getShuangpinRoleSoundLabel,
 } from "@keybr/keyboard";
 import { Tasks } from "@keybr/lang";
@@ -10,7 +9,6 @@ import {
   type LessonKey,
   lessonProps,
   NumbersLesson,
-  type ShuangpinRoleState,
 } from "@keybr/lesson";
 import {
   CurrentKeyRow,
@@ -26,10 +24,7 @@ import { Popup, Portal, type ZoomableProps } from "@keybr/widget";
 import { memo, type ReactNode, useContext, useEffect, useState } from "react";
 import { useIntl } from "react-intl";
 import * as styles from "./Indicators.module.less";
-import {
-  KeyExtendedDetails,
-  type ShuangpinRoleSplit,
-} from "./KeyExtendedDetails.tsx";
+import { KeyExtendedDetails } from "./KeyExtendedDetails.tsx";
 import { type LessonState } from "./state/index.ts";
 
 export const Indicators = memo(function Indicators({
@@ -242,10 +237,6 @@ export const Indicators = memo(function Indicators({
                 lessonKey={state.key}
                 keyStats={hoveredKeyStats}
                 allUnlockedMode={isKeytraceMode}
-                shuangpinRoleSplit={getHoveredRoleSplit(
-                  shuangpinRoleState,
-                  hoveredDecoded?.asciiCodePoint ?? state.key.letter.codePoint,
-                )}
                 activeRole={hoveredDecoded?.role ?? null}
                 activeRoleSound={hoveredRoleSound}
               />
@@ -255,37 +246,6 @@ export const Indicators = memo(function Indicators({
     </div>
   );
 });
-
-function getHoveredRoleSplit(
-  shuangpinRoleState: ShuangpinRoleState | null,
-  asciiCodePoint: number,
-): ShuangpinRoleSplit | null {
-  if (shuangpinRoleState == null) {
-    return null;
-  }
-  const { schemeId, roleStatsMap } = shuangpinRoleState;
-  const ch = String.fromCodePoint(asciiCodePoint);
-  const lookup = (role: "initial" | "final") => {
-    const soundLabel = getShuangpinRoleSoundLabel(schemeId, ch, role);
-    if (soundLabel == null) {
-      return null;
-    }
-    const slotCp = encodeShuangpinSlotCodePoint(asciiCodePoint, role);
-    const letter = roleStatsMap.letters.find((l) => l.codePoint === slotCp);
-    if (letter == null) {
-      return null;
-    }
-    return { soundLabel, stats: roleStatsMap.get(letter) };
-  };
-  const initial = lookup("initial");
-  const final = lookup("final");
-  const hasAny =
-    (initial != null &&
-      (initial.stats.samples.length > 0 || initial.stats.timeToType != null)) ||
-    (final != null &&
-      (final.stats.samples.length > 0 || final.stats.timeToType != null));
-  return hasAny ? { initial, final } : null;
-}
 
 type KeyTraceInfo = {
   readonly active: boolean;

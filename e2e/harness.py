@@ -1224,9 +1224,10 @@ def _wait_for_mastery_ready(page: Page) -> None:
             for (const f of figs) {
                 const cap = f.querySelector('figcaption');
                 if (cap && (cap.textContent.includes('键位掌握度') || cap.textContent.includes('Key Mastery'))) {
-                    const swatches = f.querySelectorAll('i');
-                    const tiles = f.querySelectorAll('div[style*="width: 58px"]');
-                    return swatches.length >= 5 && tiles.length >= 26;
+                    const swatches = f.querySelectorAll('[data-mastery-legend]');
+                    const physTiles = f.querySelectorAll('[data-mastery-tile]');
+                    const roleTiles = f.querySelectorAll('[data-role-slot]');
+                    return swatches.length >= 4 && (physTiles.length >= 10 || roleTiles.length >= 23);
                 }
             }
             return false;
@@ -1239,26 +1240,14 @@ def read_mastery_legend(page: Page) -> dict[str, str]:
     _wait_for_mastery_ready(page)
     return page.evaluate(
         """() => {
-            const figs = Array.from(document.querySelectorAll('main figure'));
-            for (const f of figs) {
-                const cap = f.querySelector('figcaption');
-                if (cap && (cap.textContent.includes('键位掌握度') || cap.textContent.includes('Key Mastery'))) {
-                    const out = {};
-                    for (const sp of Array.from(f.querySelectorAll('span'))) {
-                        const swatch = sp.querySelector('i');
-                        if (!swatch) continue;
-                        const bg = window.getComputedStyle(swatch).backgroundColor;
-                        const txt = (sp.textContent || '').trim();
-                        if (txt.includes('未达标') || txt.includes('Below target')) out.weak = bg;
-                        else if (txt.includes('60')) out.mid = bg;
-                        else if (txt.includes('85')) out.good = bg;
-                        else if (txt.includes('已达标') || txt.includes('Target reached')) out.done = bg;
-                        else if (txt.includes('没有数据') || txt.includes('No data')) out.none = bg;
-                    }
-                    return out;
+            const out = {};
+            for (const el of Array.from(document.querySelectorAll('main figure [data-mastery-legend]'))) {
+                const key = el.getAttribute('data-mastery-legend');
+                if (key) {
+                    out[key] = window.getComputedStyle(el).backgroundColor;
                 }
             }
-            return {};
+            return out;
         }"""
     )
 
@@ -1267,29 +1256,16 @@ def read_mastery_tiles(page: Page) -> dict[str, dict[str, Any]]:
     _wait_for_mastery_ready(page)
     return page.evaluate(
         """() => {
-            const figs = Array.from(document.querySelectorAll('main figure'));
-            for (const f of figs) {
-                const cap = f.querySelector('figcaption');
-                if (cap && (cap.textContent.includes('键位掌握度') || cap.textContent.includes('Key Mastery'))) {
-                    const out = {};
-                    const tiles = Array.from(f.querySelectorAll('div[style*="width: 58px"]'));
-                    for (const t of tiles) {
-                        const letterDiv = t.children[0];
-                        if (!letterDiv) continue;
-                        const letter = (letterDiv.textContent || '').trim();
-                        const track = t.children[t.children.length - 1];
-                        const fill = track ? track.children[0] : null;
-                        const cs = fill ? window.getComputedStyle(fill) : null;
-                        out[letter] = {
-                            title: t.getAttribute('title') || '',
-                            bg: cs ? cs.backgroundColor : null,
-                            widthStyle: fill ? fill.style.width : null,
-                        };
-                    }
-                    return out;
-                }
+            const out = {};
+            for (const t of Array.from(document.querySelectorAll('main figure [data-mastery-tile]'))) {
+                const key = t.getAttribute('data-mastery-tile') || '';
+                const cs = window.getComputedStyle(t);
+                out[key] = {
+                    title: t.getAttribute('title') || '',
+                    bg: cs.backgroundColor,
+                };
             }
-            return {};
+            return out;
         }"""
     )
 
@@ -1352,25 +1328,48 @@ def select_profile_grouper(
     layout_pattern: str | None = None,
     char_class_pattern: str | None = None,
 ) -> None:
+    tabs = page.locator('[data-profile-tabs="true"]')
+    tabs.wait_for(state="visible", timeout=10000)
+
+    def click_tab(pattern: str) -> None:
+        tab = tabs.locator("> div:first-child span[class]").filter(
+            has_text=re.compile(pattern)
+        ).first
+        tab.wait_for(state="visible", timeout=10000)
+        tab.click()
+
     if layout_pattern is not None:
-        opt = page.locator('main span[tabindex="0"]').nth(0)
-        opt.wait_for(state="visible", timeout=10000)
-        opt.click()
-        page.locator('ul[role="menu"]').wait_for(state="visible", timeout=5000)
-        page.locator('ul[role="menu"] li[role="menuitem"]').filter(
-            has_text=re.compile(layout_pattern)
-        ).first.click()
+        if re.search(
+            r"小鹤|自然码|微软|搜狗|全拼|中文|Chinese|Xiaohe|Ziranma|Microsoft|Sogou|Full Pinyin",
+            layout_pattern,
+        ):
+            click_tab(r"中文练习|Chinese")
+            sub = page.locator('[data-profile-sublayout="zh"]')
+            if sub.count() > 0:
+                btn = sub.locator("button").filter(has_text=re.compile(layout_pattern)).first
+                btn.wait_for(state="visible", timeout=5000)
+                btn.click()
+        else:
+            click_tab(r"英文练习|English")
+            sub = page.locator('[data-profile-sublayout="en"]')
+            if sub.count() > 0:
+                btn = sub.locator("button").filter(has_text=re.compile(layout_pattern)).first
+                btn.wait_for(state="visible", timeout=5000)
+                btn.click()
+
     if char_class_pattern is not None:
-        opt = page.locator('main span[tabindex="0"]').nth(1)
-        opt.wait_for(state="visible", timeout=10000)
-        opt.click()
-        page.locator('ul[role="menu"]').wait_for(state="visible", timeout=5000)
-        page.locator('ul[role="menu"] li[role="menuitem"]').filter(
-            has_text=re.compile(char_class_pattern)
-        ).first.click()
+        if re.search(r"数字|Digits|Numbers", char_class_pattern):
+            click_tab(r"数字练习|Numbers")
+        elif re.search(r"代码|Code|特殊|Special", char_class_pattern):
+            click_tab(r"代码练习|Code")
+        else:
+            click_tab(r"英文练习|English")
+
     # Wait for async PhoneticModelLoader / KeySelector / MasterySection stabilization
     page.wait_for_function(
-        "() => document.querySelectorAll('main span[data-code-point]').length >= 5 || document.querySelectorAll('main div[style*=\"width: 58px\"]').length >= 10",
+        """() => document.querySelectorAll('main span[data-code-point]').length >= 5
+            || document.querySelectorAll('main [data-mastery-tile]').length >= 10
+            || document.querySelectorAll('main [data-role-slot]').length >= 23""",
         timeout=15000,
     )
 

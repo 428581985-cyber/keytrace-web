@@ -19,10 +19,22 @@ const letters = [..."abcdefghijklmnopqrstuvwxyz"].map(
   (ch, i) => new Letter(ch.codePointAt(0)!, i / 26, ch.toUpperCase()),
 );
 
-function barColorForKey(container: HTMLElement, ch: string): string | null {
-  const tile = container.querySelector(`[title^="${ch.toUpperCase()}"]`);
-  const fill = tile?.lastElementChild?.firstElementChild as HTMLElement | null;
-  return fill?.style.background ?? null;
+function tileBgForKey(container: HTMLElement, ch: string): string | null {
+  const tile = container.querySelector(
+    `[data-mastery-tile="${ch.toUpperCase()}"]`,
+  ) as HTMLElement | null;
+  return tile?.style.backgroundColor ?? null;
+}
+
+function isWeakRedColor(bg: string | null): boolean {
+  const m = bg?.match(/\d+/g)?.map(Number);
+  return (
+    m != null &&
+    m.length >= 3 &&
+    m[0] >= 180 &&
+    m[1] < 100 &&
+    bg !== "rgb(96, 215, 136)"
+  );
 }
 
 test("MasterySection uses real-time timeToType for Chinese layout even when recoverKeys=false", () => {
@@ -76,13 +88,13 @@ test("MasterySection uses real-time timeToType for Chinese layout even when reco
     </FakeIntlProvider>,
   );
 
-  // Weak red (#d4503a -> rgb(212, 80, 58)), NOT green (#7fae8f)
-  equal(barColorForKey(r.container, "a"), "rgb(212, 80, 58)");
+  // Continuous red gradient when below target speed, NOT done green (#60d788 -> rgb(96, 215, 136))
+  equal(isWeakRedColor(tileBgForKey(r.container, "a")), true);
 
   r.unmount();
 });
 
-test("MasterySection gates by error rate and minimum sample count, and renders green only when truly mastered", () => {
+test("MasterySection gates by error rate and minimum sample count, and renders practice-page colors directly on tiles", () => {
   const faker = new ResultFaker({ letters });
   const fastTime = speedToTime(300);
   const res = faker.nextResult({
@@ -91,13 +103,13 @@ test("MasterySection gates by error rate and minimum sample count, and renders g
     time: 20000,
     errors: 15,
     histogram: new Histogram([
-      // 'a': fast, 15% errors -> weak red (#d4503a)
+      // 'a': fast, 15% errors -> weak red (#cc0000 -> rgb(204, 0, 0))
       { codePoint: 0x0061, hitCount: 100, missCount: 15, timeToType: fastTime },
-      // 'b': fast, only 2 hits -> weak red (#d4503a)
+      // 'b': fast, only 2 hits -> weak red (#cc0000)
       { codePoint: 0x0062, hitCount: 2, missCount: 0, timeToType: fastTime },
-      // 'c': fast, 20 hits, 0 errors -> done green (#7fae8f -> rgb(127, 174, 143))
+      // 'c': fast, 20 hits, 0 errors -> done green (#60d788 -> rgb(96, 215, 136))
       { codePoint: 0x0063, hitCount: 20, missCount: 0, timeToType: fastTime },
-      // 'd': ~90% of target speed (160 CPM vs 175), 20 hits, 0 errors -> warm gold (#c4a23b -> rgb(196, 162, 59))
+      // 'd': ~90% of target speed (160 CPM vs 175), 20 hits, 0 errors -> intermediate color
       {
         codePoint: 0x0064,
         hitCount: 20,
@@ -123,16 +135,25 @@ test("MasterySection gates by error rate and minimum sample count, and renders g
     </FakeIntlProvider>,
   );
 
-  equal(barColorForKey(r.container, "a"), "rgb(212, 80, 58)");
-  equal(barColorForKey(r.container, "b"), "rgb(212, 80, 58)");
-  equal(barColorForKey(r.container, "c"), "rgb(127, 174, 143)");
-  equal(barColorForKey(r.container, "d"), "rgb(196, 162, 59)");
+  equal(isWeakRedColor(tileBgForKey(r.container, "a")), true);
+  equal(isWeakRedColor(tileBgForKey(r.container, "b")), true);
+  equal(tileBgForKey(r.container, "c"), "rgb(96, 215, 136)");
+  const dBg = tileBgForKey(r.container, "d");
+  equal(
+    dBg != null &&
+      dBg !== "" &&
+      dBg !== "rgb(204, 0, 0)" &&
+      dBg !== "rgb(96, 215, 136)",
+    true,
+  );
+  // No data key has no inline backgroundColor and relies on CSS uncalibrated class
+  equal(tileBgForKey(r.container, "z"), "");
   isNotNull(r.container.querySelector('[title^="C · "]'));
 
   r.unmount();
 });
 
-test("MasterySection renders independent 23-initial and 26-final role matrices when Shuangpin role samples exist", () => {
+test("MasterySection renders decoupled 23-initial and 26-final role matrices without redundant 3rd physical board", () => {
   const qCp = "q".codePointAt(0)!;
   const roleRes = new ResultFaker({ letters }).nextResult({
     layout: Layout.ZH_SP,
@@ -187,16 +208,62 @@ test("MasterySection renders independent 23-initial and 26-final role matrices w
     isNotNull(finGroup);
     equal(initGroup.querySelectorAll("[data-role-slot]").length, 23);
     equal(finGroup.querySelectorAll("[data-role-slot]").length, 26);
-    // Physical 58px grid remains strictly 26 tiles
-    equal(r.container.querySelectorAll('div[style*="width: 58px"]').length, 26);
+    // Redundant 3rd physical keyboard is omitted when role matrices exist
+    equal(r.container.querySelectorAll("[data-mastery-tile]").length, 0);
 
-    const qInitFill = initGroup.querySelector('[data-role-slot="initial:q"]')!
-      .lastElementChild!.firstElementChild as HTMLElement;
-    const qFinFill = finGroup.querySelector('[data-role-slot="final:q"]')!
-      .lastElementChild!.firstElementChild as HTMLElement;
-    // Fast initial q -> green (#7fae8f -> rgb(127, 174, 143)); slow+high-miss final iu -> red (#d4503a -> rgb(212, 80, 58))
-    equal(qInitFill.style.background, "rgb(127, 174, 143)");
-    equal(qFinFill.style.background, "rgb(212, 80, 58)");
+    const qInitTile = initGroup.querySelector(
+      '[data-role-slot="initial:q"]',
+    ) as HTMLElement;
+    const qFinTile = finGroup.querySelector(
+      '[data-role-slot="final:q"]',
+    ) as HTMLElement;
+    equal(qInitTile.style.backgroundColor, "rgb(96, 215, 136)");
+    equal(isWeakRedColor(qFinTile.style.backgroundColor), true);
+  } finally {
+    r.unmount();
+  }
+});
+
+test("MasterySection renders full-tile backgrounds for Numbers digits grid", () => {
+  const numRes = new ResultFaker({ letters: Letter.digits }).nextResult({
+    layout: Layout.EN_US,
+    timeStamp: 5000,
+    length: 40,
+    time: 8000,
+    errors: 0,
+    histogram: new Histogram([
+      {
+        codePoint: 0x0031, // '1'
+        hitCount: 25,
+        missCount: 0,
+        timeToType: speedToTime(300),
+      },
+      {
+        codePoint: 0x0039, // '9'
+        hitCount: 20,
+        missCount: 5,
+        timeToType: speedToTime(60),
+      },
+    ]),
+  });
+
+  const keyStatsMap = makeKeyStatsMap(Letter.digits, [numRes]);
+  const settings = new Settings();
+  const r = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext initialSettings={settings}>
+        <KeyboardProvider>
+          <MasterySection keyStatsMap={keyStatsMap} />
+        </KeyboardProvider>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    equal(r.container.querySelectorAll("[data-mastery-tile]").length, 10);
+    equal(tileBgForKey(r.container, "1"), "rgb(96, 215, 136)");
+    equal(isWeakRedColor(tileBgForKey(r.container, "9")), true);
+    equal(tileBgForKey(r.container, "0"), "");
   } finally {
     r.unmount();
   }

@@ -42,6 +42,7 @@ export function TextArea({
   demo,
   zh,
   scheme,
+  header,
   moving,
   focusRef,
   onFocus,
@@ -59,6 +60,7 @@ export function TextArea({
   /** 中文拼音模式（双拼/全拼）：按词渲染成汉字，可选显示拼音或双拼码 */
   readonly zh?: boolean;
   readonly scheme?: ZhInputScheme;
+  readonly header?: ReactNode;
   readonly moving?: boolean;
   readonly focusRef?: RefObject<Focusable | null>;
   readonly onFocus?: () => void;
@@ -121,7 +123,7 @@ export function TextArea({
   }, [onBlur]);
   const handleClick = (event: BaseSyntheticEvent): void => {
     const target = event.target as HTMLElement | null;
-    if (target?.closest("label, input, button, a") != null) {
+    if (target?.closest("label, input, button, a, select") != null) {
       return;
     }
     innerRef.current?.focus();
@@ -147,6 +149,7 @@ export function TextArea({
         onKeyUp={onKeyUp}
         onInput={onInput}
       />
+      {header != null && <div className={styles.header}>{header}</div>}
       {isZh ? (
         <ZhLines
           settings={settings}

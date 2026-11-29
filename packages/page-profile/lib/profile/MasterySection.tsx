@@ -11,10 +11,11 @@ import {
   useKeyboard,
 } from "@keybr/keyboard";
 import { lessonProps } from "@keybr/lesson";
-import { useFormatter, useTarget } from "@keybr/lesson-ui";
+import { useFormatter, useKeyStyles, useTarget } from "@keybr/lesson-ui";
 import { Letter } from "@keybr/phonetic-model";
 import {
   computeKeyMastery,
+  type KeyStats,
   type KeyStatsMap,
   makeKeyStatsMap,
   summarizeKeySamples,
@@ -22,152 +23,16 @@ import {
 } from "@keybr/result";
 import { useSettings } from "@keybr/settings";
 import { Explainer, Figure, Para } from "@keybr/widget";
-import { type CSSProperties, type ReactNode } from "react";
+import { clsx } from "clsx";
+import { type ReactNode } from "react";
 import { FormattedMessage, useIntl } from "react-intl";
+import * as styles from "./MasterySection.module.less";
 
-// 键位掌握度：把 26 个字母键按真实键盘排布画出来，每个键显示
-//   - 键名（以及双拼模式下这个键承担的音，比如 C = ao）
-//   - 掌握度条：长度和颜色都对应 confidence（目标速度 / 实际耗时）
-//
-// confidence 直接复用 keybr 的 Target.confidence，即 目标耗时 / 实际耗时：
-//   >= 1  已经达到目标速度，不再需要专门练
-//   < 1   离目标还差多少，越低越弱
-// 具体取 bestTimeToType 还是 timeToType，跟随 lesson.guided.recoverKeys 设置，
-// 与练习页选键的判定保持同一口径——否则两处会给出互相矛盾的「掌握」结论。
+// 键位掌握度：使用与练习页 KeySet 一致的背景色方案（useKeyStyles: 由红到绿渐变，未采集为灰底），
+// 双拼已有声母/韵母拆分数据时直接以解耦的 23 声母 + 26/27 韵母面板呈现，不再叠加多余第三份键盘。
 
 const BASE_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"] as const;
 const SEMICOLON_ROWS = ["qwertyuiop", "asdfghjkl;", "zxcvbnm"] as const;
-
-const COLORS = {
-  none: "#3a3a37",
-  weak: "#d4503a",
-  mid: "#c98a3a",
-  good: "#c4a23b",
-  done: "#7fae8f",
-  text: "#8a857c",
-  textStrong: "#e8e6e3",
-};
-
-function colorOf(confidence: number | null): string {
-  if (confidence == null) {
-    return COLORS.none;
-  }
-  if (confidence >= 1) {
-    return COLORS.done;
-  }
-  if (confidence >= 0.85) {
-    return COLORS.good;
-  }
-  if (confidence >= 0.6) {
-    return COLORS.mid;
-  }
-  return COLORS.weak;
-}
-
-const styles = {
-  root: {
-    display: "flex",
-    flexDirection: "column" as const,
-    gap: "6px",
-    alignItems: "center",
-  },
-  row: {
-    display: "flex",
-    gap: "6px",
-  },
-  key: {
-    display: "flex",
-    flexDirection: "column" as const,
-    alignItems: "center",
-    justifyContent: "flex-end",
-    width: "58px",
-    height: "58px",
-    border: "1px solid #3a3a37",
-    borderRadius: "6px",
-    padding: "4px 3px",
-    background: "#2a2a28",
-    userSelect: "none" as const,
-  },
-  letter: {
-    fontSize: "16px",
-    lineHeight: 1.1,
-    color: COLORS.textStrong,
-    fontFamily: "ui-monospace, Consolas, monospace",
-  },
-  sound: {
-    fontSize: "9px",
-    lineHeight: 1.1,
-    color: COLORS.text,
-    fontFamily: "ui-monospace, Consolas, monospace",
-  },
-  barTrack: {
-    width: "100%",
-    height: "3px",
-    marginTop: "4px",
-    borderRadius: "2px",
-    background: "#3a3a37",
-    overflow: "hidden" as const,
-  },
-  barFill: {
-    height: "100%",
-    borderRadius: "2px",
-  },
-  legend: {
-    display: "flex",
-    gap: "14px",
-    fontSize: "11px",
-    color: COLORS.text,
-    marginTop: "4px",
-    flexWrap: "wrap" as const,
-    justifyContent: "center" as const,
-  },
-  swatch: {
-    display: "inline-block",
-    width: "10px",
-    height: "10px",
-    borderRadius: "2px",
-    marginRight: "4px",
-    verticalAlign: "-1px",
-  },
-  roleSection: {
-    display: "flex",
-    flexDirection: "column" as const,
-    gap: "12px",
-    alignItems: "center",
-    marginTop: "16px",
-    paddingTop: "14px",
-    borderTop: "1px solid #3a3a37",
-    width: "100%",
-  },
-  roleTitle: {
-    fontSize: "13px",
-    fontWeight: 600,
-    color: COLORS.textStrong,
-  },
-  roleGroup: {
-    display: "flex",
-    flexDirection: "column" as const,
-    gap: "6px",
-    alignItems: "center",
-  },
-  roleGroupLabel: {
-    fontSize: "11px",
-    color: COLORS.text,
-  },
-  roleKey: {
-    display: "flex",
-    flexDirection: "column" as const,
-    alignItems: "center",
-    justifyContent: "flex-end",
-    width: "52px",
-    height: "54px",
-    border: "1px solid #3a3a37",
-    borderRadius: "6px",
-    padding: "4px 3px",
-    background: "#2a2a28",
-    userSelect: "none" as const,
-  },
-};
 
 export function MasterySection({
   keyStatsMap,
@@ -177,6 +42,7 @@ export function MasterySection({
   const { locale } = useIntl();
   const { settings } = useSettings();
   const { formatSpeed } = useFormatter();
+  const { confidenceColor, keyStyles } = useKeyStyles();
   const { formatInteger, formatPercents } = useIntlNumbers();
   const target = useTarget();
   const keyboard = useKeyboard();
@@ -189,9 +55,13 @@ export function MasterySection({
   const isZh = isZhLanguage(keyboard.layout.language);
   const recoverKeys = settings.get(lessonProps.guided.recoverKeys);
   const useRealTime = isZh || recoverKeys;
-  const spSchemeId = isZhShuangpinSchemeId(keyboard.layout.id)
-    ? keyboard.layout.id
-    : null;
+  const hasAsciiLetters = keyStatsMap.letters.some(
+    (l) => l.codePoint >= 0x61 && l.codePoint <= 0x7a,
+  );
+  const spSchemeId =
+    hasAsciiLetters && isZhShuangpinSchemeId(keyboard.layout.id)
+      ? keyboard.layout.id
+      : null;
   let roleMatrix: {
     readonly initialLetters: ReadonlyMap<number, Letter>;
     readonly finalLetters: ReadonlyMap<number, Letter>;
@@ -222,6 +92,49 @@ export function MasterySection({
     }
   }
 
+  const renderTile = ({
+    key,
+    label,
+    sound,
+    stats,
+    titlePrefix,
+    dataAttrs,
+  }: {
+    readonly key: string;
+    readonly label: string;
+    readonly sound?: string | null;
+    readonly stats: KeyStats;
+    readonly titlePrefix: string;
+    readonly dataAttrs: Record<string, string | number>;
+  }) => {
+    const confidence = computeKeyMastery(stats, target.targetSpeed, {
+      useRealTime,
+    });
+    const rawTime = useRealTime ? stats.timeToType : stats.bestTimeToType;
+    const { totalHits, accuracy } = summarizeKeySamples(stats);
+    const title =
+      rawTime != null && rawTime > 0
+        ? `${titlePrefix} · ${formatSpeed(timeToSpeed(rawTime))} · ${formatPercents(accuracy)}${totalHits > 0 ? ` (${formatInteger(totalHits)})` : ""}`
+        : titlePrefix;
+    return (
+      <div
+        key={key}
+        className={clsx(
+          styles.tile,
+          confidence == null && styles.tileUncalibrated,
+        )}
+        style={keyStyles(true, confidence)}
+        title={title}
+        {...dataAttrs}
+      >
+        <div className={styles.letter}>{label}</div>
+        {sound != null && sound !== "" && (
+          <div className={styles.sound}>{sound}</div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <Figure>
       <Figure.Caption>
@@ -231,101 +144,36 @@ export function MasterySection({
         />
       </Figure.Caption>
 
-      <div style={styles.root}>
-        {rows.map((row) => (
-          <div key={row} style={styles.row}>
-            {[...row].map((ch) => {
-              const letter = keyStatsMap.letters.find(
-                (l) => String.fromCodePoint(l.codePoint) === ch,
-              );
-              if (letter == null) {
-                return null;
-              }
-              const stats = keyStatsMap.get(letter);
-              const confidence = computeKeyMastery(stats, target.targetSpeed, {
-                useRealTime,
-              });
-              const rawTime = useRealTime
-                ? stats.timeToType
-                : stats.bestTimeToType;
-              const { totalHits, accuracy } = summarizeKeySamples(stats);
-              const title =
-                rawTime != null && rawTime > 0
-                  ? `${ch.toUpperCase()} · ${formatSpeed(timeToSpeed(rawTime))} · ${formatPercents(accuracy)}${totalHits > 0 ? ` (${formatInteger(totalHits)})` : ""}`
-                  : ch.toUpperCase();
-              const keyId = ch === ";" ? "Semicolon" : `Key${ch.toUpperCase()}`;
-              const sound = zhKeyLabels?.[keyId]?.join("/");
-              return (
-                <div key={ch} style={styles.key} title={title}>
-                  <div style={styles.letter}>{ch.toUpperCase()}</div>
-                  {sound != null && <div style={styles.sound}>{sound}</div>}
-                  <div style={styles.barTrack}>
-                    <div
-                      style={{
-                        ...styles.barFill,
-                        background: colorOf(confidence),
-                        width: `${Math.round(
-                          Math.max(0, Math.min(1, confidence ?? 0)) * 100,
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+      <div className={styles.root}>
+        {!hasAsciiLetters ? (
+          <div className={styles.symbolGrid}>
+            {keyStatsMap.letters.map((letter) =>
+              renderTile({
+                key: String(letter.codePoint),
+                label: letter.label,
+                stats: keyStatsMap.get(letter),
+                titlePrefix: letter.label,
+                dataAttrs: { "data-mastery-tile": letter.label },
+              }),
+            )}
           </div>
-        ))}
-
-        <div style={styles.legend}>
-          <span>
-            <i style={{ ...styles.swatch, background: COLORS.weak }} />
-            <FormattedMessage
-              id="profile.mastery.legend.weak"
-              defaultMessage="Below target (<60%)"
-            />
-          </span>
-          <span>
-            <i style={{ ...styles.swatch, background: COLORS.mid }} />
-            60–85%
-          </span>
-          <span>
-            <i style={{ ...styles.swatch, background: COLORS.good }} />
-            85–100%
-          </span>
-          <span>
-            <i style={{ ...styles.swatch, background: COLORS.done }} />
-            <FormattedMessage
-              id="profile.mastery.legend.done"
-              defaultMessage="Target reached"
-            />
-          </span>
-          <span>
-            <i style={{ ...styles.swatch, background: COLORS.none }} />
-            <FormattedMessage
-              id="profile.mastery.legend.none"
-              defaultMessage="No data"
-            />
-          </span>
-        </div>
-
-        {spSchemeId != null && roleMatrix != null && (
-          <div style={styles.roleSection} data-shuangpin-role-mastery="true">
-            <div style={styles.roleTitle}>
-              <FormattedMessage
-                id="profile.mastery.shuangpin.title"
-                defaultMessage="Shuangpin Initial & Final Mastery"
-              />
-            </div>
-
-            <div style={styles.roleGroup} data-shuangpin-role-group="initial">
-              <div style={styles.roleGroupLabel}>
+        ) : spSchemeId != null && roleMatrix != null ? (
+          <div
+            className={styles.roleSection}
+            data-shuangpin-role-mastery="true"
+          >
+            <div
+              className={styles.roleGroup}
+              data-shuangpin-role-group="initial"
+            >
+              <div className={styles.roleGroupLabel}>
                 <FormattedMessage
                   id="profile.mastery.shuangpin.initials"
                   defaultMessage="Initial Slots (23)"
                 />
               </div>
               {BASE_ROWS.map((row) => (
-                <div key={`init-${row}`} style={styles.row}>
+                <div key={`init-${row}`} className={styles.row}>
                   {[...row]
                     .filter((ch) => isConsonantInitialKey(ch, spSchemeId))
                     .map((ch) => {
@@ -334,59 +182,31 @@ export function MasterySection({
                       if (letter == null) {
                         return null;
                       }
-                      const stats = roleMatrix.roleStatsMap.get(letter);
-                      const confidence = computeKeyMastery(
-                        stats,
-                        target.targetSpeed,
-                        { useRealTime },
-                      );
-                      const rawTime = useRealTime
-                        ? stats.timeToType
-                        : stats.bestTimeToType;
-                      const { totalHits, accuracy } =
-                        summarizeKeySamples(stats);
                       const sound =
                         getShuangpinRoleSoundLabel(spSchemeId, ch, "initial") ??
                         ch;
                       const tag = locale.startsWith("zh") ? "声" : "Init";
-                      const title =
-                        rawTime != null && rawTime > 0
-                          ? `${ch.toUpperCase()} [${tag}·${sound}] · ${formatSpeed(timeToSpeed(rawTime))} · ${formatPercents(accuracy)}${totalHits > 0 ? ` (${formatInteger(totalHits)})` : ""}`
-                          : `${ch.toUpperCase()} [${tag}·${sound}]`;
-                      return (
-                        <div
-                          key={`init-${ch}`}
-                          style={styles.roleKey}
-                          data-role-slot={`initial:${ch}`}
-                          data-slot-code-point={encodeShuangpinSlotCodePoint(
+                      return renderTile({
+                        key: `init-${ch}`,
+                        label: ch.toUpperCase(),
+                        sound,
+                        stats: roleMatrix.roleStatsMap.get(letter),
+                        titlePrefix: `${ch.toUpperCase()} [${tag}·${sound}]`,
+                        dataAttrs: {
+                          "data-role-slot": `initial:${ch}`,
+                          "data-slot-code-point": encodeShuangpinSlotCodePoint(
                             cp,
                             "initial",
-                          )}
-                          title={title}
-                        >
-                          <div style={styles.letter}>{ch.toUpperCase()}</div>
-                          <div style={styles.sound}>{sound}</div>
-                          <div style={styles.barTrack}>
-                            <div
-                              style={{
-                                ...styles.barFill,
-                                background: colorOf(confidence),
-                                width: `${Math.round(
-                                  Math.max(0, Math.min(1, confidence ?? 0)) *
-                                    100,
-                                )}%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      );
+                          ),
+                        },
+                      });
                     })}
                 </div>
               ))}
             </div>
 
-            <div style={styles.roleGroup} data-shuangpin-role-group="final">
-              <div style={styles.roleGroupLabel}>
+            <div className={styles.roleGroup} data-shuangpin-role-group="final">
+              <div className={styles.roleGroupLabel}>
                 <FormattedMessage
                   id="profile.mastery.shuangpin.finals"
                   defaultMessage="Final Slots ({count})"
@@ -394,76 +214,116 @@ export function MasterySection({
                 />
               </div>
               {rows.map((row) => (
-                <div key={`fin-${row}`} style={styles.row}>
+                <div key={`fin-${row}`} className={styles.row}>
                   {[...row].map((ch) => {
                     const cp = ch.codePointAt(0)!;
                     const letter = roleMatrix.finalLetters.get(cp);
                     if (letter == null) {
                       return null;
                     }
-                    const stats = roleMatrix.roleStatsMap.get(letter);
-                    const confidence = computeKeyMastery(
-                      stats,
-                      target.targetSpeed,
-                      { useRealTime },
-                    );
-                    const rawTime = useRealTime
-                      ? stats.timeToType
-                      : stats.bestTimeToType;
-                    const { totalHits, accuracy } = summarizeKeySamples(stats);
                     const sound =
                       getShuangpinRoleSoundLabel(spSchemeId, ch, "final") ?? "";
                     const tag = locale.startsWith("zh") ? "韵" : "Fin";
-                    const title =
-                      rawTime != null && rawTime > 0
-                        ? `${ch.toUpperCase()} [${tag}·${sound}] · ${formatSpeed(timeToSpeed(rawTime))} · ${formatPercents(accuracy)}${totalHits > 0 ? ` (${formatInteger(totalHits)})` : ""}`
-                        : `${ch.toUpperCase()} [${tag}·${sound}]`;
-                    return (
-                      <div
-                        key={`fin-${ch}`}
-                        style={styles.roleKey}
-                        data-role-slot={`final:${ch}`}
-                        data-slot-code-point={encodeShuangpinSlotCodePoint(
+                    return renderTile({
+                      key: `fin-${ch}`,
+                      label: ch.toUpperCase(),
+                      sound,
+                      stats: roleMatrix.roleStatsMap.get(letter),
+                      titlePrefix: `${ch.toUpperCase()} [${tag}·${sound}]`,
+                      dataAttrs: {
+                        "data-role-slot": `final:${ch}`,
+                        "data-slot-code-point": encodeShuangpinSlotCodePoint(
                           cp,
                           "final",
-                        )}
-                        title={title}
-                      >
-                        <div style={styles.letter}>{ch.toUpperCase()}</div>
-                        <div style={styles.sound}>{sound}</div>
-                        <div style={styles.barTrack}>
-                          <div
-                            style={{
-                              ...styles.barFill,
-                              background: colorOf(confidence),
-                              width: `${Math.round(
-                                Math.max(0, Math.min(1, confidence ?? 0)) * 100,
-                              )}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    );
+                        ),
+                      },
+                    });
                   })}
                 </div>
               ))}
             </div>
           </div>
+        ) : (
+          rows.map((row) => (
+            <div key={row} className={styles.row}>
+              {[...row].map((ch) => {
+                const letter = keyStatsMap.letters.find(
+                  (l) => String.fromCodePoint(l.codePoint) === ch,
+                );
+                if (letter == null) {
+                  return null;
+                }
+                const keyId =
+                  ch === ";" ? "Semicolon" : `Key${ch.toUpperCase()}`;
+                const sound = zhKeyLabels?.[keyId]?.join("/");
+                return renderTile({
+                  key: ch,
+                  label: ch.toUpperCase(),
+                  sound,
+                  stats: keyStatsMap.get(letter),
+                  titlePrefix: ch.toUpperCase(),
+                  dataAttrs: { "data-mastery-tile": ch.toUpperCase() },
+                });
+              })}
+            </div>
+          ))
         )}
+
+        <div className={styles.legend}>
+          <span className={styles.legendItem}>
+            <i
+              className={styles.swatch}
+              data-mastery-legend="weak"
+              style={{ backgroundColor: String(confidenceColor(0)) }}
+            />
+            <FormattedMessage
+              id="profile.mastery.legend.weak"
+              defaultMessage="Below target"
+            />
+          </span>
+          <span className={styles.legendItem}>
+            <i
+              className={styles.swatch}
+              data-mastery-legend="mid"
+              style={{ backgroundColor: String(confidenceColor(0.72)) }}
+            />
+            <FormattedMessage
+              id="profile.mastery.legend.mid"
+              defaultMessage="Learning"
+            />
+          </span>
+          <span className={styles.legendItem}>
+            <i
+              className={styles.swatch}
+              data-mastery-legend="done"
+              style={{ backgroundColor: String(confidenceColor(1)) }}
+            />
+            <FormattedMessage
+              id="profile.mastery.legend.done"
+              defaultMessage="Target reached"
+            />
+          </span>
+          <span className={styles.legendItem}>
+            <i
+              className={clsx(styles.swatch, styles.swatchNone)}
+              data-mastery-legend="none"
+            />
+            <FormattedMessage
+              id="profile.mastery.legend.none"
+              defaultMessage="No data"
+            />
+          </span>
+        </div>
       </div>
 
       <Explainer>
         <Para>
           <FormattedMessage
             id="profile.mastery.description"
-            defaultMessage="Each bar is the ratio of your target speed to your actual typing speed for that key. A full bar means the key already meets the target. Keys with no bar have never been typed."
+            defaultMessage="Each key background color matches the practice indicator from red (slow) to green (target reached). Uncalibrated keys have no background color."
           />
         </Para>
       </Explainer>
     </Figure>
   );
 }
-
-// 让外层能复用它算出来的颜色规则（导出给测试/其他板块用）
-export const masteryColorOf = colorOf;
-export const masteryBarStyle = styles.barFill as CSSProperties;

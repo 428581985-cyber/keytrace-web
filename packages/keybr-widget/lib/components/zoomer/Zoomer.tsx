@@ -152,8 +152,16 @@ export function Zoomer({
     if (isSuspended) {
       return;
     }
+    const isInteractive =
+      ev.target instanceof Element &&
+      ev.target.closest("button, a, input, select, textarea, label") != null;
     const root = rootRef.current;
-    if (root != null && !moving && contains(root, ev.target)) {
+    if (
+      root != null &&
+      !moving &&
+      !isInteractive &&
+      contains(root, ev.target)
+    ) {
       suspendHoverTasks.cancelAll();
       suspendMovingTasks.cancelAll();
       setMoving(true);

@@ -1,0 +1,103 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.symbolGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+  max-inline-size: 56rem;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: 4.6rem;
+  block-size: 3.8rem;
+  padding-inline: 0.25rem;
+  padding-block: 0.25rem;
+  border-radius: 0.35rem;
+  color: var(--LessonKey--included__color);
+  outline: 1px solid var(--LessonKey--included__outline-color);
+  font-family: var(--monospace-font-family);
+  cursor: default;
+  user-select: none;
+}
+
+.tileUncalibrated {
+  color: var(--LessonKey--uncalibrated__color);
+  background-color: var(--LessonKey--uncalibrated__background-color);
+  outline-color: var(--LessonKey--uncalibrated__outline-color);
+}
+
+.letter {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.sound {
+  opacity: 0.85;
+  font-size: 0.9rem;
+  line-height: 1.15;
+}
+
+.roleSection {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+  align-items: center;
+  inline-size: 100%;
+}
+
+.roleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.roleGroupLabel {
+  color: var(--Name-color);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.4rem;
+  justify-content: center;
+  margin-block-start: 0.6rem;
+  color: var(--Name-color);
+  font-size: 1.05rem;
+}
+
+.legendItem {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.swatch {
+  display: inline-block;
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  border-radius: 0.2rem;
+}
+
+.swatchNone {
+  background-color: var(--LessonKey--uncalibrated__background-color);
+}

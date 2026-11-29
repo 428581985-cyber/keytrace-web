@@ -157,27 +157,27 @@ export class Presenter extends PureComponent<Props, State> {
           {needsCodeChoice ? (
             <CodeLanguagePicker />
           ) : (
-            <>
-              {isCodeLesson && (
-                <CodeLanguageBar onSelected={this.handleFocusTextArea} />
-              )}
-              <Zoomer id="TextArea/Normal">
-                <TextArea
-                  focusRef={this.focusRef}
-                  settings={state.textDisplaySettings}
-                  zh={zh}
-                  scheme={zh ? scheme : undefined}
-                  lines={lines}
-                  size="X0"
-                  demo={tour}
-                  onFocus={handleFocus}
-                  onBlur={handleBlur}
-                  onKeyDown={handleKeyDown}
-                  onKeyUp={handleKeyUp}
-                  onInput={handleInput}
-                />
-              </Zoomer>
-            </>
+            <Zoomer id="TextArea/Normal">
+              <TextArea
+                focusRef={this.focusRef}
+                header={
+                  isCodeLesson ? (
+                    <CodeLanguageBar onSelected={this.handleFocusTextArea} />
+                  ) : undefined
+                }
+                settings={state.textDisplaySettings}
+                zh={zh}
+                scheme={zh ? scheme : undefined}
+                lines={lines}
+                size="X0"
+                demo={tour}
+                onFocus={handleFocus}
+                onBlur={handleBlur}
+                onKeyDown={handleKeyDown}
+                onKeyUp={handleKeyUp}
+                onInput={handleInput}
+              />
+            </Zoomer>
           )}
         </div>
         {showKeyboard && (

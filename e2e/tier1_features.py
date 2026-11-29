@@ -2806,6 +2806,28 @@ def t1_f15_02_code_first_entry_mandatory_picker_and_inline_language_switch(
         assert option_vals == list(_CODE_MAINSTREAM_SYNTAXES), f"Unexpected select options: {option_vals}"
 
         page.locator('main div[dir="ltr"]').first.wait_for(state="visible", timeout=10000)
+        bar_geo = page.evaluate(
+            """() => {
+                const b = document.querySelector('[data-testid="code-language-bar"]');
+                const taInput = document.querySelector('main [role="textbox"], main textarea');
+                const taRoot = taInput && taInput.parentElement ? taInput.parentElement.parentElement : null;
+                const firstLine = document.querySelector('main div[dir="ltr"]');
+                if (!b || !taRoot || !firstLine) return null;
+                const br = b.getBoundingClientRect();
+                const tr = taRoot.getBoundingClientRect();
+                const lr = firstLine.getBoundingClientRect();
+                return {
+                    bx: br.x, by: br.y, bh: br.height,
+                    tx: tr.x, ty: tr.y,
+                    ly: lr.y,
+                    insideTa: taRoot.contains(b),
+                };
+            }"""
+        )
+        assert bar_geo is not None and bar_geo["insideTa"], bar_geo
+        assert bar_geo["bx"] >= bar_geo["tx"] - 1 and bar_geo["bx"] - bar_geo["tx"] <= 24, bar_geo
+        assert bar_geo["by"] >= bar_geo["ty"] - 1 and bar_geo["by"] - bar_geo["ty"] <= 24, bar_geo
+        assert bar_geo["by"] + bar_geo["bh"] <= bar_geo["ly"] + 4, bar_geo
         assert page.locator("main [data-scheme]").count() == 0
         py_text = read_en_lesson_text(page)
         assert py_text.strip() and not re.search(r"[\u4e00-\u9fff]", py_text), py_text
@@ -3525,7 +3547,7 @@ def t1_f18_01_shuangpin_initial_final_role_split_keytrace_drill_and_profile_mast
     browser: Browser, base_url: str, keytrace_dir: str | None = None
 ) -> None:
     today_str = time.strftime("%Y-%m-%d", time.localtime())
-    now_ms = int(time.time() * 1000) - 90_000
+    now_ms = int(time.time() * 1000) - 180_000
     session_start = now_ms - 5_000
 
     with run_isolated_server() as (iso_url, iso_kt):
@@ -3543,8 +3565,8 @@ def t1_f18_01_shuangpin_initial_final_role_split_keytrace_drill_and_profile_mast
         ]
         mono = 1000.0
         ts = now_ms
-        # Fast Q as initial ("不去" -> buqu: 110ms) and fast C as final ("好到" -> hcdc: 140ms)
-        for _ in range(4):
+        # Fast Q as initial ("不去" -> buqu: 110ms, 16 hits >= 15 threshold -> full green)
+        for _ in range(16):
             mono, ts = _append_keytrace_commit(
                 events,
                 sid=7,
@@ -3560,6 +3582,8 @@ def t1_f18_01_shuangpin_initial_final_role_split_keytrace_drill_and_profile_mast
                 start_mono=mono,
                 start_ts=ts,
             )
+        # Fast C as final ("好到" -> hcdc: 140ms)
+        for _ in range(4):
             mono, ts = _append_keytrace_commit(
                 events,
                 sid=7,
@@ -3724,18 +3748,39 @@ def t1_f18_01_shuangpin_initial_final_role_split_keytrace_drill_and_profile_mast
             delta = max_chrome_delta(zh_boxes, en_boxes)
             assert delta <= 1.0, f"ZH->EN roleBadge layout shift {delta:.2f}px > 1.0px ({zh_boxes} -> {en_boxes})"
 
-            # Switch back to ZH -> verify inline role badge and dual keyset return
+            # Switch back to ZH -> verify inline role badge and dual keyset return, and hover popup omits redundant role split strip
             ensure_practice_language(page, "zh")
             expect(page.locator('[data-shuangpin-role="final"]')).to_be_visible(timeout=10000)
             expect(page.locator('[data-shuangpin-dual-keyset="true"]')).to_be_visible(timeout=10000)
+            q_fin_tile_loc = page.locator(
+                f'[data-shuangpin-keyset="final"] span[data-code-point="{q_fin_cp}"]'
+            ).first
+            q_fin_tile_loc.hover()
+            expect(page.locator('[data-active-role="final"]')).to_be_visible(timeout=5000)
+            expect(page.locator('[data-shuangpin-role-split="true"]')).to_have_count(0)
 
-            # Visit /profile -> verify 23+26 dual-role mastery matrix renders alongside intact 26 physical 58px tiles
+            # Visit /profile -> verify Settings-style tabs + decoupled 23+26 dual-role mastery boards (no redundant 3rd physical board)
             page.goto(f"{iso_url}/profile", wait_until="domcontentloaded")
-            phys_tiles = read_mastery_tiles(page)
-            assert len(phys_tiles) == 26, f"Expected 26 physical mastery tiles, got {len(phys_tiles)}"
+            tabs_loc = page.locator('[data-profile-tabs="true"]')
+            expect(tabs_loc).to_be_visible(timeout=15000)
+            for tab_name in ("中文练习", "英文练习", "数字练习", "代码练习"):
+                expect(
+                    tabs_loc.locator("> div:first-child span").filter(has_text=tab_name).first
+                ).to_be_visible(timeout=5000)
+            legend = read_mastery_legend(page)
             expect(page.locator('[data-shuangpin-role-mastery="true"]')).to_be_visible(timeout=15000)
             expect(page.locator('[data-shuangpin-role-group="initial"] [data-role-slot]')).to_have_count(23)
             expect(page.locator('[data-shuangpin-role-group="final"] [data-role-slot]')).to_have_count(26)
+            expect(page.locator('[data-mastery-tile]')).to_have_count(0)
+            q_init_bg = page.locator('[data-role-slot="initial:q"]').first.evaluate(
+                "el => window.getComputedStyle(el).backgroundColor"
+            )
+            q_fin_bg = page.locator('[data-role-slot="final:q"]').first.evaluate(
+                "el => window.getComputedStyle(el).backgroundColor"
+            )
+            assert rgb_close(q_init_bg, legend["done"]), f"Fast initial q must be done green: {q_init_bg} vs {legend}"
+            assert not rgb_close(q_fin_bg, legend["done"]), f"Weak final iu must not be done green: {q_fin_bg}"
+            assert q_init_bg != q_fin_bg, (q_init_bg, q_fin_bg)
 
 
 TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [

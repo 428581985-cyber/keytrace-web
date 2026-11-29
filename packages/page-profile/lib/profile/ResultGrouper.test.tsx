@@ -81,7 +81,7 @@ test("select default layout", async () => {
   r.unmount();
 });
 
-test("select text type", async () => {
+test("select text type via profile tabs", async () => {
   PhoneticModelLoader.loader = FakePhoneticModel.loader;
 
   const r = render(
@@ -100,13 +100,16 @@ test("select text type", async () => {
     </FakeIntlProvider>,
   );
 
-  fireEvent.click(await r.findByText("Letters"));
-
   equal((await r.findByTitle("alphabet")).textContent, "ABCDEFGHIJ");
 
-  fireEvent.click(await r.findByText("Digits"));
-
+  fireEvent.click(await r.findByText("Numbers"));
   equal((await r.findByTitle("alphabet")).textContent, "0123456789");
+
+  fireEvent.click(await r.findByText("Code"));
+  equal((await r.findByTitle("alphabet")).textContent?.length, 32);
+
+  fireEvent.click(await r.findByText("English"));
+  equal((await r.findByTitle("alphabet")).textContent, "ABCDEFGHIJ");
 
   r.unmount();
 });
@@ -194,23 +197,62 @@ test("ResultGrouper evaluates MasterySection against viewed layout EN vs ZH targ
   );
 
   const colorOfKeyA = () => {
-    const tile = r.container.querySelector('[title^="A · "]');
-    const fill = tile?.lastElementChild
-      ?.firstElementChild as HTMLElement | null;
-    return fill?.style.background ?? null;
+    const tile = r.container.querySelector(
+      '[data-mastery-tile="A"]',
+    ) as HTMLElement | null;
+    return tile?.style.backgroundColor ?? null;
   };
 
   try {
-    // Initially viewing ZH_SP: 150 CPM >= 100 CPM zhTargetSpeed -> done green (#7fae8f).
+    // Initially viewing ZH_SP on Chinese tab: 150 CPM >= 100 CPM zhTargetSpeed -> done green (rgb(96, 215, 136)).
     equal((await r.findByTitle("layout")).textContent, "zh-sp");
-    equal(colorOfKeyA(), "rgb(127, 174, 143)");
+    equal(colorOfKeyA(), "rgb(96, 215, 136)");
 
-    // Switch ResultGrouper OptionList to EN_US (without changing practice language in settings):
-    // 150 CPM vs 250 CPM targetSpeed = 0.60 -> mid amber (#c98a3a).
-    fireEvent.click(r.getByText("Chinese / Xiaohe Shuangpin"));
-    fireEvent.click(await r.findByText(/英语|English/));
+    // Switch ResultGrouper tab to English (without changing practice language in settings):
+    // 150 CPM vs 250 CPM targetSpeed = 0.60 -> mid color (distinct from done green).
+    fireEvent.click(await r.findByText(/English|英文练习/));
     equal((await r.findByTitle("layout")).textContent, "en-us");
-    equal(colorOfKeyA(), "rgb(201, 138, 58)");
+    const enColor = colorOfKeyA();
+    equal(
+      enColor != null && enColor !== "" && enColor !== "rgb(96, 215, 136)",
+      true,
+    );
+  } finally {
+    r.unmount();
+  }
+});
+
+test("ResultGrouper shows sub-layout pills only when multiple Chinese layouts have results", async () => {
+  PhoneticModelLoader.loader = FakePhoneticModel.loader;
+
+  const zhSp = faker.nextResult({ layout: Layout.ZH_SP });
+  const zhQp = faker.nextResult({ layout: Layout.ZH_QP });
+
+  const r = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext
+        initialSettings={new Settings()
+          .set(keyboardProps.language, Layout.ZH_SP.language)
+          .set(keyboardProps.layout, Layout.ZH_SP)}
+      >
+        <FakeResultContext initialResults={[zhSp, zhQp]}>
+          <ResultGrouper>
+            {(keyStatsMap) => <TestChild keyStatsMap={keyStatsMap} />}
+          </ResultGrouper>
+        </FakeResultContext>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    equal((await r.findByTitle("layout")).textContent, "zh-sp");
+    isTrue(r.container.querySelector('[data-profile-sublayout="zh"]') != null);
+    fireEvent.click(
+      r.container.querySelector(
+        '[data-profile-sublayout="zh"] button[data-layout-id="zh-qp"]',
+      )!,
+    );
+    equal((await r.findByTitle("layout")).textContent, "zh-qp");
   } finally {
     r.unmount();
   }
