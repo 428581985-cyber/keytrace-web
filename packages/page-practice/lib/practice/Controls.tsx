@@ -3,9 +3,14 @@ import {
   isZhLanguage,
   KeyboardOptions,
   resolveZhScheme,
-  switchPracticeLanguage,
   useFormattedNames,
 } from "@keybr/keyboard";
+import {
+  isTextLessonType,
+  lessonProps,
+  LessonType,
+  switchPracticeMode,
+} from "@keybr/lesson";
 import { names } from "@keybr/lesson-ui";
 import { useSettings } from "@keybr/settings";
 import { Button, Icon, IconButton, useView } from "@keybr/widget";
@@ -37,7 +42,13 @@ export const Controls = memo(function Controls({
   const { settings, updateSettings } = useSettings();
   const { setView } = useView(views);
   const { formatZhSchemeName } = useFormattedNames();
+  const lessonType = settings.get(lessonProps.type);
   const isZh = isZhLanguage(KeyboardOptions.from(settings).language);
+  const isText = isTextLessonType(lessonType);
+  const isZhActive = isText && isZh;
+  const isEnActive = isText && !isZh;
+  const isNumbersActive = lessonType === LessonType.NUMBERS;
+  const isCodeActive = lessonType === LessonType.CODE;
   const zhScheme = resolveZhScheme(settings);
   const zhSchemeName = formatZhSchemeName(zhScheme);
 
@@ -48,9 +59,9 @@ export const Controls = memo(function Controls({
           type="button"
           className={clsx(
             styles.langButton,
-            isZh && styles.langButtonActive,
+            isZhActive && styles.langButtonActive,
           )}
-          aria-pressed={isZh}
+          aria-pressed={isZhActive}
           title={formatMessage(
             {
               id: "practice.controls.lang.switchToZh",
@@ -62,8 +73,8 @@ export const Controls = memo(function Controls({
             event.preventDefault();
           }}
           onClick={() => {
-            if (!isZh) {
-              updateSettings(switchPracticeLanguage(settings, "zh"));
+            if (!isZhActive) {
+              updateSettings(switchPracticeMode(settings, "zh"));
             }
           }}
         >
@@ -76,9 +87,9 @@ export const Controls = memo(function Controls({
           type="button"
           className={clsx(
             styles.langButton,
-            !isZh && styles.langButtonActive,
+            isEnActive && styles.langButtonActive,
           )}
-          aria-pressed={!isZh}
+          aria-pressed={isEnActive}
           title={formatMessage({
             id: "practice.controls.lang.switchToEn",
             defaultMessage: "Switch to English",
@@ -87,14 +98,64 @@ export const Controls = memo(function Controls({
             event.preventDefault();
           }}
           onClick={() => {
-            if (isZh) {
-              updateSettings(switchPracticeLanguage(settings, "en"));
+            if (!isEnActive) {
+              updateSettings(switchPracticeMode(settings, "en"));
             }
           }}
         >
           {formatMessage({
             id: "practice.controls.lang.en",
             defaultMessage: "EN",
+          })}
+        </button>
+        <button
+          type="button"
+          className={clsx(
+            styles.langButton,
+            isNumbersActive && styles.langButtonActive,
+          )}
+          aria-pressed={isNumbersActive}
+          title={formatMessage({
+            id: "practice.controls.mode.switchToNumbers",
+            defaultMessage: "Switch to numbers practice",
+          })}
+          onMouseDown={(event) => {
+            event.preventDefault();
+          }}
+          onClick={() => {
+            if (!isNumbersActive) {
+              updateSettings(switchPracticeMode(settings, "numbers"));
+            }
+          }}
+        >
+          {formatMessage({
+            id: "practice.controls.mode.numbers",
+            defaultMessage: "123",
+          })}
+        </button>
+        <button
+          type="button"
+          className={clsx(
+            styles.langButton,
+            isCodeActive && styles.langButtonActive,
+          )}
+          aria-pressed={isCodeActive}
+          title={formatMessage({
+            id: "practice.controls.mode.switchToCode",
+            defaultMessage: "Switch to code practice",
+          })}
+          onMouseDown={(event) => {
+            event.preventDefault();
+          }}
+          onClick={() => {
+            if (!isCodeActive) {
+              updateSettings(switchPracticeMode(settings, "code"));
+            }
+          }}
+        >
+          {formatMessage({
+            id: "practice.controls.mode.code",
+            defaultMessage: "Code",
           })}
         </button>
       </div>

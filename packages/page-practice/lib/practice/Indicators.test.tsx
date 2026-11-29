@@ -2,11 +2,13 @@ import { test } from "node:test";
 import { FakeIntlProvider } from "@keybr/intl";
 import { Layout, loadKeyboard } from "@keybr/keyboard";
 import {
+  CodeLesson,
   CustomTextLesson,
   GuidedLesson,
   LessonKey,
   LessonKeys,
   lessonProps,
+  NumbersLesson,
 } from "@keybr/lesson";
 import { names } from "@keybr/lesson-ui";
 import { type PageData, PageDataContext } from "@keybr/pages-shared";
@@ -231,5 +233,59 @@ test("CurrentKeyRow passes allUnlockedMode from GuidedLesson unlockAllKeys", () 
     isNotNull(r2.queryByText("All keys are unlocked."));
   } finally {
     r2.unmount();
+  }
+});
+
+test("CurrentKeyRow is hidden in NumbersLesson and CodeLesson while KeySetRow remains visible", () => {
+  const settings = new Settings();
+  const keyboard = loadKeyboard(Layout.EN_US);
+  const model = new FakePhoneticModel();
+
+  const numbersLesson = new NumbersLesson(settings, keyboard, model);
+  const numbersState = new LessonState(
+    new Progress(settings, numbersLesson),
+    () => {},
+  );
+  const rNum = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext initialSettings={settings}>
+        <Indicators state={numbersState} />
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+  try {
+    isNull(rNum.container.querySelector(`#${names.currentKey}`));
+    isNull(rNum.queryByText("Current key"));
+    isNotNull(rNum.container.querySelector(`#${names.keySet}`));
+    equal(
+      rNum.container.querySelector(`#${names.keySet}`)!.children.length,
+      10,
+    );
+  } finally {
+    rNum.unmount();
+  }
+
+  const codeLesson = new CodeLesson(settings, keyboard, model);
+  const codeState = new LessonState(
+    new Progress(settings, codeLesson),
+    () => {},
+  );
+  const rCode = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext initialSettings={settings}>
+        <Indicators state={codeState} />
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+  try {
+    isNull(rCode.container.querySelector(`#${names.currentKey}`));
+    isNull(rCode.queryByText("Current key"));
+    isNotNull(rCode.container.querySelector(`#${names.keySet}`));
+    equal(
+      rCode.container.querySelector(`#${names.keySet}`)!.children.length,
+      32,
+    );
+  } finally {
+    rCode.unmount();
   }
 });

@@ -1,5 +1,11 @@
 import { Tasks } from "@keybr/lang";
-import { GuidedLesson, type LessonKey, lessonProps } from "@keybr/lesson";
+import {
+  CodeLesson,
+  GuidedLesson,
+  type LessonKey,
+  lessonProps,
+  NumbersLesson,
+} from "@keybr/lesson";
 import {
   CurrentKeyRow,
   DailyGoalRow,
@@ -96,11 +102,13 @@ export const Indicators = memo(function Indicators({
           }
         }}
       />
-      <CurrentKeyRow
-        lessonKeys={lessonKeys}
-        names={names}
-        allUnlockedMode={isKeytraceMode}
-      />
+      {!(lesson instanceof CodeLesson || lesson instanceof NumbersLesson) && (
+        <CurrentKeyRow
+          lessonKeys={lessonKeys}
+          names={names}
+          allUnlockedMode={isKeytraceMode}
+        />
+      )}
       <StreakListRow streakList={streakList} names={names} />
       {dailyGoal.goal > 0 && (
         <DailyGoalRow dailyGoal={dailyGoal} names={names} />

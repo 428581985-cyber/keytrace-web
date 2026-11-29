@@ -1,6 +1,12 @@
 import { Syntax } from "@keybr/code";
 import { Book } from "@keybr/content";
 import {
+  KeyboardOptions,
+  Language,
+  Layout,
+  switchPracticeLanguage,
+} from "@keybr/keyboard";
+import {
   type AnyProp,
   booleanProp,
   flagsProp,
@@ -9,8 +15,23 @@ import {
   type Settings,
   stringProp,
 } from "@keybr/settings";
-import { textInputProps } from "@keybr/textinput";
+import {
+  Font,
+  textDisplayProps,
+  type TextDisplaySettings,
+  textInputProps,
+  type TextInputSettings,
+  toTextDisplaySettings,
+  toTextInputSettings,
+} from "@keybr/textinput";
 import { LessonType } from "./lessontype.ts";
+
+export const DEFAULT_CODE_FLAGS = [
+  "defs",
+  "numbers",
+  "strings",
+  "types",
+] as const satisfies readonly string[];
 
 export const DEFAULT_ZH_CUSTOM_TEXT =
   "银行 行长 重庆 重新 人工智能 机器学习\n" +
@@ -45,6 +66,11 @@ const keytraceModeProp: AnyProp<KeytraceMode> = {
 
 export const lessonProps = {
   type: itemProp("lesson.type", LessonType.ALL, LessonType.GUIDED),
+  lastTextType: itemProp(
+    "lesson.lastTextType",
+    LessonType.ALL,
+    LessonType.GUIDED,
+  ),
   length: numberProp("lesson.length", 0, { min: 0, max: 1 }),
   guided: {
     naturalWords: booleanProp("lesson.guided.naturalWords", true),
@@ -91,8 +117,9 @@ export const lessonProps = {
     benford: booleanProp("lesson.numbers.benford", true),
   } as const,
   code: {
-    syntax: itemProp("lesson.code.syntax", Syntax.ALL, Syntax.HTML),
-    flags: flagsProp("lesson.code.flags", Syntax.FLAGS),
+    syntax: itemProp("lesson.code.syntax", Syntax.ALL, Syntax.PYTHON),
+    flags: flagsProp("lesson.code.flags", Syntax.FLAGS, DEFAULT_CODE_FLAGS),
+    syntaxChosen: booleanProp("lesson.code.syntaxChosen", false),
   } as const,
   capitals: numberProp("lesson.capitals", 0, { min: 0, max: 1 }),
   // 中文双拼专用：成语在词表里占多少（0 = 全用普通词，1 = 全成语）
@@ -125,4 +152,94 @@ export function resolvePracticeMode({
     return "keytrace";
   }
   return keytraceAvailable || hasKeyTraceData ? "keytrace" : "standalone";
+}
+
+export type PracticeQuickMode = "zh" | "en" | "numbers" | "code";
+
+export function isAsciiOnlyLessonType(type: LessonType): boolean {
+  return type === LessonType.CODE || type === LessonType.NUMBERS;
+}
+
+export function isTextLessonType(type: LessonType): boolean {
+  return type === LessonType.GUIDED || type === LessonType.CUSTOM;
+}
+
+export function resolveLastTextLessonType(settings: Settings): LessonType {
+  return settings.get(lessonProps.lastTextType) === LessonType.CUSTOM
+    ? LessonType.CUSTOM
+    : LessonType.GUIDED;
+}
+
+export function resolveEffectiveKeyboardOptions(
+  settings: Settings,
+): KeyboardOptions {
+  const current = KeyboardOptions.from(settings);
+  if (isAsciiOnlyLessonType(settings.get(lessonProps.type))) {
+    return current
+      .withLanguage(Language.EN)
+      .withLayout(Layout.EN_US)
+      .withGeometry(current.geometry)
+      .withZones(current.zones);
+  }
+  return current;
+}
+
+export function resolveEffectiveLayout(settings: Settings): Layout {
+  return resolveEffectiveKeyboardOptions(settings).layout;
+}
+
+export function switchPracticeMode(
+  settings: Settings,
+  target: PracticeQuickMode,
+): Settings {
+  const currentType = settings.get(lessonProps.type);
+  if (target === "numbers" || target === "code") {
+    let next = settings;
+    if (isTextLessonType(currentType)) {
+      next = next.set(lessonProps.lastTextType, currentType);
+    }
+    return next.set(
+      lessonProps.type,
+      target === "numbers" ? LessonType.NUMBERS : LessonType.CODE,
+    );
+  }
+  const next = switchPracticeLanguage(settings, target);
+  if (!isTextLessonType(currentType)) {
+    return next.set(lessonProps.type, resolveLastTextLessonType(next));
+  }
+  return next;
+}
+
+export function toLessonTextInputSettings(
+  settings: Settings,
+): TextInputSettings {
+  const base = toTextInputSettings(settings);
+  if (isAsciiOnlyLessonType(settings.get(lessonProps.type))) {
+    return {
+      ...base,
+      zhShuangpin: false,
+      zhQuanpin: false,
+      zhScheme: undefined,
+      zhPolyphoneTolerance: false,
+    };
+  }
+  return base;
+}
+
+export function toLessonTextDisplaySettings(
+  settings: Settings,
+): TextDisplaySettings {
+  const base = toTextDisplaySettings(settings);
+  if (isAsciiOnlyLessonType(settings.get(lessonProps.type))) {
+    return {
+      ...base,
+      font: Font.find(
+        Font.select(Language.EN),
+        settings.get(textDisplayProps.font),
+      ),
+      language: Language.EN,
+      layout: Layout.EN_US,
+    };
+  }
+  return base;
 }

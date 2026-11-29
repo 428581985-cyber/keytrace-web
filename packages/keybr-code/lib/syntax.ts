@@ -32,7 +32,7 @@ export class Syntax implements EnumItem {
   static readonly GO = new Syntax("go", "Go", grammar_go);
   static readonly HTML = new Syntax("html", "HTML", grammar_html_css, "html");
   static readonly JAVA = new Syntax("java", "Java", grammar_java);
-  static readonly JAVASCRIPT_EXP = new Syntax("javascript_exp", "Java Script Expressions", grammar_javascript);
+  static readonly JAVASCRIPT_EXP = new Syntax("javascript_exp", "JavaScript", grammar_javascript);
   static readonly PHP = new Syntax("php", "PHP", grammar_php);
   static readonly PHP_LARAVEL = new Syntax("php_laravel", "PHP Laravel", grammar_php, "start_laravel");
   static readonly PYTHON = new Syntax("python", "Python", grammar_python);
@@ -59,6 +59,22 @@ export class Syntax implements EnumItem {
     Syntax.SHELL,
     Syntax.TYPESCRIPT,
   );
+
+  static readonly MAINSTREAM: readonly Syntax[] = Object.freeze([
+    Syntax.PYTHON,
+    Syntax.TYPESCRIPT,
+    Syntax.JAVASCRIPT_EXP,
+    Syntax.CPP,
+    Syntax.CSHARP,
+    Syntax.GO,
+    Syntax.RUST,
+    Syntax.JAVA,
+    Syntax.HTML,
+    Syntax.CSS,
+    Syntax.SHELL,
+    Syntax.REGEX,
+    Syntax.PHP,
+  ]);
 
   static readonly FLAGS = [
     "capitals", //
@@ -109,5 +125,17 @@ export class Syntax implements EnumItem {
 
   toJSON() {
     return this.id;
+  }
+}
+
+export function normalizeCodeSyntax(syntax: Syntax): Syntax {
+  switch (syntax) {
+    case Syntax.CPP_FPROTO:
+    case Syntax.CPP_STMT:
+      return Syntax.CPP;
+    case Syntax.PHP_LARAVEL:
+      return Syntax.PHP;
+    default:
+      return syntax;
   }
 }

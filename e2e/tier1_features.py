@@ -5,9 +5,9 @@ import math
 import re
 import time
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Any, Callable, Iterator
 
-from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Browser, Locator, Page, expect
 
 from harness import (
     COLOR_HIT_RGB,
@@ -2180,14 +2180,17 @@ def t1_f14_03_custom_text_en_zh_isolation_and_unlocked_indicator(
 
         open_settings(page)
         main = page.locator("main")
-        # Streamlined 2-tab lesson settings: only Guided lessons + Custom text exist.
-        assert main.get_by_text(re.compile(r"^(引导课程|Guided lessons)$")).count() == 1, (
-            f"Expected 1 Guided lessons tab, main text={main.inner_text()!r}"
-        )
-        assert main.get_by_text(re.compile(r"^(自定义文本|Custom text)$")).count() == 1, (
-            f"Expected 1 Custom text tab, main text={main.inner_text()!r}"
-        )
-        for removed in [r"^(单词表|Word list)$", r"^(书籍|Books)$", r"^(代码|Code)$", r"^(数字|Numbers)$"]:
+        # V1 4-tab lesson settings: Guided lessons, Numbers, Code, and Custom text exist; Word list & Books remain hidden.
+        for tab_pat in [
+            r"^(引导课程|Guided lessons)$",
+            r"^(数字|Numbers)$",
+            r"^(代码|Code)$",
+            r"^(自定义文本|Custom text)$",
+        ]:
+            assert main.get_by_text(re.compile(tab_pat)).count() == 1, (
+                f"Expected 1 tab matching {tab_pat}, main text={main.inner_text()!r}"
+            )
+        for removed in [r"^(单词表|Word list)$", r"^(书籍|Books)$"]:
             assert main.get_by_text(re.compile(removed)).count() == 0, f"Unexpected removed tab matching {removed}"
 
         _open_custom_text_tab(page)
@@ -2634,6 +2637,562 @@ def t1_f14_07_theme_toggle_triggers_circular_view_transition_from_button(
         assert page.evaluate("() => window.__vtCalls") == pre_vt
 
 
+# ===========================================================================
+# F15: Numbers & Code Practice Modes (V1) — 4 tests
+# ===========================================================================
+
+_CODE_MAINSTREAM_SYNTAXES: tuple[str, ...] = (
+    "python",
+    "typescript",
+    "javascript_exp",
+    "cpp",
+    "csharp",
+    "go",
+    "rust",
+    "java",
+    "html",
+    "css",
+    "shell",
+    "regex",
+    "php",
+)
+_CODE_PRUNED_SYNTAXES: tuple[str, ...] = ("cpp_fproto", "cpp_stmt", "php_laravel")
+_CODE_RAW_FLAG_KEYS: set[str] = {"capitals", "comments", "defs", "numbers", "strings", "types"}
+
+
+def _assert_practice_group_buttons(page: Page) -> Locator:
+    group_btns = page.locator('main [role="group"] button')
+    group_btns.first.wait_for(state="visible", timeout=15000)
+    assert group_btns.count() == 4, f"Expected 4 mode buttons, got {group_btns.count()}"
+    expected_labels = [
+        r"^(中|ZH)$",
+        r"^(英|EN)$",
+        r"^(数字|123)$",
+        r"^(代码|Code)$",
+    ]
+    for idx, pat in enumerate(expected_labels):
+        label = (group_btns.nth(idx).inner_text() or "").strip()
+        assert re.match(pat, label), f"Unexpected button[{idx}] label {label!r}, expected {pat}"
+    return group_btns
+
+
+def _read_indicator_state(page: Page) -> dict[str, Any]:
+    return page.evaluate(
+        """() => {
+            const spans = Array.from(document.querySelectorAll('main section span'));
+            let keySetEl = null;
+            let hasCurrentKeyRow = false;
+            let speedText = null;
+            let streakText = null;
+            let dailyGoalText = null;
+            for (const sp of spans) {
+                const raw = (sp.textContent || '').trim();
+                const clean = raw.replace(/[:：]\\s*$/, '');
+                if (!keySetEl && (clean === '所有键位' || clean === 'All keys')) {
+                    keySetEl = sp.nextElementSibling;
+                } else if (clean === '当前字符' || clean === 'Current key') {
+                    hasCurrentKeyRow = true;
+                } else if (speedText === null && (clean === '输入速度' || clean === 'Speed')) {
+                    const valEl = sp.nextElementSibling;
+                    if (valEl) speedText = (valEl.textContent || '').trim();
+                } else if (
+                    streakText === null &&
+                    (clean === '准确度' || clean === 'Accuracy') &&
+                    sp.parentElement &&
+                    sp.parentElement.tagName === 'DIV'
+                ) {
+                    const valEl = sp.nextElementSibling;
+                    if (valEl) streakText = (valEl.textContent || '').trim();
+                } else if (dailyGoalText === null && (clean === '每日目标' || clean === 'Daily goal')) {
+                    const valEl = sp.nextElementSibling;
+                    if (valEl) dailyGoalText = (valEl.textContent || '').trim();
+                }
+            }
+            const keySetChars = keySetEl
+                ? Array.from(keySetEl.querySelectorAll('span[data-code-point]')).map(el =>
+                    String.fromCodePoint(parseInt(el.getAttribute('data-code-point') || '0', 10))
+                )
+                : [];
+            return {
+                keySetChars,
+                hasCurrentKeyRow,
+                speedText,
+                streakText,
+                dailyGoalText,
+            };
+        }"""
+    )
+
+
+def _wait_for_indicator_speed(page: Page, expected_speed: str) -> dict[str, Any]:
+    page.wait_for_function(
+        """(target) => {
+            const spans = Array.from(document.querySelectorAll('main section span'));
+            for (const sp of spans) {
+                const clean = (sp.textContent || '').trim().replace(/[:：]\\s*$/, '');
+                if (clean === '输入速度' || clean === 'Speed') {
+                    const valEl = sp.nextElementSibling;
+                    if (valEl && (valEl.textContent || '').trim().replace(/\\s+/g, '') === target) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }""",
+        arg=expected_speed,
+        timeout=15000,
+    )
+    return _read_indicator_state(page)
+
+
+def _read_settings_preview_state(page: Page) -> dict[str, Any]:
+    return page.evaluate(
+        """() => {
+            const fieldsets = Array.from(document.querySelectorAll('main fieldset'));
+            let previewFs = null;
+            for (const fs of fieldsets) {
+                const legend = fs.querySelector('legend');
+                if (legend && /练习预览|Practice preview/.test(legend.textContent || '')) {
+                    previewFs = fs;
+                    break;
+                }
+            }
+            if (!previewFs) return { found: false };
+            const spans = Array.from(previewFs.querySelectorAll('span'));
+            let keySetEl = null;
+            let hasCurrentKeyRow = false;
+            for (const sp of spans) {
+                const clean = (sp.textContent || '').trim().replace(/[:：]\\s*$/, '');
+                if (!keySetEl && (clean === '所有键位' || clean === 'All keys')) {
+                    keySetEl = sp.nextElementSibling;
+                } else if (clean === '当前字符' || clean === 'Current key') {
+                    hasCurrentKeyRow = true;
+                }
+            }
+            const keySetChars = keySetEl
+                ? Array.from(keySetEl.querySelectorAll('span[data-code-point]')).map(el =>
+                    String.fromCodePoint(parseInt(el.getAttribute('data-code-point') || '0', 10))
+                )
+                : [];
+            const lines = Array.from(previewFs.querySelectorAll('div[dir="ltr"]'));
+            const previewText = lines.map(el => el.textContent || '').join('').replace(/[\\uE000\\uE001\\u00A0]/g, ' ');
+            return {
+                found: true,
+                hasZhScheme: previewFs.querySelector('[data-scheme]') !== null,
+                hasCurrentKeyRow,
+                keySetChars,
+                previewText,
+            };
+        }"""
+    )
+
+
+def t1_f15_01_four_way_mode_switcher_ascii_isolation_and_zh_scheme_restore(
+    browser: Browser, base_url: str, keytrace_dir: str | None = None
+) -> None:
+    with open_context(
+        browser,
+        base_url,
+        settings={
+            "keyboard.language": "zh-sp",
+            "keyboard.layout": "zh-sp-ms",
+            "keyboard.zhScheme": "zh-sp-ms",
+            "lesson.type": "guided",
+        },
+    ) as (_, page, _, _):
+        page.goto(f"{base_url}/", wait_until="domcontentloaded")
+        ensure_practice_language(page, "zh")
+
+        btns = _assert_practice_group_buttons(page)
+        expect(btns.nth(0)).to_have_attribute("aria-pressed", "true", timeout=5000)
+        expect(page.locator('main [data-scheme="zh-sp-ms"]').first).to_be_visible(timeout=10000)
+
+        # ZH (zh-sp-ms, GUIDED) -> Numbers: ASCII digits, CurrentKeyRow hidden, KeySetRow 0-9.
+        btns.nth(2).click()
+        expect(btns.nth(2)).to_have_attribute("aria-pressed", "true", timeout=10000)
+        expect(btns.nth(0)).to_have_attribute("aria-pressed", "false", timeout=5000)
+        page.locator('main div[dir="ltr"]').first.wait_for(state="visible", timeout=10000)
+        assert page.locator("main [data-scheme]").count() == 0, "Numbers mode must not render ZH [data-scheme]"
+
+        num_text = read_en_lesson_text(page)
+        assert num_text.strip() and re.fullmatch(r"[0-9\s]+", num_text) and any(c.isdigit() for c in num_text), (
+            f"Expected ASCII digits in Numbers mode, got {num_text!r}"
+        )
+        ind_num = _read_indicator_state(page)
+        assert ind_num["hasCurrentKeyRow"] is False, f"CurrentKeyRow must be hidden in Numbers mode: {ind_num}"
+        assert ind_num["keySetChars"] == list("0123456789"), f"Expected 0-9 KeySetRow, got {ind_num['keySetChars']}"
+
+        stored_num = get_settings_storage(page) or {}
+        assert stored_num.get("lesson.type") == "numbers", stored_num
+        assert stored_num.get("lesson.lastTextType") == "guided", stored_num
+        assert stored_num.get("keyboard.language") == "zh-sp", stored_num
+        assert stored_num.get("keyboard.layout") == "zh-sp-ms", stored_num
+        assert stored_num.get("keyboard.zhScheme") == "zh-sp-ms", stored_num
+
+        # Numbers -> ZH: restores zh-sp-ms and GUIDED with zero corruption.
+        btns.nth(0).click()
+        expect(btns.nth(0)).to_have_attribute("aria-pressed", "true", timeout=10000)
+        expect(page.locator('main [data-scheme="zh-sp-ms"]').first).to_be_visible(timeout=10000)
+        assert page.locator('main div[dir="ltr"]').count() == 0, "ZH mode must not leave ASCII div[dir='ltr']"
+        tok = read_zh_lesson_tokens(page)
+        assert len(tok["words"]) > 0 and len(tok["fullStream"]) > 0 and not tok["cursorError"], tok
+        assert _read_indicator_state(page)["hasCurrentKeyRow"] is True
+        stored_zh = get_settings_storage(page) or {}
+        assert stored_zh.get("lesson.type") == "guided", stored_zh
+        assert stored_zh.get("keyboard.layout") == "zh-sp-ms", stored_zh
+        assert stored_zh.get("keyboard.zhScheme") == "zh-sp-ms", stored_zh
+
+        # EN CUSTOM -> Numbers -> EN restores CUSTOM.
+        ensure_practice_language(page, "en")
+        open_settings(page)
+        _open_custom_text_tab(page)
+        page.locator("main fieldset:nth-of-type(1) textarea").first.fill("alpha beta gamma")
+        save_settings(page)
+        en_custom_text = read_en_lesson_text(page)
+        assert "alpha" in en_custom_text, en_custom_text
+        assert (get_settings_storage(page) or {}).get("lesson.type") == "custom"
+
+        btns = _assert_practice_group_buttons(page)
+        btns.nth(2).click()
+        expect(btns.nth(2)).to_have_attribute("aria-pressed", "true", timeout=10000)
+        page.wait_for_function(
+            """() => {
+                const t = Array.from(document.querySelectorAll('main div[dir="ltr"]')).map(e => e.textContent || '').join('').replace(/[\\uE000\\uE001\\u00A0]/g, ' ');
+                return /[0-9]/.test(t) && !/[a-zA-Z]/.test(t);
+            }""",
+            timeout=10000,
+        )
+        assert (get_settings_storage(page) or {}).get("lesson.type") == "numbers"
+        assert (get_settings_storage(page) or {}).get("lesson.lastTextType") == "custom"
+
+        btns.nth(1).click()
+        expect(btns.nth(1)).to_have_attribute("aria-pressed", "true", timeout=10000)
+        page.wait_for_function(
+            """() => {
+                const t = Array.from(document.querySelectorAll('main div[dir="ltr"]')).map(e => e.textContent || '').join('').replace(/[\\uE000\\uE001\\u00A0]/g, ' ');
+                return t.includes('alpha') && t.includes('beta');
+            }""",
+            timeout=10000,
+        )
+        assert (get_settings_storage(page) or {}).get("lesson.type") == "custom"
+
+
+def t1_f15_02_code_first_entry_mandatory_picker_and_inline_language_switch(
+    browser: Browser, base_url: str, keytrace_dir: str | None = None
+) -> None:
+    with open_context(
+        browser,
+        base_url,
+        settings={"keyboard.language": "zh-sp", "keyboard.layout": "zh-sp"},
+    ) as (_, page, _, _):
+        page.goto(f"{base_url}/", wait_until="domcontentloaded")
+        wait_for_practice_ready(page)
+        btns = _assert_practice_group_buttons(page)
+
+        # First entry with lesson.code.syntaxChosen unset: mandatory picker appears, no active typing textbox yet.
+        btns.nth(3).click()
+        expect(btns.nth(3)).to_have_attribute("aria-pressed", "true", timeout=10000)
+
+        picker = page.locator('[data-testid="code-language-picker"]')
+        picker.wait_for(state="visible", timeout=10000)
+        syntax_btns = picker.locator("button[data-syntax]")
+        expect(syntax_btns).to_have_count(13, timeout=5000)
+
+        syntaxes = [syntax_btns.nth(i).get_attribute("data-syntax") for i in range(13)]
+        assert syntaxes == list(_CODE_MAINSTREAM_SYNTAXES), f"Unexpected picker syntaxes: {syntaxes}"
+        for pruned in _CODE_PRUNED_SYNTAXES:
+            assert pruned not in syntaxes, f"Pruned syntax {pruned} must not appear in picker"
+        js_label = (picker.locator('button[data-syntax="javascript_exp"]').inner_text() or "").strip()
+        assert js_label == "JavaScript", f"Expected renamed 'JavaScript' label, got {js_label!r}"
+
+        assert page.locator('main div[dir="ltr"]').count() == 0, "Picker must block active typing div[dir='ltr']"
+        assert page.locator('main [role="textbox"], main textarea').count() == 0, (
+            "Picker must block active typing textbox/textarea"
+        )
+        assert page.locator("main [data-scheme]").count() == 0
+
+        # Choose Python -> picker disappears, inline bar + ASCII code render, CurrentKeyRow hidden.
+        picker.locator('button[data-syntax="python"]').click()
+        expect(picker).to_have_count(0, timeout=10000)
+
+        bar = page.locator('[data-testid="code-language-bar"]')
+        bar.wait_for(state="visible", timeout=10000)
+        select = bar.locator('select[data-testid="code-language-select"]')
+        expect(select).to_be_visible(timeout=5000)
+        expect(select).to_have_value("python", timeout=5000)
+        option_vals = [
+            select.locator("option").nth(i).get_attribute("value")
+            for i in range(select.locator("option").count())
+        ]
+        assert option_vals == list(_CODE_MAINSTREAM_SYNTAXES), f"Unexpected select options: {option_vals}"
+
+        page.locator('main div[dir="ltr"]').first.wait_for(state="visible", timeout=10000)
+        assert page.locator("main [data-scheme]").count() == 0
+        py_text = read_en_lesson_text(page)
+        assert py_text.strip() and not re.search(r"[\u4e00-\u9fff]", py_text), py_text
+        assert _read_indicator_state(page)["hasCurrentKeyRow"] is False
+
+        # Switch inline dropdown to Rust -> value + snippet update, and reload keeps picker hidden.
+        select.select_option("rust")
+        expect(select).to_have_value("rust", timeout=5000)
+        page.wait_for_function(
+            """(prev) => {
+                const t = Array.from(document.querySelectorAll('main div[dir="ltr"]')).map(e => e.textContent || '').join('').replace(/[\\uE000\\uE001\\u00A0]/g, ' ');
+                return t.trim().length > 0 && t !== prev;
+            }""",
+            arg=py_text,
+            timeout=10000,
+        )
+        rust_text = read_en_lesson_text(page)
+        assert rust_text != py_text and not re.search(r"[\u4e00-\u9fff]", rust_text), rust_text
+
+        stored = get_settings_storage(page) or {}
+        assert stored.get("lesson.type") == "code", stored
+        assert stored.get("lesson.code.syntax") == "rust", stored
+        assert stored.get("lesson.code.syntaxChosen") is True, stored
+
+        page.reload(wait_until="domcontentloaded")
+        wait_for_practice_ready(page)
+        page.locator('main div[dir="ltr"]').first.wait_for(state="visible", timeout=10000)
+        assert page.locator('[data-testid="code-language-picker"]').count() == 0, (
+            "Code picker must not reappear after reload once syntaxChosen is persisted"
+        )
+        expect(page.locator('select[data-testid="code-language-select"]')).to_have_value("rust", timeout=5000)
+
+
+def t1_f15_03_settings_numbers_benford_and_code_flags_tabs(
+    browser: Browser, base_url: str, keytrace_dir: str | None = None
+) -> None:
+    with open_context(
+        browser,
+        base_url,
+        settings={"keyboard.language": "zh-sp", "keyboard.layout": "zh-sp"},
+    ) as (_, page, _, _):
+        page.goto(f"{base_url}/", wait_until="domcontentloaded")
+        wait_for_practice_ready(page)
+        assert (get_html_attrs(page)["lang"] or "").startswith("zh"), get_html_attrs(page)
+
+        open_settings(page)
+        main = page.locator("main")
+
+        # 1) Numbers tab: Benford toggle updates digits preview without Hanzi or CurrentKeyRow.
+        main.get_by_text(re.compile(r"^(数字|Numbers)$")).first.click()
+        fs1 = page.locator("main fieldset:nth-of-type(1)").first
+        benford_label = fs1.locator("label").filter(has_text=re.compile(r"本福[德特]定律|Benford")).first
+        benford_label.wait_for(state="visible", timeout=10000)
+        benford_cb = benford_label.locator('input[type="checkbox"]')
+        expect(benford_cb).to_be_checked(timeout=5000)
+
+        page.wait_for_function(
+            """() => {
+                const fieldsets = Array.from(document.querySelectorAll('main fieldset'));
+                const pfs = fieldsets.find(fs => /练习预览|Practice preview/.test((fs.querySelector('legend')?.textContent || '')));
+                if (!pfs) return false;
+                const t = Array.from(pfs.querySelectorAll('div[dir="ltr"]')).map(e => e.textContent || '').join('');
+                return /[0-9]/.test(t);
+            }""",
+            timeout=10000,
+        )
+        num_preview_on = _read_settings_preview_state(page)
+        assert num_preview_on["found"] is True
+        assert num_preview_on["hasZhScheme"] is False
+        assert num_preview_on["hasCurrentKeyRow"] is False
+        assert num_preview_on["keySetChars"] == list("0123456789")
+        assert re.fullmatch(r"[0-9\s]+", num_preview_on["previewText"]), num_preview_on
+
+        benford_label.click()
+        expect(benford_cb).not_to_be_checked(timeout=5000)
+        page.wait_for_function(
+            """(prev) => {
+                const fieldsets = Array.from(document.querySelectorAll('main fieldset'));
+                const pfs = fieldsets.find(fs => /练习预览|Practice preview/.test((fs.querySelector('legend')?.textContent || '')));
+                if (!pfs) return false;
+                const t = Array.from(pfs.querySelectorAll('div[dir="ltr"]')).map(e => e.textContent || '').join('').replace(/[\\uE000\\uE001\\u00A0]/g, ' ');
+                return t !== prev && /[0-9]/.test(t);
+            }""",
+            arg=num_preview_on["previewText"],
+            timeout=10000,
+        )
+        num_preview_off = _read_settings_preview_state(page)
+        assert num_preview_off["hasZhScheme"] is False
+        assert num_preview_off["hasCurrentKeyRow"] is False
+        assert re.fullmatch(r"[0-9\s]+", num_preview_off["previewText"]), num_preview_off
+
+        benford_label.click()
+        expect(benford_cb).to_be_checked(timeout=5000)
+
+        # 2) Code tab: 13-syntax OptionList, translated flags, preview updates & hides CurrentKeyRow.
+        main.get_by_text(re.compile(r"^(代码|Code)$")).first.click()
+        fs1 = page.locator("main fieldset:nth-of-type(1)").first
+        fs1.get_by_text(re.compile(r"语法[:：]|Syntax[:：]")).first.wait_for(state="visible", timeout=10000)
+
+        syntax_trigger = fs1.locator('span[tabindex="0"]').first
+        syntax_trigger.click()
+        menu = page.locator('ul[role="menu"]')
+        menu.wait_for(state="visible", timeout=5000)
+        menu_items = menu.locator('li[role="menuitem"]')
+        expect(menu_items).to_have_count(13, timeout=5000)
+        item_names = [(menu_items.nth(i).inner_text() or "").strip() for i in range(13)]
+        assert "Python" in item_names and "TypeScript" in item_names and "JavaScript" in item_names, item_names
+        for bad_name in ("C/C++ Function Prototypes", "C/C++ Statements", "PHP Laravel", "Java Script Expressions"):
+            assert bad_name not in item_names, f"Unexpected pruned/legacy option {bad_name!r} in {item_names}"
+        menu_items.filter(has_text=re.compile(r"^Python$")).first.click()
+        expect(menu).to_have_count(0, timeout=5000)
+
+        flag_labels = fs1.locator("label:has(input[type='checkbox'])")
+        cb_count = flag_labels.count()
+        assert cb_count >= 5, f"Expected Python flag checkboxes (>= 5), got {cb_count}"
+        label_texts = [(flag_labels.nth(i).inner_text() or "").strip() for i in range(cb_count)]
+        for lbl in label_texts:
+            assert lbl and lbl not in _CODE_RAW_FLAG_KEYS, (
+                f"Expected translated Chinese code flag label, found raw key {lbl!r} in {label_texts}"
+            )
+
+        code_before = _read_settings_preview_state(page)
+        assert code_before["found"] is True
+        assert code_before["hasZhScheme"] is False
+        assert code_before["hasCurrentKeyRow"] is False
+        assert code_before["previewText"].strip() and not re.search(r"[\u4e00-\u9fff]", code_before["previewText"])
+
+        # Toggle an unchecked flag (comments is off by default in DEFAULT_CODE_FLAGS) to guarantee preview change.
+        toggled_label = None
+        for i in range(cb_count):
+            lbl = flag_labels.nth(i)
+            cb = lbl.locator('input[type="checkbox"]')
+            if not cb.is_checked():
+                toggled_label = lbl
+                break
+        if toggled_label is None:
+            toggled_label = flag_labels.first
+        toggled_cb = toggled_label.locator('input[type="checkbox"]')
+        was_checked = toggled_cb.is_checked()
+        toggled_label.click()
+        expect(toggled_cb).to_be_checked(checked=not was_checked, timeout=5000)
+        page.wait_for_function(
+            """(prev) => {
+                const fieldsets = Array.from(document.querySelectorAll('main fieldset'));
+                const pfs = fieldsets.find(fs => /练习预览|Practice preview/.test((fs.querySelector('legend')?.textContent || '')));
+                if (!pfs) return false;
+                const t = Array.from(pfs.querySelectorAll('div[dir="ltr"]')).map(e => e.textContent || '').join('').replace(/[\\uE000\\uE001\\u00A0]/g, ' ');
+                return t.trim().length > 0 && t !== prev;
+            }""",
+            arg=code_before["previewText"],
+            timeout=10000,
+        )
+        code_after = _read_settings_preview_state(page)
+        assert code_after["hasZhScheme"] is False
+        assert code_after["hasCurrentKeyRow"] is False
+        assert not re.search(r"[\u4e00-\u9fff]", code_after["previewText"])
+
+        # Verify TypeScript also shows translated flag label(s) without raw keys.
+        fs1.locator('span[tabindex="0"]').first.click()
+        menu.wait_for(state="visible", timeout=5000)
+        menu.locator('li[role="menuitem"]').filter(has_text=re.compile(r"^TypeScript$")).first.click()
+        expect(menu).to_have_count(0, timeout=5000)
+        ts_count = fs1.locator("label:has(input[type='checkbox'])").count()
+        assert ts_count >= 1
+        for i in range(ts_count):
+            lbl = (fs1.locator("label:has(input[type='checkbox'])").nth(i).inner_text() or "").strip()
+            assert lbl and lbl not in _CODE_RAW_FLAG_KEYS, f"Raw TS flag label {lbl!r}"
+
+
+def t1_f15_04_summary_stats_isolated_between_text_numbers_and_code(
+    browser: Browser, base_url: str, keytrace_dir: str | None = None
+) -> None:
+    now = int(time.time() * 1000)
+    with open_context(
+        browser,
+        base_url,
+        settings={
+            "keyboard.language": "en",
+            "keyboard.layout": "en-us",
+            "lesson.type": "guided",
+            "lesson.code.syntaxChosen": True,
+            "lesson.keytraceMode": "standalone",
+        },
+    ) as (_, page, _, _):
+        page.goto(f"{base_url}/", wait_until="domcontentloaded")
+        wait_for_practice_ready(page)
+
+        # Seed 3 en-us results (3 min each = 9 min / 30 min = 30% daily goal, 3 sessions at 100% accuracy):
+        #   - GENERATED: 80.0 WPM (400 CPM)
+        #   - NUMBERS:   45.0 WPM (225 CPM)
+        #   - CODE:      25.0 WPM (125 CPM)
+        seed_indexeddb_results(
+            page,
+            [
+                make_result_json(
+                    "en-us",
+                    ts=now - 15_000,
+                    length=1200,
+                    time_ms=180_000,
+                    errors=0,
+                    histogram={
+                        ord("e"): (400, 0, 150),
+                        ord("n"): (400, 0, 150),
+                        ord("i"): (400, 0, 150),
+                    },
+                    mode="generated",
+                ),
+                make_result_json(
+                    "en-us",
+                    ts=now - 10_000,
+                    length=675,
+                    time_ms=180_000,
+                    errors=0,
+                    histogram={
+                        ord("1"): (225, 0, 266),
+                        ord("2"): (225, 0, 266),
+                        ord("3"): (225, 0, 266),
+                    },
+                    mode="numbers",
+                ),
+                make_result_json(
+                    "en-us",
+                    ts=now - 5_000,
+                    length=375,
+                    time_ms=180_000,
+                    errors=0,
+                    histogram={
+                        ord("("): (125, 0, 480),
+                        ord(")"): (125, 0, 480),
+                        ord(";"): (125, 0, 480),
+                    },
+                    mode="code",
+                ),
+            ],
+        )
+        page.reload(wait_until="domcontentloaded")
+        btns = _assert_practice_group_buttons(page)
+        streak_re = re.compile(r"连续\s*3\s*次准确度达\s*100%|3\s*sessions\s+with\s+100%\s+accuracy")
+
+        # EN mode -> Speed reflects only GENERATED (80.0wpm), Streak/DailyGoal reflect all 3 combined.
+        ind_en = _wait_for_indicator_speed(page, "80.0wpm")
+        assert streak_re.search(ind_en["streakText"] or ""), ind_en
+        assert (ind_en["dailyGoalText"] or "").startswith("30%/"), ind_en
+
+        # Numbers mode -> Speed reflects only NUMBERS (45.0wpm), Streak/DailyGoal remain global.
+        btns.nth(2).click()
+        expect(btns.nth(2)).to_have_attribute("aria-pressed", "true", timeout=10000)
+        ind_num = _wait_for_indicator_speed(page, "45.0wpm")
+        assert streak_re.search(ind_num["streakText"] or ""), ind_num
+        assert (ind_num["dailyGoalText"] or "").startswith("30%/"), ind_num
+
+        # Code mode -> Speed reflects only CODE (25.0wpm), Streak/DailyGoal remain global.
+        btns.nth(3).click()
+        expect(btns.nth(3)).to_have_attribute("aria-pressed", "true", timeout=10000)
+        ind_code = _wait_for_indicator_speed(page, "25.0wpm")
+        assert streak_re.search(ind_code["streakText"] or ""), ind_code
+        assert (ind_code["dailyGoalText"] or "").startswith("30%/"), ind_code
+
+        # Back to EN -> Speed restores GENERATED (80.0wpm), Streak/DailyGoal remain global.
+        btns.nth(1).click()
+        expect(btns.nth(1)).to_have_attribute("aria-pressed", "true", timeout=10000)
+        ind_back = _wait_for_indicator_speed(page, "80.0wpm")
+        assert streak_re.search(ind_back["streakText"] or ""), ind_back
+        assert (ind_back["dailyGoalText"] or "").startswith("30%/"), ind_back
+
+
 TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [
     ("t1_f1_01_profile_high_error_fast_key_not_green", t1_f1_01_profile_high_error_fast_key_not_green),
     ("t1_f1_02_profile_low_sample_fast_key_not_green", t1_f1_02_profile_low_sample_fast_key_not_green),
@@ -2716,5 +3275,21 @@ TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [
     (
         "t1_f14_07_theme_toggle_triggers_circular_view_transition_from_button",
         t1_f14_07_theme_toggle_triggers_circular_view_transition_from_button,
+    ),
+    (
+        "t1_f15_01_four_way_mode_switcher_ascii_isolation_and_zh_scheme_restore",
+        t1_f15_01_four_way_mode_switcher_ascii_isolation_and_zh_scheme_restore,
+    ),
+    (
+        "t1_f15_02_code_first_entry_mandatory_picker_and_inline_language_switch",
+        t1_f15_02_code_first_entry_mandatory_picker_and_inline_language_switch,
+    ),
+    (
+        "t1_f15_03_settings_numbers_benford_and_code_flags_tabs",
+        t1_f15_03_settings_numbers_benford_and_code_flags_tabs,
+    ),
+    (
+        "t1_f15_04_summary_stats_isolated_between_text_numbers_and_code",
+        t1_f15_04_summary_stats_isolated_between_text_numbers_and_code,
     ),
 ]

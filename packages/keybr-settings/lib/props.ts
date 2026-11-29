@@ -192,7 +192,7 @@ export function flagsProp(
   return {
     type: "flags",
     key,
-    defaultValue: all,
+    defaultValue,
     all,
     toJson(value: Flags): unknown {
       return value.filter((v) => all.includes(v)).join(",");

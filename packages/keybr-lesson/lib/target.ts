@@ -7,7 +7,7 @@ import {
 } from "@keybr/keyboard";
 import { speedToTime } from "@keybr/result";
 import { type NumberProp, type Settings } from "@keybr/settings";
-import { lessonProps } from "./settings.ts";
+import { isAsciiOnlyLessonType, lessonProps } from "./settings.ts";
 
 export function isZhTargetContext(
   settings: Settings,
@@ -17,6 +17,9 @@ export function isZhTargetContext(
     return "language" in languageOrLayout
       ? isZhLayout(languageOrLayout)
       : isZhLanguage(languageOrLayout);
+  }
+  if (isAsciiOnlyLessonType(settings.get(lessonProps.type))) {
+    return false;
   }
   const options = KeyboardOptions.from(settings);
   return isZhLanguage(options.language) || isZhLayout(options.layout);

@@ -1,9 +1,11 @@
-import { keyboardProps, type KeyId } from "@keybr/keyboard";
+import { type KeyId } from "@keybr/keyboard";
 import {
   type DailyGoal,
   Lesson,
   type LessonKeys,
   lessonProps,
+  toLessonTextDisplaySettings,
+  toLessonTextInputSettings,
 } from "@keybr/lesson";
 import {
   type KeyStatsMap,
@@ -20,8 +22,6 @@ import {
   type TextDisplaySettings,
   TextInput,
   type TextInputSettings,
-  toTextDisplaySettings,
-  toTextInputSettings,
 } from "@keybr/textinput";
 import { type IInputEvent } from "@keybr/textinput-events";
 import { type CodePoint } from "@keybr/unicode";
@@ -54,8 +54,8 @@ export class LessonState {
     this.#onResult = onResult;
     this.settings = progress.settings;
     this.lesson = progress.lesson;
-    this.textInputSettings = toTextInputSettings(this.settings);
-    this.textDisplaySettings = toTextDisplaySettings(this.settings);
+    this.textInputSettings = toLessonTextInputSettings(this.settings);
+    this.textDisplaySettings = toLessonTextDisplaySettings(this.settings);
     this.keyStatsMap = progress.keyStatsMap.copy();
     this.summaryStats = progress.summaryStats.copy();
     this.streakList = progress.streakList.copy();
@@ -90,7 +90,7 @@ export class LessonState {
 
   #makeResult(timeStamp = Date.now()) {
     return Result.fromStats(
-      this.settings.get(keyboardProps.layout),
+      this.lesson.keyboard.layout,
       this.settings.get(lessonProps.type).textType,
       timeStamp,
       makeStats(this.textInput.steps),

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import { keyboardProps, Language, Layout } from "@keybr/keyboard";
 import { Settings } from "@keybr/settings";
 import { equal, throws } from "rich-assert";
+import { LessonType } from "./lessontype.ts";
 import { lessonProps } from "./settings.ts";
 import { getTargetSpeedProp, isZhTargetContext, Target } from "./target.ts";
 
@@ -53,4 +54,15 @@ test("independent EN and ZH target speed resolution", () => {
     .set(keyboardProps.layout, Layout.ZH_SP);
   equal(new Target(activeZh).targetSpeed, 95);
   equal(new Target(activeZh, Layout.EN_US).targetSpeed, 220);
+
+  // ASCII-only lesson types (NUMBERS/CODE) force EN target speed even under ZH settings,
+  // while an explicit ZH layout/language override still resolves to ZH.
+  for (const asciiType of [LessonType.NUMBERS, LessonType.CODE]) {
+    const zhAscii = activeZh.set(lessonProps.type, asciiType);
+    equal(isZhTargetContext(zhAscii), false);
+    equal(getTargetSpeedProp(zhAscii), lessonProps.targetSpeed);
+    equal(new Target(zhAscii).targetSpeed, 220);
+    equal(isZhTargetContext(zhAscii, Layout.ZH_SP_MS), true);
+    equal(new Target(zhAscii, Layout.ZH_SP_MS).targetSpeed, 95);
+  }
 });

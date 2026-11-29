@@ -24,14 +24,24 @@ export function useOptionalKeyboard(): Keyboard | null {
 
 export function KeyboardProvider({
   children,
+  options,
 }: {
   readonly children: ReactNode;
+  readonly options?: KeyboardOptions;
 }): ReactNode {
   const { settings } = useSettings();
-  const keyboard = useMemo(
-    () => loadKeyboard(KeyboardOptions.from(settings)),
-    [settings],
+  const effectiveOptions = options ?? KeyboardOptions.from(settings);
+  const { language, layout, geometry, zones } = effectiveOptions;
+  const stableOptions = useMemo(
+    () =>
+      KeyboardOptions.default()
+        .withLanguage(language)
+        .withLayout(layout)
+        .withGeometry(geometry)
+        .withZones(zones),
+    [language, layout, geometry, zones],
   );
+  const keyboard = useMemo(() => loadKeyboard(stableOptions), [stableOptions]);
   return (
     <KeyboardContext.Provider value={keyboard}>
       {children}

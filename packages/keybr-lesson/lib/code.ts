@@ -1,3 +1,4 @@
+import { normalizeCodeSyntax } from "@keybr/code";
 import { type Keyboard } from "@keybr/keyboard";
 import { Letter, type PhoneticModel } from "@keybr/phonetic-model";
 import { type RNGStream } from "@keybr/rand";
@@ -21,7 +22,9 @@ export class CodeLesson extends Lesson {
   }
 
   override generate(lessonKeys: LessonKeys, rng: RNGStream) {
-    const syntax = this.settings.get(lessonProps.code.syntax);
+    const syntax = normalizeCodeSyntax(
+      this.settings.get(lessonProps.code.syntax),
+    );
     const flags = this.settings.get(lessonProps.code.flags);
     return syntax.generate(new Set(flags), rng);
   }

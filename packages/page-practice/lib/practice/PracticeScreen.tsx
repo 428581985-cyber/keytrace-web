@@ -1,7 +1,11 @@
 import { catchError } from "@keybr/debug";
 import { KeyboardProvider } from "@keybr/keyboard";
 import { schedule } from "@keybr/lang";
-import { type Lesson, resolvePracticeMode } from "@keybr/lesson";
+import {
+  type Lesson,
+  resolveEffectiveKeyboardOptions,
+  resolvePracticeMode,
+} from "@keybr/lesson";
 import { LessonLoader } from "@keybr/lesson-loader";
 import { LoadingProgress, PageDataContext } from "@keybr/pages-shared";
 import {
@@ -10,6 +14,7 @@ import {
   TextType,
   useResults,
 } from "@keybr/result";
+import { useSettings } from "@keybr/settings";
 import {
   useCallback,
   useContext,
@@ -22,8 +27,13 @@ import { Controller } from "./Controller.tsx";
 import { displayEvent, Progress } from "./state/index.ts";
 
 export function PracticeScreen() {
+  const { settings } = useSettings();
+  const effectiveOptions = useMemo(
+    () => resolveEffectiveKeyboardOptions(settings),
+    [settings],
+  );
   return (
-    <KeyboardProvider>
+    <KeyboardProvider options={effectiveOptions}>
       <LessonLoader>
         {(lesson) => <ProgressUpdater lesson={lesson} />}
       </LessonLoader>

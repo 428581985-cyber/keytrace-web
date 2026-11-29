@@ -1,8 +1,4 @@
-import {
-  type Keyboard,
-  KeyboardOptions,
-  type WeightedCodePointSet,
-} from "@keybr/keyboard";
+import { type Keyboard, type WeightedCodePointSet } from "@keybr/keyboard";
 import { type Letter, PhoneticModel } from "@keybr/phonetic-model";
 import { LCG, type RNGStream } from "@keybr/rand";
 import { type KeyStatsMap, type Result, ResultGroups } from "@keybr/result";
@@ -36,7 +32,7 @@ export abstract class Lesson {
 
   filter(results: readonly Result[]): readonly Result[] {
     return ResultGroups.byLayoutFamily(results).get(
-      KeyboardOptions.from(this.settings).layout.family,
+      this.keyboard.layout.family,
     );
   }
 

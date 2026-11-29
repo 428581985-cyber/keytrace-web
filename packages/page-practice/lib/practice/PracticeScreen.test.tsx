@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { Syntax } from "@keybr/code";
 import { FakeIntlProvider } from "@keybr/intl";
 import {
   KeyboardOptions,
@@ -28,7 +29,7 @@ import {
 import { Histogram } from "@keybr/textinput";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
-import { equal, includes, isNotNull, isNull } from "rich-assert";
+import { deepEqual, equal, includes, isNotNull, isNull } from "rich-assert";
 import { PracticeScreen } from "./PracticeScreen.tsx";
 
 function createDeferred<T>() {
@@ -482,5 +483,220 @@ test("standalone mode isolates TextType.KEYTRACE results and restores unlock sta
     PhoneticModelLoader.loader = prevLoader;
     globalThis.fetch = prevFetch;
     r.unmount();
+  }
+});
+
+test("4-way mode switcher [ZH | EN | 123 | Code] preserves zhScheme, restores GUIDED/CUSTOM, and renders ASCII in Numbers", async () => {
+  PhoneticModelLoader.loader = FakePhoneticModel.loader;
+
+  let latestSettings = KeyboardOptions.default()
+    .withLanguage(Language.ZH_SP)
+    .withLayout(Layout.ZH_SP_MS)
+    .save(new Settings())
+    .set(keyboardProps.zhScheme, Layout.ZH_SP_MS)
+    .set(lessonProps.type, LessonType.GUIDED);
+
+  const r = render(
+    <FakeIntlProvider>
+      <TestSettingsProvider
+        initialSettings={latestSettings}
+        onChange={(next) => {
+          latestSettings = next;
+        }}
+      >
+        <FakeResultContext initialResults={faker.nextResultList(20)}>
+          <PracticeScreen />
+        </FakeResultContext>
+      </TestSettingsProvider>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    const group = await r.findByRole("group");
+    const buttons = [...group.querySelectorAll("button")];
+    equal(buttons.length, 4);
+    deepEqual(
+      buttons.map((b) => b.textContent),
+      ["ZH", "EN", "123", "Code"],
+    );
+    equal(buttons[0].getAttribute("aria-pressed"), "true");
+
+    // In ZH Shuangpin Guided mode, Hanzi [data-scheme] and CurrentKeyRow are present.
+    isNotNull(
+      r.container.querySelector(`#${names.textInput} [data-scheme="zh-sp-ms"]`),
+    );
+    isNotNull(r.container.querySelector(`#${names.currentKey}`));
+
+    // Switch to Numbers (index 2): ASCII digits, NO [data-scheme], CurrentKeyRow hidden, KeySetRow has 10 digits, zhScheme preserved.
+    fireEvent.click(buttons[2]);
+    await waitFor(() => {
+      equal(
+        r.container
+          .querySelectorAll('[role="group"] button')[2]
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+      isNull(r.container.querySelector(`#${names.currentKey}`));
+    });
+    equal(latestSettings.get(lessonProps.type), LessonType.NUMBERS);
+    equal(latestSettings.get(lessonProps.lastTextType), LessonType.GUIDED);
+    equal(latestSettings.get(keyboardProps.zhScheme), Layout.ZH_SP_MS);
+    isNull(r.container.querySelector(`#${names.textInput} [data-scheme]`));
+    equal(r.container.querySelector(`#${names.keySet}`)!.children.length, 10);
+
+    // Switch back to ZH (index 0): restores GUIDED + ZH_SP_MS!
+    fireEvent.click(r.container.querySelectorAll('[role="group"] button')[0]);
+    await waitFor(() => {
+      isNotNull(
+        r.container.querySelector(
+          `#${names.textInput} [data-scheme="zh-sp-ms"]`,
+        ),
+      );
+    });
+    equal(latestSettings.get(lessonProps.type), LessonType.GUIDED);
+    isNotNull(r.container.querySelector(`#${names.currentKey}`));
+
+    // Switch to EN + CUSTOM, then Numbers -> EN: restores CUSTOM!
+    fireEvent.click(r.container.querySelectorAll('[role="group"] button')[1]);
+    await waitFor(() => {
+      equal(
+        r.container
+          .querySelectorAll('[role="group"] button')[1]
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+    });
+  } finally {
+    r.unmount();
+  }
+
+  // Verify EN CUSTOM -> Numbers -> EN restores CUSTOM cleanly.
+  let customSettings = new Settings()
+    .set(lessonProps.type, LessonType.CUSTOM)
+    .set(lessonProps.customText.content, "hello custom");
+  const r2 = render(
+    <FakeIntlProvider>
+      <TestSettingsProvider
+        initialSettings={customSettings}
+        onChange={(next) => {
+          customSettings = next;
+        }}
+      >
+        <FakeResultContext initialResults={[]}>
+          <PracticeScreen />
+        </FakeResultContext>
+      </TestSettingsProvider>
+    </FakeIntlProvider>,
+  );
+  try {
+    await r2.findByText("123");
+    fireEvent.click(r2.getByText("123"));
+    await waitFor(() => {
+      equal(customSettings.get(lessonProps.type), LessonType.NUMBERS);
+      equal(customSettings.get(lessonProps.lastTextType), LessonType.CUSTOM);
+      isNull(r2.container.querySelector(`#${names.currentKey}`));
+    });
+    fireEvent.click(r2.getByText("EN"));
+    await waitFor(() => {
+      equal(customSettings.get(lessonProps.type), LessonType.CUSTOM);
+      isNotNull(r2.container.querySelector(`#${names.currentKey}`));
+    });
+    includes(r2.container.textContent!, "hello");
+    includes(r2.container.textContent!, "custom");
+  } finally {
+    r2.unmount();
+  }
+});
+
+test("Code mode first-entry CodeLanguagePicker persists syntaxChosen, renders ASCII under zh-sp-ms, and skips picker on subsequent mount", async () => {
+  PhoneticModelLoader.loader = FakePhoneticModel.loader;
+
+  let latestSettings = KeyboardOptions.default()
+    .withLanguage(Language.ZH_SP)
+    .withLayout(Layout.ZH_SP_MS)
+    .save(new Settings())
+    .set(keyboardProps.zhScheme, Layout.ZH_SP_MS)
+    .set(lessonProps.type, LessonType.GUIDED);
+
+  const r = render(
+    <FakeIntlProvider>
+      <TestSettingsProvider
+        initialSettings={latestSettings}
+        onChange={(next) => {
+          latestSettings = next;
+        }}
+      >
+        <FakeResultContext initialResults={[]}>
+          <PracticeScreen />
+        </FakeResultContext>
+      </TestSettingsProvider>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    const codeBtn = await r.findByText("Code");
+    fireEvent.click(codeBtn);
+
+    const picker = await r.findByTestId("code-language-picker");
+    const syntaxButtons = [
+      ...picker.querySelectorAll<HTMLButtonElement>("button[data-syntax]"),
+    ];
+    equal(syntaxButtons.length, 13);
+    equal(
+      syntaxButtons.some(
+        (b) =>
+          b.dataset.syntax === "cpp_fproto" ||
+          b.dataset.syntax === "cpp_stmt" ||
+          b.dataset.syntax === "php_laravel",
+      ),
+      false,
+    );
+    isNull(r.container.querySelector(`#${names.textInput} div[dir="ltr"]`));
+    isNull(r.container.querySelector(`#${names.currentKey}`));
+    equal(r.container.querySelector(`#${names.keySet}`)!.children.length, 32);
+
+    fireEvent.click(picker.querySelector('button[data-syntax="python"]')!);
+
+    await r.findByTestId("code-language-bar");
+    isNull(r.queryByTestId("code-language-picker"));
+    const select = r.getByTestId("code-language-select") as HTMLSelectElement;
+    equal(select.value, "python");
+    equal(select.querySelectorAll("option").length, 13);
+    equal(latestSettings.get(lessonProps.code.syntax), Syntax.PYTHON);
+    equal(latestSettings.get(lessonProps.code.syntaxChosen), true);
+    isNotNull(r.container.querySelector(`#${names.textInput} div[dir="ltr"]`));
+    isNull(r.container.querySelector(`#${names.textInput} [data-scheme]`));
+
+    fireEvent.change(select, { target: { value: "rust" } });
+    await waitFor(() => {
+      equal(latestSettings.get(lessonProps.code.syntax), Syntax.RUST);
+    });
+    equal(
+      (r.getByTestId("code-language-select") as HTMLSelectElement).value,
+      "rust",
+    );
+  } finally {
+    r.unmount();
+  }
+
+  // Subsequent mount with persisted latestSettings does NOT show CodeLanguagePicker.
+  const r2 = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext initialSettings={latestSettings}>
+        <FakeResultContext initialResults={[]}>
+          <PracticeScreen />
+        </FakeResultContext>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+  try {
+    const select = (await r2.findByTestId(
+      "code-language-select",
+    )) as HTMLSelectElement;
+    equal(select.value, "rust");
+    isNull(r2.queryByTestId("code-language-picker"));
+    isNull(r2.container.querySelector(`#${names.textInput} [data-scheme]`));
+  } finally {
+    r2.unmount();
   }
 });

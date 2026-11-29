@@ -1,12 +1,23 @@
 import { test } from "node:test";
+import { Syntax } from "@keybr/code";
 import { FakeIntlProvider } from "@keybr/intl";
 import { KeyboardContext, Layout, loadKeyboard } from "@keybr/keyboard";
-import { CustomTextLesson, lessonProps, LessonType } from "@keybr/lesson";
+import {
+  CodeLesson,
+  CustomTextLesson,
+  lessonProps,
+  LessonType,
+} from "@keybr/lesson";
 import { names } from "@keybr/lesson-ui";
 import { FakePhoneticModel } from "@keybr/phonetic-model";
-import { FakeSettingsContext, Settings } from "@keybr/settings";
+import {
+  FakeSettingsContext,
+  Settings,
+  SettingsContext,
+} from "@keybr/settings";
 import { PortalContainer } from "@keybr/widget";
 import { act, fireEvent, render } from "@testing-library/react";
+import { useState } from "react";
 import { equal, includes, isNotNull, isNull } from "rich-assert";
 import { Presenter } from "./Presenter.tsx";
 import { LessonState, Progress } from "./state/index.ts";
@@ -411,6 +422,91 @@ test("switching view hides sections in place without remounting or resizing shar
     equal(indicatorsWrapper.hasAttribute("inert"), false);
     equal(indicatorsZoomerRoot.style.left, `${startLeft + 25}px`);
     equal(indicatorsZoomerRoot.style.top, `${startTop + 15}px`);
+  } finally {
+    r.unmount();
+    window.localStorage.clear();
+  }
+});
+
+test("CodeLesson renders mandatory picker on first entry, then transitions to CodeLanguageBar + focused TextArea", () => {
+  window.localStorage.clear();
+  const keyboard = loadKeyboard(Layout.EN_US);
+  const model = new FakePhoneticModel();
+
+  function makeCodeState(settings: Settings): LessonState {
+    const lesson = new CodeLesson(settings, keyboard, model);
+    const progress = new Progress(settings, lesson);
+    return new LessonState(progress, () => {});
+  }
+
+  let latestSettings = new Settings()
+    .set(lessonProps.type, LessonType.CODE)
+    .set(lessonProps.code.syntaxChosen, false);
+
+  function CodeHarness() {
+    const [settings, setSettings] = useState(latestSettings);
+    const state = makeCodeState(settings);
+    return (
+      <FakeIntlProvider>
+        <SettingsContext.Provider
+          value={{
+            settings,
+            updateSettings: (next) => {
+              latestSettings = next;
+              setSettings(next);
+            },
+          }}
+        >
+          <KeyboardContext.Provider value={keyboard}>
+            <Presenter
+              state={state}
+              lines={state.lines}
+              depressedKeys={[]}
+              onResetLesson={() => {}}
+              onSkipLesson={() => {}}
+              onKeyDown={() => {}}
+              onKeyUp={() => {}}
+              onInput={() => {}}
+            />
+          </KeyboardContext.Provider>
+        </SettingsContext.Provider>
+      </FakeIntlProvider>
+    );
+  }
+
+  const r = render(<CodeHarness />);
+  try {
+    // Before choosing syntax: picker shown with 13 buttons; TextArea unmounted; indicators & keyboard present.
+    const picker = r.getByTestId("code-language-picker");
+    isNotNull(picker);
+    equal(picker.querySelectorAll("button[data-syntax]").length, 13);
+    isNull(r.container.querySelector(`#${names.textInput} div[dir="ltr"]`));
+    isNull(r.queryByTestId("code-language-bar"));
+    isNotNull(r.container.querySelector(`#${names.indicators}`));
+    isNotNull(r.container.querySelector(`#${names.keyboard}`));
+
+    // Clicking Rust sets syntax + syntaxChosen=true -> picker gone, bar + focused TextArea rendered.
+    fireEvent.click(picker.querySelector('button[data-syntax="rust"]')!);
+    equal(latestSettings.get(lessonProps.code.syntax), Syntax.RUST);
+    equal(latestSettings.get(lessonProps.code.syntaxChosen), true);
+
+    isNull(r.queryByTestId("code-language-picker"));
+    isNotNull(r.getByTestId("code-language-bar"));
+    const select = r.getByTestId("code-language-select") as HTMLSelectElement;
+    equal(select.value, "rust");
+    equal(select.querySelectorAll("option").length, 13);
+    isNotNull(r.container.querySelector(`#${names.textInput} div[dir="ltr"]`));
+    // componentDidUpdate focused the newly mounted TextArea so prompt overlay is dismissed.
+    isNull(r.queryByText("Click or press Enter to activate..."));
+
+    // Changing select updates syntax and restores focus to TextArea.
+    fireEvent.change(select, { target: { value: "typescript" } });
+    equal(latestSettings.get(lessonProps.code.syntax), Syntax.TYPESCRIPT);
+    equal(
+      (r.getByTestId("code-language-select") as HTMLSelectElement).value,
+      "typescript",
+    );
+    isNull(r.queryByText("Click or press Enter to activate..."));
   } finally {
     r.unmount();
     window.localStorage.clear();

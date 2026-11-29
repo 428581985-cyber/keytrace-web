@@ -185,3 +185,33 @@ test("read flags", () => {
     ["a", "b", "c"],
   );
 });
+
+test("flagsProp respects custom defaultValue while keeping 2-arg default", () => {
+  const omittedDefault = flagsProp("prop.flags.all", ["a", "b", "c"]);
+  deepEqual(omittedDefault.defaultValue, ["a", "b", "c"]);
+  deepEqual(new Settings().get(omittedDefault), ["a", "b", "c"]);
+
+  const customDefault = flagsProp(
+    "prop.flags.custom",
+    ["a", "b", "c", "d"],
+    ["b", "d"],
+  );
+  deepEqual(customDefault.defaultValue, ["b", "d"]);
+  deepEqual(new Settings().get(customDefault), ["b", "d"]);
+  deepEqual(new Settings({ [customDefault.key]: null }).get(customDefault), [
+    "b",
+    "d",
+  ]);
+  deepEqual(new Settings({ [customDefault.key]: 123 }).get(customDefault), [
+    "b",
+    "d",
+  ]);
+  deepEqual(new Settings().get(customDefault, ["a"]), ["a"]);
+  deepEqual(new Settings({ [customDefault.key]: "a,c,x" }).get(customDefault), [
+    "a",
+    "c",
+  ]);
+  deepEqual(new Settings().set(customDefault, ["c", "x"]).toJSON(), {
+    [customDefault.key]: "c",
+  });
+});

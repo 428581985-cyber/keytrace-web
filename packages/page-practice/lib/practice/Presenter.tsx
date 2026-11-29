@@ -1,9 +1,5 @@
-import {
-  getZhSchemeFromLayout,
-  isZhLayout,
-  keyboardProps,
-  type KeyId,
-} from "@keybr/keyboard";
+import { getZhSchemeFromLayout, isZhLayout, type KeyId } from "@keybr/keyboard";
+import { CodeLesson, lessonProps } from "@keybr/lesson";
 import { names } from "@keybr/lesson-ui";
 import { Screen } from "@keybr/pages-shared";
 import { enumProp, Preferences } from "@keybr/settings";
@@ -17,6 +13,7 @@ import { TextArea } from "@keybr/textinput-ui";
 import { type Focusable, Zoomer, ZoomerSuspendedContext } from "@keybr/widget";
 import { clsx } from "clsx";
 import { createRef, PureComponent } from "react";
+import { CodeLanguageBar, CodeLanguagePicker } from "./CodeLanguagePicker.tsx";
 import { Controls } from "./Controls.tsx";
 import { Indicators } from "./Indicators.tsx";
 import { DeferredKeyboardPresenter } from "./KeyboardPresenter.tsx";
@@ -60,6 +57,13 @@ function getNextView(view: View): View {
 
 const propView = enumProp("prefs.practice.view", View, View.Normal);
 
+function isWaitingForCodeChoice(state: LessonState): boolean {
+  return (
+    state.lesson instanceof CodeLesson &&
+    !state.settings.get(lessonProps.code.syntaxChosen)
+  );
+}
+
 function getWindowScroll(): { readonly x: number; readonly y: number } {
   if (typeof window === "undefined") {
     return { x: 0, y: 0 };
@@ -96,6 +100,14 @@ export class Presenter extends PureComponent<Props, State> {
     }
   }
 
+  override componentDidUpdate(prevProps: Props) {
+    const wasWaitingCodeChoice = isWaitingForCodeChoice(prevProps.state);
+    const isWaitingCodeChoice = isWaitingForCodeChoice(this.props.state);
+    if (wasWaitingCodeChoice && !isWaitingCodeChoice) {
+      this.focusRef.current?.focus();
+    }
+  }
+
   override render() {
     return (
       <ZoomerSuspendedContext.Provider value={this.state.tour}>
@@ -121,9 +133,11 @@ export class Presenter extends PureComponent<Props, State> {
     } = this;
 
     // 中文拼音（各双拼方案 / 全拼）：交给 ZhLines 按词渲染成汉字
-    const layout = state.settings.get(keyboardProps.layout);
+    const layout = state.lesson.keyboard.layout;
     const zh = isZhLayout(layout);
     const scheme = getZhSchemeFromLayout(layout) ?? "zh-sp";
+    const isCodeLesson = state.lesson instanceof CodeLesson;
+    const needsCodeChoice = isWaitingForCodeChoice(state);
 
     const showIndicators = view === View.Normal || view === View.Compact;
     const showKeyboard = view === View.Normal;
@@ -140,22 +154,31 @@ export class Presenter extends PureComponent<Props, State> {
           </Zoomer>
         </div>
         <div id={names.textInput} className={styles.textInput}>
-          <Zoomer id="TextArea/Normal">
-            <TextArea
-              focusRef={this.focusRef}
-              settings={state.textDisplaySettings}
-              zh={zh}
-              scheme={zh ? scheme : undefined}
-              lines={lines}
-              size="X0"
-              demo={tour}
-              onFocus={handleFocus}
-              onBlur={handleBlur}
-              onKeyDown={handleKeyDown}
-              onKeyUp={handleKeyUp}
-              onInput={handleInput}
-            />
-          </Zoomer>
+          {needsCodeChoice ? (
+            <CodeLanguagePicker />
+          ) : (
+            <>
+              {isCodeLesson && (
+                <CodeLanguageBar onSelected={this.handleFocusTextArea} />
+              )}
+              <Zoomer id="TextArea/Normal">
+                <TextArea
+                  focusRef={this.focusRef}
+                  settings={state.textDisplaySettings}
+                  zh={zh}
+                  scheme={zh ? scheme : undefined}
+                  lines={lines}
+                  size="X0"
+                  demo={tour}
+                  onFocus={handleFocus}
+                  onBlur={handleBlur}
+                  onKeyDown={handleKeyDown}
+                  onKeyUp={handleKeyUp}
+                  onInput={handleInput}
+                />
+              </Zoomer>
+            </>
+          )}
         </div>
         {showKeyboard && (
           <div id={names.keyboard} className={styles.keyboard}>
@@ -189,6 +212,10 @@ export class Presenter extends PureComponent<Props, State> {
 
   handleSkipLesson = () => {
     this.props.onSkipLesson();
+    this.focusRef.current?.focus();
+  };
+
+  handleFocusTextArea = () => {
     this.focusRef.current?.focus();
   };
 

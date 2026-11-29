@@ -3,9 +3,11 @@ import { loadWordList } from "@keybr/content-words";
 import { catchError } from "@keybr/debug";
 import {
   isZhLanguage,
+  isZhLayout,
   isZhShuangpinSchemeId,
   KeyboardOptions,
-  type Language,
+  Language,
+  loadKeyboard,
   useKeyboard,
 } from "@keybr/keyboard";
 import {
@@ -14,11 +16,13 @@ import {
   CustomTextLesson,
   getCachedZhPinyinEngine,
   GuidedLesson,
+  isAsciiOnlyLessonType,
   type Lesson,
   lessonProps,
   LessonType,
   loadZhPinyinEngine,
   NumbersLesson,
+  resolveEffectiveKeyboardOptions,
   resolvePracticeMode,
   WordListLesson,
 } from "@keybr/lesson";
@@ -80,9 +84,12 @@ export function LessonLoader({
   readonly fallback?: ReactNode;
 }): ReactNode {
   const { settings } = useSettings();
-  const { language } = KeyboardOptions.from(settings);
+  const lessonType = settings.get(lessonProps.type);
+  const effectiveLanguage = isAsciiOnlyLessonType(lessonType)
+    ? Language.EN
+    : KeyboardOptions.from(settings).language;
   return (
-    <PhoneticModelLoader language={language} fallback={fallback}>
+    <PhoneticModelLoader language={effectiveLanguage} fallback={fallback}>
       {(model, meta) => (
         <Loader
           model={model}
@@ -121,6 +128,14 @@ function useLoader(
 ): Lesson | null {
   const { settings } = useSettings();
   const keyboard = useKeyboard();
+  const lessonType = settings.get(lessonProps.type);
+  const effectiveKeyboard = useMemo(
+    () =>
+      isAsciiOnlyLessonType(lessonType) && isZhLayout(keyboard.layout)
+        ? loadKeyboard(resolveEffectiveKeyboardOptions(settings))
+        : keyboard,
+    [lessonType, keyboard, settings],
+  );
   const pageData = useContext(PageDataContext);
   const resultContext = useContext(ResultContext);
   const keytraceAvailable = pageData?.keytraceAvailable ?? false;
@@ -145,7 +160,7 @@ function useLoader(
     let didCancel = false;
 
     const load = async (): Promise<void> => {
-      switch (settings.get(lessonProps.type)) {
+      switch (lessonType) {
         case LessonType.GUIDED: {
           const { language, layout } = KeyboardOptions.from(settings);
           const wordList =
@@ -196,13 +211,13 @@ function useLoader(
         }
         case LessonType.CODE: {
           if (!didCancel) {
-            setResult(new CodeLesson(settings, keyboard, model));
+            setResult(new CodeLesson(settings, effectiveKeyboard, model));
           }
           break;
         }
         case LessonType.NUMBERS: {
           if (!didCancel) {
-            setResult(new NumbersLesson(settings, keyboard, model));
+            setResult(new NumbersLesson(settings, effectiveKeyboard, model));
           }
           break;
         }
@@ -216,7 +231,15 @@ function useLoader(
     return () => {
       didCancel = true;
     };
-  }, [settings, keyboard, model, isModelLoading, unlockAllKeys]);
+  }, [
+    settings,
+    lessonType,
+    keyboard,
+    effectiveKeyboard,
+    model,
+    isModelLoading,
+    unlockAllKeys,
+  ]);
 
   return result;
 }

@@ -1,18 +1,24 @@
 import { test } from "node:test";
 import {
+  type Keyboard,
   KeyboardContext,
   keyboardProps,
   KeyboardProvider,
   Language,
   Layout,
   loadKeyboard,
+  useKeyboard,
 } from "@keybr/keyboard";
 import {
+  CodeLesson,
   CustomTextLesson,
   type GuidedLesson,
   type Lesson,
   lessonProps,
   LessonType,
+  NumbersLesson,
+  resolveEffectiveKeyboardOptions,
+  switchPracticeMode,
 } from "@keybr/lesson";
 import { type PageData, PageDataContext } from "@keybr/pages-shared";
 import { FakePhoneticModel, type PhoneticModel } from "@keybr/phonetic-model";
@@ -30,7 +36,7 @@ import {
 } from "@keybr/settings";
 import { act, render } from "@testing-library/react";
 import { type ReactNode, useEffect, useState } from "react";
-import { equal, includes, isNotNull, isNull } from "rich-assert";
+import { deepEqual, equal, includes, isNotNull, isNull } from "rich-assert";
 import { LessonLoader } from "./LessonLoader.tsx";
 
 function createDeferred<T>() {
@@ -450,6 +456,95 @@ test("loads CustomTextLesson with null zhEngine for EN and lazy ZhPinyinEngine f
     isNotNull(zhLesson.zhEngine);
     isNotNull(zhLesson.zhAnalysis);
     equal(zhLesson.zhAnalysis!.totalHanzi, 4);
+    r.unmount();
+  } finally {
+    PhoneticModelLoader.loader = prevLoader;
+  }
+});
+
+test("loads NumbersLesson and CodeLesson with EN model and EN_US effectiveKeyboard even under ZH_SP_MS Settings", async () => {
+  const prevLoader = PhoneticModelLoader.loader;
+  const requestedLanguages: Language[] = [];
+  PhoneticModelLoader.loader = async (language) => {
+    requestedLanguages.push(language);
+    return new (class extends FakePhoneticModel {
+      override readonly language = language;
+    })();
+  };
+
+  const emitted: Lesson[] = [];
+  let observedProviderKeyboard: Keyboard | null = null;
+
+  function Inspector({ lesson }: { readonly lesson: Lesson }) {
+    emitted.push(lesson);
+    observedProviderKeyboard = useKeyboard();
+    return (
+      <span data-testid="ascii-lesson">
+        {lesson.keyboard.layout.id}:{lesson.model.language.id}
+      </span>
+    );
+  }
+
+  function Harness({
+    settings,
+    overrideOptions,
+  }: {
+    readonly settings: Settings;
+    readonly overrideOptions?: boolean;
+  }) {
+    return (
+      <SettingsContext.Provider value={{ settings, updateSettings: () => {} }}>
+        <KeyboardProvider
+          options={
+            overrideOptions
+              ? resolveEffectiveKeyboardOptions(settings)
+              : undefined
+          }
+        >
+          <LessonLoader>
+            {(lesson) => <Inspector lesson={lesson} />}
+          </LessonLoader>
+        </KeyboardProvider>
+      </SettingsContext.Provider>
+    );
+  }
+
+  const zhBase = new Settings()
+    .set(keyboardProps.language, Language.ZH_SP)
+    .set(keyboardProps.layout, Layout.ZH_SP_MS)
+    .set(lessonProps.type, LessonType.GUIDED);
+  const zhNumbers = switchPracticeMode(zhBase, "numbers");
+  const zhCode = switchPracticeMode(zhNumbers, "code");
+  const zhBack = switchPracticeMode(zhCode, "zh");
+
+  try {
+    // Without KeyboardProvider options override (as in SettingsScreen), KeyboardProvider has ZH_SP_MS
+    // while LessonLoader still supplies EN_US effectiveKeyboard and EN phonetic model.
+    const r = render(<Harness settings={zhNumbers} />);
+    await r.findByText("en-us:en");
+    equal(emitted.at(-1) instanceof NumbersLesson, true);
+    equal(emitted.at(-1)!.keyboard.layout, Layout.EN_US);
+    equal(observedProviderKeyboard!.layout, Layout.ZH_SP_MS);
+    deepEqual(requestedLanguages, [Language.EN]);
+
+    // Switching to Code also loads CodeLesson with EN_US and EN model while preserving ZH_SP_MS in settings.
+    r.rerender(<Harness settings={zhCode} />);
+    await r.findByText("en-us:en");
+    equal(emitted.at(-1) instanceof CodeLesson, true);
+    equal(emitted.at(-1)!.keyboard.layout, Layout.EN_US);
+    equal(emitted.at(-1)!.settings.get(keyboardProps.layout), Layout.ZH_SP_MS);
+
+    // With KeyboardProvider options={resolveEffectiveKeyboardOptions(settings)} (as in PracticeScreen),
+    // KeyboardProvider itself provides EN_US during CODE/NUMBERS and restores ZH_SP_MS on switching back to "zh".
+    r.rerender(<Harness settings={zhCode} overrideOptions={true} />);
+    await r.findByText("en-us:en");
+    equal(observedProviderKeyboard!.layout, Layout.EN_US);
+
+    r.rerender(<Harness settings={zhBack} overrideOptions={true} />);
+    await r.findByText("zh-sp-ms:zh-sp");
+    equal(emitted.at(-1)!.keyboard.layout, Layout.ZH_SP_MS);
+    equal(observedProviderKeyboard!.layout, Layout.ZH_SP_MS);
+
     r.unmount();
   } finally {
     PhoneticModelLoader.loader = prevLoader;

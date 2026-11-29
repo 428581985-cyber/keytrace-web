@@ -1,6 +1,10 @@
-import { keyboardProps } from "@keybr/keyboard";
 import { type LoadingEventListener } from "@keybr/lang";
-import { type Lesson, MutableDailyGoal } from "@keybr/lesson";
+import {
+  CodeLesson,
+  type Lesson,
+  MutableDailyGoal,
+  NumbersLesson,
+} from "@keybr/lesson";
 import {
   MutableKeyStatsMap,
   MutableStreakList,
@@ -17,6 +21,35 @@ import {
   type LessonEventListener,
   type LessonEventSource,
 } from "./event-types.ts";
+
+export type LessonModeCategory = "text" | "numbers" | "code";
+
+export function getLessonModeCategory(lesson: Lesson): LessonModeCategory {
+  if (lesson instanceof NumbersLesson) {
+    return "numbers";
+  }
+  if (lesson instanceof CodeLesson) {
+    return "code";
+  }
+  return "text";
+}
+
+export function getResultModeCategory(
+  textType: TextType,
+): LessonModeCategory | null {
+  switch (textType) {
+    case TextType.NUMBERS:
+      return "numbers";
+    case TextType.CODE:
+      return "code";
+    case TextType.GENERATED:
+    case TextType.NATURAL:
+      return "text";
+    case TextType.KEYTRACE:
+    default:
+      return null;
+  }
+}
 
 export class Progress {
   readonly #settings: Settings;
@@ -38,18 +71,21 @@ export class Progress {
     this.#streakList = new MutableStreakList();
     this.#dailyGoal = new MutableDailyGoal(this.#settings);
 
+    const layout = this.#lesson.keyboard.layout;
+    const lessonCategory = getLessonModeCategory(this.#lesson);
     const letter = new LetterEvents(this.#lesson, this.#keyStatsMap);
     const topSpeed = new TopSpeedEvents();
     const topScore = new TopScoreEvents();
     const dailyGoal = new DailyGoalEvents(this.#dailyGoal);
     this.#events = new (class implements LessonEventSource {
       append(result: Result, listener: LessonEventListener): void {
-        const layout = settings.get(keyboardProps.layout);
-        const isNativeCurrentLayout =
+        const resultCategory = getResultModeCategory(result.textType);
+        const isCurrentModeResult =
           result.layout.xid === layout.xid &&
-          result.textType !== TextType.KEYTRACE;
+          resultCategory != null &&
+          resultCategory === lessonCategory;
         letter.append(result, listener);
-        if (isNativeCurrentLayout) {
+        if (isCurrentModeResult) {
           topSpeed.append(result, listener);
           topScore.append(result, listener);
         }
@@ -104,10 +140,18 @@ export class Progress {
     // 顶部衡量标准（SummaryStats：输入速度 / 准确度 / 分数）只收当前布局的网页练习结果，
     // 避免日常 KeyTrace 日聚合数据或其他布局的练习覆盖当前界面的「上一次速度」。
     // 连续天数与每日目标仍然收全部，它们与布局无关。
-    const layout = this.#settings.get(keyboardProps.layout);
+    const layout = this.#lesson.keyboard.layout;
+    const lessonCategory = getLessonModeCategory(this.#lesson);
+    const resultCategory = getResultModeCategory(result.textType);
     if (result.layout.xid === layout.xid) {
-      this.#keyStatsMap.append(result);
-      if (result.textType !== TextType.KEYTRACE) {
+      const acceptForKeyStats =
+        lessonCategory !== "text" ||
+        (result.textType !== TextType.CODE &&
+          result.textType !== TextType.NUMBERS);
+      if (acceptForKeyStats) {
+        this.#keyStatsMap.append(result);
+      }
+      if (resultCategory != null && resultCategory === lessonCategory) {
         this.#summaryStats.append(result);
       }
     }

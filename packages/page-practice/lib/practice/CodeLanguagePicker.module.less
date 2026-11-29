@@ -1,0 +1,106 @@
+.picker {
+  max-inline-size: 56rem;
+  margin-inline: auto;
+  padding-inline: 1.75rem;
+  padding-block: 1.5rem;
+  border: var(--separator-border);
+  border-radius: 0.4rem;
+  background-color: var(--primary-l1);
+}
+
+.pickerTitle {
+  margin-block: 0 0.4rem;
+  color: var(--text-color);
+  font-size: 1.3rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.pickerDescription {
+  margin-block: 0 1.25rem;
+  color: var(--Name-color);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.pickerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.languageButton {
+  padding-inline: 0.75rem;
+  padding-block: 0.55rem;
+  border: var(--separator-border);
+  border-radius: 0.25rem;
+  color: var(--text-color);
+  background-color: var(--background-color);
+  font-family: var(--default-font-family);
+  font-size: 0.95rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+}
+
+.languageButton:hover {
+  border-color: var(--accent);
+  background-color: var(--primary-d1);
+}
+
+.languageButtonActive {
+  border-color: var(--Button__background-color);
+  color: var(--Button__color);
+  background-color: var(--Button__background-color);
+  font-weight: 600;
+}
+
+.languageButtonActive:hover {
+  border-color: var(--Button--focused__background-color);
+  background-color: var(--Button--focused__background-color);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-block-end: 0.75rem;
+}
+
+.barLabel {
+  color: var(--Name-color);
+  font-size: 0.9rem;
+}
+
+.select {
+  padding-inline: 0.6rem;
+  padding-block: 0.25rem;
+  border: 1px solid var(--TextField__border-color);
+  border-radius: 0.25rem;
+  color: var(--TextField__color);
+  background-color: var(--TextField__background-color);
+  font-family: var(--default-font-family);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.optionsButton {
+  padding-inline: 0.5rem;
+  padding-block: 0.25rem;
+  border: none;
+  border-radius: 0.25rem;
+  color: var(--Name-color);
+  background: transparent;
+  font-family: var(--default-font-family);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.optionsButton:hover {
+  color: var(--Value-color);
+  text-decoration: underline;
+}
