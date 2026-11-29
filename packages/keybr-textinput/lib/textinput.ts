@@ -3,6 +3,7 @@ import {
   isZhShuangpinSchemeId,
   type ZhInputScheme,
   type ZhShuangpinSchemeId,
+  type ZhSpRole,
 } from "@keybr/keyboard";
 import { type CodePoint } from "@keybr/unicode";
 import {
@@ -19,7 +20,10 @@ import {
   type QuanpinFuzzyAction,
   type QuanpinFuzzyState,
 } from "./fuzzy-quanpin.ts";
-import { matchesFuzzyShuangpin } from "./fuzzy-shuangpin.ts";
+import {
+  matchesFuzzyShuangpin,
+  resolveShuangpinCharRole,
+} from "./fuzzy-shuangpin.ts";
 import {
   type FuzzyPinyinSettings,
   type TextInputSettings,
@@ -36,6 +40,7 @@ export type Step = {
   readonly codePoint: CodePoint;
   readonly timeToType: number;
   readonly typo: boolean;
+  readonly zhSpRole?: ZhSpRole;
 };
 
 export type StepListener = (step: Step) => void;
@@ -336,6 +341,7 @@ export class TextInput {
       if (mutation != null) {
         const typo = this.#typo;
         const matchedChar = this.at(this.pos);
+        const zhSpRole = this.#resolveZhSpRole(this.pos);
         this.#saveSnapshot(mutation);
         const attrs = typo ? Attr.Miss : Attr.Hit;
         this.#committedChars.push({ ...matchedChar, attrs });
@@ -344,6 +350,7 @@ export class TextInput {
           codePoint: matchedChar.codePoint,
           timeToType,
           typo,
+          ...(zhSpRole != null ? { zhSpRole } : null),
         };
         this.#steps.push(step);
         this.#fuzzyState = {};
@@ -578,12 +585,16 @@ export class TextInput {
     char: Char,
     nextFuzzyState: QuanpinFuzzyState = {},
   ): void {
+    const zhSpRole =
+      step.zhSpRole ??
+      (this.zhShuangpin ? this.#resolveZhSpRole(this.pos) : undefined);
+    const enrichedStep: Step = zhSpRole != null ? { ...step, zhSpRole } : step;
     this.#saveSnapshot();
-    const attrs = step.typo ? Attr.Miss : Attr.Hit;
+    const attrs = enrichedStep.typo ? Attr.Miss : Attr.Hit;
     this.#committedChars.push({ ...char, attrs });
-    this.#steps.push(step);
+    this.#steps.push(enrichedStep);
     this.#fuzzyState = nextFuzzyState;
-    this.onStep(step);
+    this.onStep(enrichedStep);
   }
 
   #addSkipAndMatch(
@@ -608,6 +619,17 @@ export class TextInput {
     this.#steps.push(step);
     this.#fuzzyState = nextFuzzyState;
     this.onStep(step);
+  }
+
+  #resolveZhSpRole(pos: number): ZhSpRole | undefined {
+    if (!this.zhShuangpin) {
+      return undefined;
+    }
+    const schemeId: ZhShuangpinSchemeId =
+      this.zhScheme != null && isZhShuangpinSchemeId(this.zhScheme)
+        ? this.zhScheme
+        : "zh-sp";
+    return resolveShuangpinCharRole(this.#chars, pos, schemeId) ?? undefined;
   }
 
   #isZhMode(): boolean {

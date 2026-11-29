@@ -1,7 +1,10 @@
 import {
+  getShuangpinRoleSoundLabel,
   getShuangpinScheme,
+  isConsonantInitialKey,
   ZH_SHUANGPIN_SCHEMES,
   type ZhShuangpinSchemeId,
+  type ZhSpRole,
 } from "@keybr/keyboard";
 import { type CodePoint } from "@keybr/unicode";
 import { type Char } from "./chars.ts";
@@ -159,4 +162,52 @@ export function matchesFuzzyShuangpin(
     return true;
   }
   return false;
+}
+
+/**
+ * Resolves whether `chars[pos]` occupies the Shuangpin initial or final slot,
+ * excluding zero-initial vowels (`a`/`e`/`o`) from consonant initial tracking.
+ */
+export function resolveShuangpinCharRole(
+  chars: readonly Char[],
+  pos: number,
+  schemeId: ZhShuangpinSchemeId = "zh-sp",
+): ZhSpRole | null {
+  if (pos < 0 || pos >= chars.length) {
+    return null;
+  }
+  const scheme = getShuangpinScheme(schemeId) ?? ZH_SHUANGPIN_SCHEMES["zh-sp"];
+  const usesSemicolon = scheme.usesSemicolon;
+  const targetCp = chars[pos].codePoint;
+  if (!isWordChar(targetCp, usesSemicolon)) {
+    return null;
+  }
+
+  let wordStart = pos;
+  while (
+    wordStart > 0 &&
+    isWordChar(chars[wordStart - 1].codePoint, usesSemicolon)
+  ) {
+    wordStart -= 1;
+  }
+  let wordEnd = pos + 1;
+  while (
+    wordEnd < chars.length &&
+    isWordChar(chars[wordEnd].codePoint, usesSemicolon)
+  ) {
+    wordEnd += 1;
+  }
+  const wordLength = wordEnd - wordStart;
+  if (wordLength < 2 || wordLength % 2 !== 0) {
+    return null;
+  }
+
+  const role: ZhSpRole = (pos - wordStart) % 2 === 0 ? "initial" : "final";
+  const ch = String.fromCodePoint(targetCp);
+  if (role === "initial") {
+    return isConsonantInitialKey(ch, scheme.id) ? "initial" : null;
+  }
+  return getShuangpinRoleSoundLabel(scheme.id, ch, "final") != null
+    ? "final"
+    : null;
 }

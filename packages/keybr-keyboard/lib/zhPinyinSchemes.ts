@@ -1,8 +1,5 @@
 export type ZhShuangpinSchemeId =
-  | "zh-sp"
-  | "zh-sp-zrm"
-  | "zh-sp-ms"
-  | "zh-sp-sg";
+  "zh-sp" | "zh-sp-zrm" | "zh-sp-ms" | "zh-sp-sg";
 
 export type ZhSchemeId = ZhShuangpinSchemeId | "zh-qp";
 
@@ -330,5 +327,187 @@ export function getZhKeyLabelsForScheme(
     cached = buildKeyLabels(ZH_SHUANGPIN_SCHEMES[schemeId]);
     keyLabelsCache.set(schemeId, cached);
   }
+  return cached;
+}
+
+export type ZhSpRole = "initial" | "final";
+
+export const ZH_SP_INITIAL_BASE = 0xe100;
+export const ZH_SP_FINAL_BASE = 0xe200;
+
+export type ZhSpRoleSlot = {
+  readonly slotCodePoint: number;
+  readonly asciiCodePoint: number;
+  readonly key: string;
+  readonly role: ZhSpRole;
+  readonly soundLabel: string;
+};
+
+const ROLE_SLOTS_CACHE = new Map<
+  ZhShuangpinSchemeId,
+  readonly ZhSpRoleSlot[]
+>();
+
+export function isShuangpinSlotCodePoint(codePoint: number): boolean {
+  return (
+    (codePoint >= ZH_SP_INITIAL_BASE &&
+      codePoint <= ZH_SP_INITIAL_BASE + 0xff) ||
+    (codePoint >= ZH_SP_FINAL_BASE && codePoint <= ZH_SP_FINAL_BASE + 0xff)
+  );
+}
+
+export function encodeShuangpinSlotCodePoint(
+  asciiCodePoint: number,
+  role: ZhSpRole,
+): number {
+  return (
+    (role === "initial" ? ZH_SP_INITIAL_BASE : ZH_SP_FINAL_BASE) +
+    asciiCodePoint
+  );
+}
+
+export function decodeShuangpinSlotCodePoint(slotCodePoint: number): {
+  readonly asciiCodePoint: number;
+  readonly key: string;
+  readonly role: ZhSpRole;
+} | null {
+  let role: ZhSpRole;
+  let asciiCodePoint: number;
+  if (
+    slotCodePoint >= ZH_SP_INITIAL_BASE &&
+    slotCodePoint <= ZH_SP_INITIAL_BASE + 0xff
+  ) {
+    role = "initial";
+    asciiCodePoint = slotCodePoint - ZH_SP_INITIAL_BASE;
+  } else if (
+    slotCodePoint >= ZH_SP_FINAL_BASE &&
+    slotCodePoint <= ZH_SP_FINAL_BASE + 0xff
+  ) {
+    role = "final";
+    asciiCodePoint = slotCodePoint - ZH_SP_FINAL_BASE;
+  } else {
+    return null;
+  }
+  if (!(
+    (asciiCodePoint >= 0x61 && asciiCodePoint <= 0x7a) ||
+    asciiCodePoint === 0x3b
+  )) {
+    return null;
+  }
+  return {
+    asciiCodePoint,
+    key: String.fromCodePoint(asciiCodePoint),
+    role,
+  };
+}
+
+export function isConsonantInitialKey(
+  ch: string,
+  schemeId: ZhShuangpinSchemeId,
+): boolean {
+  const lower = ch.toLowerCase();
+  const scheme = ZH_SHUANGPIN_SCHEMES[schemeId];
+  return (
+    REGULAR_INITIALS.has(lower) ||
+    lower === scheme.initials.zh ||
+    lower === scheme.initials.ch ||
+    lower === scheme.initials.sh
+  );
+}
+
+export function getShuangpinRoleSoundLabel(
+  schemeId: ZhShuangpinSchemeId,
+  key: string,
+  role: ZhSpRole,
+): string | null {
+  const lower = key.toLowerCase();
+  const scheme = ZH_SHUANGPIN_SCHEMES[schemeId];
+  if (role === "initial") {
+    if (lower === scheme.initials.zh) {
+      return "zh";
+    }
+    if (lower === scheme.initials.ch) {
+      return "ch";
+    }
+    if (lower === scheme.initials.sh) {
+      return "sh";
+    }
+    return REGULAR_INITIALS.has(lower) ? lower : null;
+  }
+  const labels: string[] = [];
+  for (const finalName of KEY_LABEL_FINALS_ORDER) {
+    if (scheme.finals[finalName] !== lower) {
+      continue;
+    }
+    const display =
+      finalName === "v" ? "ü" : finalName === "ve" ? "üe" : finalName;
+    if (!labels.includes(display)) {
+      labels.push(display);
+    }
+  }
+  if (labels.length === 0) {
+    for (const [finalName, keyChar] of Object.entries(scheme.finals)) {
+      if (keyChar !== lower) {
+        continue;
+      }
+      const display =
+        finalName === "v" ? "ü" : finalName === "ve" ? "üe" : finalName;
+      if (!labels.includes(display)) {
+        labels.push(display);
+      }
+    }
+  }
+  return labels.length > 0 ? labels.join("/") : null;
+}
+
+export function getShuangpinRoleSlots(
+  schemeId: ZhShuangpinSchemeId,
+): readonly ZhSpRoleSlot[] {
+  let cached = ROLE_SLOTS_CACHE.get(schemeId);
+  if (cached != null) {
+    return cached;
+  }
+  const scheme = ZH_SHUANGPIN_SCHEMES[schemeId];
+  const slots: ZhSpRoleSlot[] = [];
+  const allKeys: string[] = [];
+  for (let cp = 0x61; cp <= 0x7a; cp++) {
+    allKeys.push(String.fromCodePoint(cp));
+  }
+  if (scheme.usesSemicolon) {
+    allKeys.push(";");
+  }
+  for (const key of allKeys) {
+    if (!isConsonantInitialKey(key, schemeId)) {
+      continue;
+    }
+    const soundLabel = getShuangpinRoleSoundLabel(schemeId, key, "initial");
+    if (soundLabel == null) {
+      continue;
+    }
+    const asciiCodePoint = key.codePointAt(0)!;
+    slots.push({
+      slotCodePoint: encodeShuangpinSlotCodePoint(asciiCodePoint, "initial"),
+      asciiCodePoint,
+      key,
+      role: "initial",
+      soundLabel,
+    });
+  }
+  for (const key of allKeys) {
+    const soundLabel = getShuangpinRoleSoundLabel(schemeId, key, "final");
+    if (soundLabel == null) {
+      continue;
+    }
+    const asciiCodePoint = key.codePointAt(0)!;
+    slots.push({
+      slotCodePoint: encodeShuangpinSlotCodePoint(asciiCodePoint, "final"),
+      asciiCodePoint,
+      key,
+      role: "final",
+      soundLabel,
+    });
+  }
+  cached = Object.freeze(slots);
+  ROLE_SLOTS_CACHE.set(schemeId, cached);
   return cached;
 }

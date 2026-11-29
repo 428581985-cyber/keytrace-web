@@ -20,9 +20,15 @@ import {
 } from "./settings.ts";
 import { getZhKeyLabelsForLayout, ZH_KEY_LABELS } from "./zhKeyLabels.ts";
 import {
+  decodeShuangpinSlotCodePoint,
   encodePinyinSyllable,
+  encodeShuangpinSlotCodePoint,
+  getShuangpinRoleSlots,
+  getShuangpinRoleSoundLabel,
   getZhKeyLabelsForScheme,
   getZhSchemeExampleText,
+  isConsonantInitialKey,
+  isShuangpinSlotCodePoint,
 } from "./zhPinyinSchemes.ts";
 
 describe("zhPinyinSchemes encoder", () => {
@@ -282,9 +288,18 @@ describe("key labels & layout helpers", () => {
     isFalse(layoutUsesSemicolon(Layout.ZH_QP));
 
     equal(getZhSchemeFromLayout(Layout.ZH_SP_MS), "zh-sp-ms");
-    equal(loadKeyboard(Layout.ZH_SP_MS).getExampleText(), getZhSchemeExampleText("zh-sp-ms"));
-    equal(loadKeyboard(Layout.ZH_SP_ZRM).getExampleText(), getZhSchemeExampleText("zh-sp-zrm"));
-    equal(loadKeyboard(Layout.ZH_QP).getExampleText(), getZhSchemeExampleText("zh-qp"));
+    equal(
+      loadKeyboard(Layout.ZH_SP_MS).getExampleText(),
+      getZhSchemeExampleText("zh-sp-ms"),
+    );
+    equal(
+      loadKeyboard(Layout.ZH_SP_ZRM).getExampleText(),
+      getZhSchemeExampleText("zh-sp-zrm"),
+    );
+    equal(
+      loadKeyboard(Layout.ZH_QP).getExampleText(),
+      getZhSchemeExampleText("zh-qp"),
+    );
   });
 });
 
@@ -319,7 +334,10 @@ test("keyboard.zhScheme persistence across EN <-> ZH switches and JSON round-tri
 
   // Switching to EN -> reload -> selecting Sogou while on EN -> switching back to ZH activates Sogou!
   const msToEn = switchPracticeLanguage(toMs, "en");
-  const enPickSogou = setZhScheme(new Settings(msToEn.toJSON()), Layout.ZH_SP_SG);
+  const enPickSogou = setZhScheme(
+    new Settings(msToEn.toJSON()),
+    Layout.ZH_SP_SG,
+  );
   equal(enPickSogou.get(keyboardProps.language), Language.EN);
   equal(enPickSogou.get(keyboardProps.layout), Layout.EN_US);
   equal(enPickSogou.get(keyboardProps.zhScheme), Layout.ZH_SP_SG);
@@ -327,4 +345,64 @@ test("keyboard.zhScheme persistence across EN <-> ZH switches and JSON round-tri
   const enToSg = switchPracticeLanguage(enPickSogou, "zh");
   equal(enToSg.get(keyboardProps.language), Language.ZH_SP);
   equal(enToSg.get(keyboardProps.layout), Layout.ZH_SP_SG);
+});
+
+describe("shuangpin role slots", () => {
+  it("builds 23 consonant initials and 26/27 finals across all 4 schemes", () => {
+    for (const schemeId of ["zh-sp", "zh-sp-zrm"] as const) {
+      const slots = getShuangpinRoleSlots(schemeId);
+      const initials = slots.filter((s) => s.role === "initial");
+      const finals = slots.filter((s) => s.role === "final");
+      equal(initials.length, 23, `${schemeId} initials`);
+      equal(finals.length, 26, `${schemeId} finals`);
+      isFalse(isConsonantInitialKey("a", schemeId));
+      isFalse(isConsonantInitialKey("e", schemeId));
+      isFalse(isConsonantInitialKey("o", schemeId));
+      isTrue(isConsonantInitialKey("v", schemeId));
+    }
+
+    for (const schemeId of ["zh-sp-ms", "zh-sp-sg"] as const) {
+      const slots = getShuangpinRoleSlots(schemeId);
+      const initials = slots.filter((s) => s.role === "initial");
+      const finals = slots.filter((s) => s.role === "final");
+      equal(initials.length, 23, `${schemeId} initials`);
+      equal(finals.length, 27, `${schemeId} finals`);
+      isTrue(finals.some((s) => s.key === ";" && s.soundLabel === "ing"));
+    }
+  });
+
+  it("round-trips virtual slot code points and resolves accurate role sound labels", () => {
+    const qInit = encodeShuangpinSlotCodePoint("q".codePointAt(0)!, "initial");
+    const qFin = encodeShuangpinSlotCodePoint("q".codePointAt(0)!, "final");
+    const semiFin = encodeShuangpinSlotCodePoint(";".codePointAt(0)!, "final");
+    isTrue(isShuangpinSlotCodePoint(qInit));
+    isTrue(isShuangpinSlotCodePoint(qFin));
+    isFalse(isShuangpinSlotCodePoint("q".codePointAt(0)!));
+
+    deepEqual(decodeShuangpinSlotCodePoint(qInit), {
+      asciiCodePoint: 0x71,
+      key: "q",
+      role: "initial",
+    });
+    deepEqual(decodeShuangpinSlotCodePoint(qFin), {
+      asciiCodePoint: 0x71,
+      key: "q",
+      role: "final",
+    });
+    deepEqual(decodeShuangpinSlotCodePoint(semiFin), {
+      asciiCodePoint: 0x3b,
+      key: ";",
+      role: "final",
+    });
+    isNull(decodeShuangpinSlotCodePoint(0x71));
+
+    equal(getShuangpinRoleSoundLabel("zh-sp", "q", "initial"), "q");
+    equal(getShuangpinRoleSoundLabel("zh-sp", "q", "final"), "iu");
+    equal(getShuangpinRoleSoundLabel("zh-sp", "k", "final"), "ing/uai");
+    equal(getShuangpinRoleSoundLabel("zh-sp", "v", "initial"), "zh");
+    equal(getShuangpinRoleSoundLabel("zh-sp", "v", "final"), "ui/ü");
+    equal(getShuangpinRoleSoundLabel("zh-sp", "a", "initial"), null);
+    equal(getShuangpinRoleSoundLabel("zh-sp-ms", ";", "initial"), null);
+    equal(getShuangpinRoleSoundLabel("zh-sp-ms", ";", "final"), "ing");
+  });
 });

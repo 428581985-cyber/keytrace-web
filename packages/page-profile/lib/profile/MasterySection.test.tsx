@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import { FakeIntlProvider } from "@keybr/intl";
-import { KeyboardOptions, KeyboardProvider, Layout } from "@keybr/keyboard";
+import {
+  encodeShuangpinSlotCodePoint,
+  KeyboardOptions,
+  KeyboardProvider,
+  Layout,
+} from "@keybr/keyboard";
 import { lessonProps } from "@keybr/lesson";
 import { Letter } from "@keybr/phonetic-model";
 import { makeKeyStatsMap, ResultFaker, speedToTime } from "@keybr/result";
@@ -125,4 +130,74 @@ test("MasterySection gates by error rate and minimum sample count, and renders g
   isNotNull(r.container.querySelector('[title^="C · "]'));
 
   r.unmount();
+});
+
+test("MasterySection renders independent 23-initial and 26-final role matrices when Shuangpin role samples exist", () => {
+  const qCp = "q".codePointAt(0)!;
+  const roleRes = new ResultFaker({ letters }).nextResult({
+    layout: Layout.ZH_SP,
+    timeStamp: 5000,
+    length: 60,
+    time: 12000,
+    errors: 2,
+    histogram: new Histogram([
+      { codePoint: qCp, hitCount: 30, missCount: 2, timeToType: 200 },
+      {
+        codePoint: encodeShuangpinSlotCodePoint(qCp, "initial"),
+        hitCount: 30,
+        missCount: 0,
+        timeToType: speedToTime(300),
+      },
+      {
+        codePoint: encodeShuangpinSlotCodePoint(qCp, "final"),
+        hitCount: 30,
+        missCount: 6,
+        timeToType: speedToTime(70),
+      },
+    ]),
+  });
+
+  const keyStatsMap = makeKeyStatsMap(letters, [roleRes]);
+  const settings = KeyboardOptions.default()
+    .withLanguage(Layout.ZH_SP.language)
+    .withLayout(Layout.ZH_SP)
+    .save(new Settings());
+
+  const r = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext initialSettings={settings}>
+        <KeyboardProvider>
+          <MasterySection keyStatsMap={keyStatsMap} />
+        </KeyboardProvider>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    isNotNull(
+      r.container.querySelector('[data-shuangpin-role-mastery="true"]'),
+    );
+    const initGroup = r.container.querySelector(
+      '[data-shuangpin-role-group="initial"]',
+    )!;
+    const finGroup = r.container.querySelector(
+      '[data-shuangpin-role-group="final"]',
+    )!;
+    isNotNull(initGroup);
+    isNotNull(finGroup);
+    equal(initGroup.querySelectorAll("[data-role-slot]").length, 23);
+    equal(finGroup.querySelectorAll("[data-role-slot]").length, 26);
+    // Physical 58px grid remains strictly 26 tiles
+    equal(r.container.querySelectorAll('div[style*="width: 58px"]').length, 26);
+
+    const qInitFill = initGroup.querySelector('[data-role-slot="initial:q"]')!
+      .lastElementChild!.firstElementChild as HTMLElement;
+    const qFinFill = finGroup.querySelector('[data-role-slot="final:q"]')!
+      .lastElementChild!.firstElementChild as HTMLElement;
+    // Fast initial q -> green (#7fae8f -> rgb(127, 174, 143)); slow+high-miss final iu -> red (#d4503a -> rgb(212, 80, 58))
+    equal(qInitFill.style.background, "rgb(127, 174, 143)");
+    equal(qFinFill.style.background, "rgb(212, 80, 58)");
+  } finally {
+    r.unmount();
+  }
 });

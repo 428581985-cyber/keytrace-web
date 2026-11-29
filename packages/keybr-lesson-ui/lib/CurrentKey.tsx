@@ -1,5 +1,6 @@
 import { type LessonKeys } from "@keybr/lesson";
 import { type ClassName, styleTextTruncate } from "@keybr/widget";
+import { type ReactNode } from "react";
 import { FormattedMessage } from "react-intl";
 import { Key } from "./Key.tsx";
 import { KeyDetails } from "./KeyDetails.tsx";
@@ -9,18 +10,22 @@ export const CurrentKey = ({
   className,
   lessonKeys,
   allUnlockedMode = false,
+  roleBadge,
 }: {
   id?: string;
   className?: ClassName;
   lessonKeys: LessonKeys;
   allUnlockedMode?: boolean;
+  roleBadge?: ReactNode;
 }) => {
   const focusedKey = lessonKeys.findFocusedKey();
   return (
     <span id={id} className={className}>
       {focusedKey != null ? (
         <>
-          <Key lessonKey={focusedKey} /> <KeyDetails lessonKey={focusedKey} />
+          <Key lessonKey={focusedKey} />
+          {roleBadge != null && <> {roleBadge}</>}{" "}
+          <KeyDetails lessonKey={focusedKey} />
         </>
       ) : allUnlockedMode ? (
         <span className={styleTextTruncate}>

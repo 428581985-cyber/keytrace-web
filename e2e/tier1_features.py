@@ -2268,7 +2268,7 @@ def t1_f14_05_time_decay_mastery_recovery_and_v5_keytrace_calibration(
     try:
         if created_file is not None:
             status_sync, sync_json = http_get_json(f"{base_url}/_/sync/keytrace?since=0&migrate=1")
-            assert status_sync == 200 and sync_json.get("syncVersion") == 6, sync_json
+            assert status_sync == 200 and sync_json.get("syncVersion") == 7, sync_json
             zh_recs = [r for r in sync_json.get("records", []) if r.get("l") == "zh-sp"]
             assert len(zh_recs) >= 1, sync_json
             q_stat = zh_recs[-1]["h"].get(str(ord("q")))
@@ -3359,7 +3359,7 @@ def t1_f17_01_keytrace_v6_shift_symbols_net_wpm_kspc_and_numbers_isolation(
 
         # 1) Verify /_/sync/keytrace?since=0&migrate=1
         status_sync, sync_json = http_get_json(f"{iso_url}/_/sync/keytrace?since=0&migrate=1")
-        assert status_sync == 200 and sync_json.get("syncVersion") == 6, sync_json
+        assert status_sync == 200 and sync_json.get("syncVersion") == 7, sync_json
         en_recs = [r for r in sync_json.get("records", []) if r.get("l") == "en-us"]
         zh_recs = [r for r in sync_json.get("records", []) if r.get("l") == "zh-sp"]
         assert len(en_recs) >= 1 and len(zh_recs) >= 1, sync_json
@@ -3512,6 +3512,206 @@ def t1_f17_01_keytrace_v6_shift_symbols_net_wpm_kspc_and_numbers_isolation(
             )
 
 
+def t1_f18_01_shuangpin_initial_final_role_split_keytrace_drill_and_profile_mastery(
+    browser: Browser, base_url: str, keytrace_dir: str | None = None
+) -> None:
+    today_str = time.strftime("%Y-%m-%d", time.localtime())
+    now_ms = int(time.time() * 1000) - 90_000
+    session_start = now_ms - 5_000
+
+    with run_isolated_server() as (iso_url, iso_kt):
+        events: list[dict[str, Any]] = [
+            {
+                "v": 1,
+                "ev": "meta",
+                "ts": session_start,
+                "mono": 100.0,
+                "sid": 7,
+                "sessionStartTs": session_start,
+                "exe": "notepad.exe",
+                "text": "ime=shuangpin/xiaohe",
+            }
+        ]
+        mono = 1000.0
+        ts = now_ms
+        # Fast Q as initial ("不去" -> buqu: 110ms) and fast C as final ("好到" -> hcdc: 140ms)
+        for _ in range(4):
+            mono, ts = _append_keytrace_commit(
+                events,
+                sid=7,
+                session_start=session_start,
+                exe="notepad.exe",
+                steps=[
+                    (66, 0, 2200),  # b (burst opener)
+                    (85, 0, 110),   # u
+                    (81, 0, 100),   # q initial (fast!)
+                    (85, 0, 110),   # u
+                ],
+                text="不去",
+                start_mono=mono,
+                start_ts=ts,
+            )
+            mono, ts = _append_keytrace_commit(
+                events,
+                sid=7,
+                session_start=session_start,
+                exe="notepad.exe",
+                steps=[
+                    (72, 0, 2200),  # h
+                    (67, 0, 140),   # c final ("ao", fast!)
+                    (68, 0, 120),   # d
+                    (67, 0, 140),   # c final ("ao", fast!)
+                ],
+                text="好到",
+                start_mono=mono,
+                start_ts=ts,
+            )
+        # Slow & error-prone Q as final ("就" -> jq, 750ms + corrected errors)
+        for rep in range(4):
+            steps: list[tuple[int, int, int]] = [(74, 0, 2200)]  # j initial
+            if rep < 2:
+                steps.extend([(87, 0, 700), (8, 0, 120), (81, 0, 120)])  # wrong w -> BS -> q
+            else:
+                steps.append((81, 0, 750))  # q final ("iu", slow!)
+            mono, ts = _append_keytrace_commit(
+                events,
+                sid=7,
+                session_start=session_start,
+                exe="notepad.exe",
+                steps=steps,
+                text="就",
+                start_mono=mono,
+                start_ts=ts,
+            )
+        # Slow C as initial ("从" -> cs, 620ms)
+        for _ in range(4):
+            mono, ts = _append_keytrace_commit(
+                events,
+                sid=7,
+                session_start=session_start,
+                exe="notepad.exe",
+                steps=[
+                    (68, 0, 2200),  # d
+                    (69, 0, 140),   # e
+                    (67, 0, 620),   # c initial (slow!)
+                    (83, 0, 130),   # s
+                ],
+                text="的从",
+                start_mono=mono,
+                start_ts=ts,
+            )
+        # Calibrated EN commit ("the quick brown") so EN CurrentKeyRow also renders calibrated KeyDetails (apples-to-apples roleBadge height check)
+        mono, ts = _append_keytrace_commit(
+            events,
+            sid=8,
+            session_start=session_start,
+            exe="Code.exe",
+            steps=[
+                (84, 0, 2200),  # t
+                (72, 0, 150),   # h
+                (69, 0, 150),   # e
+                (32, 0, 150),   # ' '
+                (81, 0, 180),   # q
+                (85, 0, 160),   # u
+                (73, 0, 150),   # i
+                (67, 0, 150),   # c
+                (75, 0, 150),   # k
+                (32, 0, 150),   # ' '
+                (66, 0, 160),   # b
+                (82, 0, 220),   # r
+                (79, 0, 150),   # o
+                (87, 0, 400),   # w (focused weak EN key)
+                (78, 0, 150),   # n
+            ],
+            text="the quick brown",
+            start_mono=mono + 2500,
+            start_ts=ts + 2500,
+        )
+        write_keytrace_jsonl(iso_kt, today_str, events)
+
+        q_init_cp = str(0xE100 + ord("q"))
+        q_fin_cp = str(0xE200 + ord("q"))
+        c_init_cp = str(0xE100 + ord("c"))
+        c_fin_cp = str(0xE200 + ord("c"))
+
+        # 1) Verify v7 sync includes both physical and role PUA slots
+        status_sync, sync_json = http_get_json(f"{iso_url}/_/sync/keytrace?since=0&migrate=1")
+        assert status_sync == 200 and sync_json.get("syncVersion") == 7, sync_json
+        zh_recs = [r for r in sync_json.get("records", []) if r.get("l") == "zh-sp"]
+        assert len(zh_recs) >= 1, sync_json
+        hist = zh_recs[-1]["h"]
+        for slot_cp in (q_init_cp, q_fin_cp, c_init_cp, c_fin_cp):
+            assert slot_cp in hist, f"Missing slot {slot_cp} in synced histogram: {list(hist.keys())}"
+
+        # 2) Verify /_/keytrace/summary exposes separate weakRoleKeys with independent same-role ranking
+        status_sum, summary_json = http_get_json(f"{iso_url}/_/keytrace/summary?days=14")
+        assert status_sum == 200, summary_json
+        role_keys = summary_json["weakRoleKeys"]["zh-sp"]
+        q_fin = next(r for r in role_keys if r["slotCodePoint"] == int(q_fin_cp))
+        q_init = next(r for r in role_keys if r["slotCodePoint"] == int(q_init_cp))
+        assert q_fin["soundLabel"] == "iu" and q_init["soundLabel"] == "q"
+        assert role_keys.index(q_fin) < role_keys.index(q_init), (q_fin, q_init)
+
+        # 3) Playwright: /keytrace role filter -> drill iu -> / inline role badge & odd-index q words -> /profile dual matrix
+        with open_context(
+            browser,
+            iso_url,
+            settings={"keyboard.language": "zh-sp", "keyboard.layout": "zh-sp"},
+            locale="zh-CN",
+        ) as (_, page, _, _):
+            page.goto(f"{iso_url}/keytrace", wait_until="domcontentloaded")
+            main = page.locator("main")
+            expect(main.locator('[data-role-card="final:q"]')).to_be_visible(timeout=15000)
+            expect(main.locator('[data-role-card="initial:c"]')).to_be_visible(timeout=10000)
+            wait_for_indexeddb_count(page, 2, timeout_ms=10000)
+
+            main.locator('[data-role-filter="initial"]').click()
+            expect(main.locator('[data-role-card="final:q"]')).to_have_count(0)
+            expect(main.locator('[data-role-card="initial:c"]')).to_be_visible()
+
+            main.locator('[data-role-filter="final"]').click()
+            expect(main.locator('[data-role-card="final:q"]')).to_be_visible()
+            expect(main.locator('[data-role-card="initial:c"]')).to_have_count(0)
+
+            # Drill Q final ("iu") -> practice page
+            main.locator('[data-role-card="final:q"] button:has-text("专练 iu")').click()
+            badge = page.locator('[data-shuangpin-role="final"]')
+            expect(badge).to_be_visible(timeout=15000)
+            expect(badge).to_have_attribute("data-shuangpin-sound", "iu")
+
+            # Verify inline roleBadge does not exceed Key tile height and ZH->EN toggle shift stays <= 1.0px
+            badge_check = page.evaluate(
+                """() => {
+                    const b = document.querySelector('[data-shuangpin-role]');
+                    const row = b?.parentElement;
+                    const key = row?.querySelector('span[data-code-point]');
+                    if (!key || !b) return null;
+                    const kr = key.getBoundingClientRect();
+                    const br = b.getBoundingClientRect();
+                    return { keyH: kr.height, badgeH: br.height };
+                }"""
+            )
+            assert badge_check is not None and badge_check["badgeH"] <= badge_check["keyH"] + 0.5, badge_check
+            zh_boxes = measure_practice_boxes(page)
+            ensure_practice_language(page, "en")
+            page.locator('[data-shuangpin-role]').wait_for(state="detached", timeout=10000)
+            en_boxes = measure_practice_boxes(page)
+            delta = max_chrome_delta(zh_boxes, en_boxes)
+            assert delta <= 1.0, f"ZH->EN roleBadge layout shift {delta:.2f}px > 1.0px ({zh_boxes} -> {en_boxes})"
+
+            # Switch back to ZH -> verify inline role badge returns and physical key set stays 26 ASCII keys
+            ensure_practice_language(page, "zh")
+            expect(page.locator('[data-shuangpin-role="final"]')).to_be_visible(timeout=10000)
+
+            # Visit /profile -> verify 23+26 dual-role mastery matrix renders alongside intact 26 physical 58px tiles
+            page.goto(f"{iso_url}/profile", wait_until="domcontentloaded")
+            phys_tiles = read_mastery_tiles(page)
+            assert len(phys_tiles) == 26, f"Expected 26 physical mastery tiles, got {len(phys_tiles)}"
+            expect(page.locator('[data-shuangpin-role-mastery="true"]')).to_be_visible(timeout=15000)
+            expect(page.locator('[data-shuangpin-role-group="initial"] [data-role-slot]')).to_have_count(23)
+            expect(page.locator('[data-shuangpin-role-group="final"] [data-role-slot]')).to_have_count(26)
+
+
 TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [
     ("t1_f1_01_profile_high_error_fast_key_not_green", t1_f1_01_profile_high_error_fast_key_not_green),
     ("t1_f1_02_profile_low_sample_fast_key_not_green", t1_f1_02_profile_low_sample_fast_key_not_green),
@@ -3614,5 +3814,9 @@ TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [
     (
         "t1_f17_01_keytrace_v6_shift_symbols_net_wpm_kspc_and_numbers_isolation",
         t1_f17_01_keytrace_v6_shift_symbols_net_wpm_kspc_and_numbers_isolation,
+    ),
+    (
+        "t1_f18_01_shuangpin_initial_final_role_split_keytrace_drill_and_profile_mastery",
+        t1_f18_01_shuangpin_initial_final_role_split_keytrace_drill_and_profile_mastery,
     ),
 ]

@@ -25,9 +25,9 @@ function makeValidResult(
   })!;
 }
 
-test("migrates v1-v5 KeyTrace records to v6 TextType.KEYTRACE while preserving website practice sessions", async () => {
+test("migrates v1-v6 KeyTrace records to v7 TextType.KEYTRACE while preserving website practice sessions", async () => {
   window.localStorage.clear();
-  window.localStorage.setItem("keybr.keytrace.syncVersion", "5");
+  window.localStorage.setItem("keybr.keytrace.syncVersion", "6");
   window.localStorage.setItem("keybr.keytrace.lastSyncedTs", "1700000010000");
   window.localStorage.setItem(
     "keybr.keytrace.syncedKeys",
@@ -56,7 +56,7 @@ test("migrates v1-v5 KeyTrace records to v6 TextType.KEYTRACE while preserving w
     return new Response(
       JSON.stringify({
         available: true,
-        syncVersion: 6,
+        syncVersion: 7,
         records: [resultToJson(v6KeyTraceZh)],
         latestTs: 1700000020000,
         daysScanned: 2,
@@ -96,7 +96,7 @@ test("migrates v1-v5 KeyTrace records to v6 TextType.KEYTRACE while preserving w
       replaced!.some((r) => r.timeStamp === 1700000010000),
       false,
     );
-    equal(window.localStorage.getItem("keybr.keytrace.syncVersion"), "6");
+    equal(window.localStorage.getItem("keybr.keytrace.syncVersion"), "7");
     equal(
       window.localStorage.getItem("keybr.keytrace.lastSyncedTs"),
       "1700000020000",
@@ -111,9 +111,9 @@ test("migrates v1-v5 KeyTrace records to v6 TextType.KEYTRACE while preserving w
   }
 });
 
-test("uses incremental ?since sync when already on syncVersion 6", async () => {
+test("uses incremental ?since sync when already on syncVersion 7", async () => {
   window.localStorage.clear();
-  window.localStorage.setItem("keybr.keytrace.syncVersion", "6");
+  window.localStorage.setItem("keybr.keytrace.syncVersion", "7");
   window.localStorage.setItem("keybr.keytrace.lastSyncedTs", "1700000020000");
   window.localStorage.setItem(
     "keybr.keytrace.syncedKeys",
@@ -139,7 +139,7 @@ test("uses incremental ?since sync when already on syncVersion 6", async () => {
     return new Response(
       JSON.stringify({
         available: true,
-        syncVersion: 6,
+        syncVersion: 7,
         records: [resultToJson(newerV6)],
         latestTs: nextDayTs,
         daysScanned: 2,
@@ -184,7 +184,7 @@ test("uses incremental ?since sync when already on syncVersion 6", async () => {
 
 test("replaces stale same-day KeyTrace slice with merged full-day record while keeping native lessons", async () => {
   window.localStorage.clear();
-  window.localStorage.setItem("keybr.keytrace.syncVersion", "6");
+  window.localStorage.setItem("keybr.keytrace.syncVersion", "7");
   window.localStorage.setItem("keybr.keytrace.lastSyncedTs", "1700000020000");
   window.localStorage.setItem(
     "keybr.keytrace.syncedKeys",
@@ -210,7 +210,7 @@ test("replaces stale same-day KeyTrace slice with merged full-day record while k
     new Response(
       JSON.stringify({
         available: true,
-        syncVersion: 6,
+        syncVersion: 7,
         records: [resultToJson(mergedToday)],
         latestTs: 1700000040000,
         daysScanned: 1,
@@ -252,7 +252,7 @@ test("replaces stale same-day KeyTrace slice with merged full-day record while k
 
 test("syncs zh-qp records and isolates dedup keys from zh-sp at the same timestamp", async () => {
   window.localStorage.clear();
-  window.localStorage.setItem("keybr.keytrace.syncVersion", "6");
+  window.localStorage.setItem("keybr.keytrace.syncVersion", "7");
   window.localStorage.setItem("keybr.keytrace.lastSyncedTs", "1700000020000");
   window.localStorage.setItem(
     "keybr.keytrace.syncedKeys",
@@ -278,7 +278,7 @@ test("syncs zh-qp records and isolates dedup keys from zh-sp at the same timesta
     new Response(
       JSON.stringify({
         available: true,
-        syncVersion: 6,
+        syncVersion: 7,
         records: [
           resultToJson(existingSp),
           resultToJson(incomingQpSameTs),
@@ -357,7 +357,7 @@ test("migration preserves native zh-qp practice results alongside synced zh-sp a
     new Response(
       JSON.stringify({
         available: true,
-        syncVersion: 6,
+        syncVersion: 7,
         records: [resultToJson(freshKeyTraceSp), resultToJson(freshKeyTraceQp)],
         latestTs: 1700000025000,
         daysScanned: 2,
@@ -420,7 +420,7 @@ test("does not write localStorage sync markers when KeyTrace is unavailable", as
     new Response(
       JSON.stringify({
         available: false,
-        syncVersion: 6,
+        syncVersion: 7,
         records: [],
         latestTs: 0,
         daysScanned: 0,

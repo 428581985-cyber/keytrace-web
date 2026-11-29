@@ -145,6 +145,20 @@ export class LessonKeys implements Iterable<LessonKey> {
     this.#keys.set(codePoint, this.#keys.get(codePoint)!.asFocused());
   }
 
+  clearFocus(): void {
+    for (const [codePoint, key] of this.#keys) {
+      if (key.isFocused) {
+        this.#keys.set(
+          codePoint,
+          new LessonKey({
+            ...key,
+            isFocused: false,
+          }),
+        );
+      }
+    }
+  }
+
   find(codePoint: CodePoint): LessonKey | null {
     return this.#keys.get(codePoint) ?? null;
   }

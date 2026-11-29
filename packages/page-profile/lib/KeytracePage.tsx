@@ -1,5 +1,6 @@
 import {
   isZhLanguage,
+  isZhShuangpinSchemeId,
   KeyboardOptions,
   keyboardProps,
   Layout,
@@ -7,8 +8,14 @@ import {
   setZhScheme,
   switchPracticeLanguage,
   useFormattedNames,
+  type ZhShuangpinSchemeId,
+  type ZhSpRole,
 } from "@keybr/keyboard";
-import { getFocusStorageKeys, switchPracticeMode } from "@keybr/lesson";
+import {
+  formatShuangpinRoleToken,
+  getFocusStorageKeys,
+  switchPracticeMode,
+} from "@keybr/lesson";
 import { useFormatter } from "@keybr/lesson-ui";
 import { Pages, Screen } from "@keybr/pages-shared";
 import { useResults } from "@keybr/result";
@@ -89,11 +96,30 @@ type KeyTraceWeakKey = {
   readonly position?: "initial" | "final" | "both";
 };
 
+type KeyTraceRoleWeakKey = {
+  readonly letter: string;
+  readonly key: string;
+  readonly codePoint: number;
+  readonly slotCodePoint: number;
+  readonly role: ZhSpRole;
+  readonly soundLabel: string;
+  readonly hits: number;
+  readonly misses: number;
+  readonly errorRate: number;
+  readonly medianIkiMs: number;
+  readonly avgIkiMs?: number;
+  readonly wpm: number;
+  readonly samples: number;
+  readonly relativeSlowness?: number;
+  readonly trainingWeight?: number;
+};
+
 type KeyTraceLayoutId =
   "zh-sp" | "zh-sp-zrm" | "zh-sp-ms" | "zh-sp-sg" | "zh-qp" | "en-us";
 
 type ZhKeyTraceLayoutId = Exclude<KeyTraceLayoutId, "en-us">;
 type WeakKeyLangTab = "zh" | "en" | "symbols";
+type RoleFilterMode = "all" | "initial" | "final";
 
 const ZH_LAYOUT_IDS: readonly ZhKeyTraceLayoutId[] = [
   "zh-sp",
@@ -142,6 +168,12 @@ type KeyTraceDashboardData = {
     readonly "zh-qp": readonly KeyTraceWeakKey[];
     readonly "en-us": readonly KeyTraceWeakKey[];
     readonly "symbols"?: readonly KeyTraceWeakKey[];
+  };
+  readonly weakRoleKeys?: {
+    readonly "zh-sp"?: readonly KeyTraceRoleWeakKey[];
+    readonly "zh-sp-zrm"?: readonly KeyTraceRoleWeakKey[];
+    readonly "zh-sp-ms"?: readonly KeyTraceRoleWeakKey[];
+    readonly "zh-sp-sg"?: readonly KeyTraceRoleWeakKey[];
   };
   readonly recentCorrections: readonly KeyTraceCorrectionItem[];
   readonly recentCommits: readonly KeyTraceCommitItem[];
@@ -417,10 +449,45 @@ export function KeytracePage({
         updateSettings(next);
       }
     }
-    const { lockedKey, drillKey } = getFocusStorageKeys(targetLayoutId);
+    const { lockedKey, drillKey, lockedRoleKey, drillRoleKey } =
+      getFocusStorageKeys(targetLayoutId);
     try {
       window.localStorage.setItem(lockedKey, letter.toLowerCase());
       window.localStorage.setItem(drillKey, letter.toLowerCase());
+      window.localStorage.removeItem(lockedRoleKey);
+      window.localStorage.removeItem(drillRoleKey);
+    } catch {
+      // Ignore storage errors.
+    }
+    navigateToPractice();
+  };
+
+  const handlePracticeRole = (
+    roleKey: KeyTraceRoleWeakKey,
+    target: ZhShuangpinSchemeId,
+  ) => {
+    const currentOptions = KeyboardOptions.from(settings);
+    const targetLayout = Layout.ALL.get(target, activeZhLayout);
+    const targetLayoutId = targetLayout.id;
+    let next = setZhScheme(settings, targetLayout);
+    if (!isZhLanguage(KeyboardOptions.from(next).language)) {
+      next = switchPracticeLanguage(next, "zh");
+    }
+    if (
+      next !== settings &&
+      (currentOptions.language.id !== targetLayout.language.id ||
+        currentOptions.layout.id !== targetLayout.id)
+    ) {
+      updateSettings(next);
+    }
+    const { lockedKey, drillKey, lockedRoleKey, drillRoleKey } =
+      getFocusStorageKeys(targetLayoutId);
+    const token = formatShuangpinRoleToken(roleKey.key, roleKey.role);
+    try {
+      window.localStorage.setItem(lockedKey, roleKey.key.toLowerCase());
+      window.localStorage.setItem(drillKey, roleKey.key.toLowerCase());
+      window.localStorage.setItem(lockedRoleKey, token);
+      window.localStorage.setItem(drillRoleKey, token);
     } catch {
       // Ignore storage errors.
     }
@@ -560,12 +627,14 @@ export function KeytracePage({
 
               <WeakKeysSection
                 weakKeys={data.weakKeys}
+                weakRoleKeys={data.weakRoleKeys}
                 keyTab={keyTab}
                 activeZhLayoutId={activeZhLayoutId}
                 activeZhSchemeName={formatZhSchemeName(activeZhLayout)}
                 formatZhSchemeName={formatZhSchemeName}
                 onTabChange={handleTabChange}
                 onPractice={handlePracticeKey}
+                onPracticeRole={handlePracticeRole}
                 isZhLocale={isZhLocale}
               />
 
@@ -761,15 +830,18 @@ function DailyChartSection({
 
 function WeakKeysSection({
   weakKeys,
+  weakRoleKeys,
   keyTab,
   activeZhLayoutId,
   activeZhSchemeName,
   formatZhSchemeName,
   onTabChange,
   onPractice,
+  onPracticeRole,
   isZhLocale,
 }: {
   readonly weakKeys: KeyTraceDashboardData["weakKeys"];
+  readonly weakRoleKeys?: KeyTraceDashboardData["weakRoleKeys"];
   readonly keyTab: WeakKeyLangTab;
   readonly activeZhLayoutId: ZhKeyTraceLayoutId;
   readonly activeZhSchemeName: string;
@@ -779,18 +851,40 @@ function WeakKeysSection({
     letter: string,
     target: KeyTraceLayoutId | "symbols",
   ) => void;
+  readonly onPracticeRole: (
+    roleKey: KeyTraceRoleWeakKey,
+    target: ZhShuangpinSchemeId,
+  ) => void;
   readonly isZhLocale: boolean;
 }): ReactNode {
+  const [roleFilter, setRoleFilter] = useState<RoleFilterMode>("all");
   const t = (zh: string, en: string) => (isZhLocale ? zh : en);
   const activeLayoutId: KeyTraceLayoutId =
     keyTab === "en" ? "en-us" : activeZhLayoutId;
   const drillTarget: KeyTraceLayoutId | "symbols" =
     keyTab === "symbols" ? "symbols" : activeLayoutId;
+  const spSchemeId = isZhShuangpinSchemeId(activeLayoutId)
+    ? activeLayoutId
+    : null;
+  const roleListAll =
+    keyTab === "zh" && spSchemeId != null
+      ? (weakRoleKeys?.[spSchemeId] ?? [])
+      : [];
+  const showRoleSplit = roleListAll.length > 0;
+  const roleList = showRoleSplit
+    ? (roleFilter === "all"
+        ? roleListAll
+        : roleListAll.filter((r) => r.role === roleFilter)
+      ).slice(0, 12)
+    : [];
   const list =
     keyTab === "symbols"
       ? (weakKeys.symbols ?? []).slice(0, 12)
       : (weakKeys[activeLayoutId] ?? []).slice(0, 12);
   const boostedKeys = list
+    .filter((k) => (k.trainingWeight ?? 1) > 1.05)
+    .slice(0, 3);
+  const boostedRoleKeys = roleList
     .filter((k) => (k.trainingWeight ?? 1) > 1.05)
     .slice(0, 3);
   const fallbackZhEntry =
@@ -850,19 +944,153 @@ function WeakKeysSection({
         )}
       </div>
 
-      <div className={styles.impactStrip}>
-        {boostedKeys.length > 0
-          ? t(
-              `当前训练加权 Top：${boostedKeys.map((k) => `${k.letter} (${(k.trainingWeight ?? 1).toFixed(1)}×)`).join(" · ")} — 练习时自动提高出现概率；数字 0–9 保持纯网页统计`,
-              `Active drill boost: ${boostedKeys.map((k) => `${k.letter} (${(k.trainingWeight ?? 1).toFixed(1)}×)`).join(" · ")} — boosts lesson sampling automatically; digits 0–9 stay web-only`,
-            )
-          : t(
-              "练习时会按弱键相对耗时与错率自动提高抽样权重；数字 0–9 不导入，保持纯网页练习",
-              "Lesson sampling automatically weights weaker keys by relative latency & error rate; digits 0–9 stay web-only",
+      {showRoleSplit && (
+        <div className={styles.roleFilterRow}>
+          <button
+            type="button"
+            data-role-filter="all"
+            className={clsx(
+              styles.roleFilterButton,
+              roleFilter === "all" && styles.roleFilterButtonActive,
             )}
+            onClick={() => setRoleFilter("all")}
+          >
+            {t("全部编码", "All Slots")}
+          </button>
+          <button
+            type="button"
+            data-role-filter="initial"
+            className={clsx(
+              styles.roleFilterButton,
+              roleFilter === "initial" && styles.roleFilterButtonActive,
+            )}
+            onClick={() => setRoleFilter("initial")}
+          >
+            {t("声母位", "Initials")}
+          </button>
+          <button
+            type="button"
+            data-role-filter="final"
+            className={clsx(
+              styles.roleFilterButton,
+              roleFilter === "final" && styles.roleFilterButtonActive,
+            )}
+            onClick={() => setRoleFilter("final")}
+          >
+            {t("韵母位", "Finals")}
+          </button>
+        </div>
+      )}
+
+      <div className={styles.impactStrip}>
+        {showRoleSplit
+          ? boostedRoleKeys.length > 0
+            ? t(
+                `当前双拼声韵加权 Top：${boostedRoleKeys.map((k) => `${k.letter} ${k.role === "initial" ? "声" : "韵"}·${k.soundLabel} (${(k.trainingWeight ?? 1).toFixed(1)}×)`).join(" · ")} — 练习按声母/韵母位置独立加权抽词；数字 0–9 保持纯网页统计`,
+                `Active Shuangpin role boost: ${boostedRoleKeys.map((k) => `${k.letter} ${k.role === "initial" ? "Init" : "Fin"}·${k.soundLabel} (${(k.trainingWeight ?? 1).toFixed(1)}×)`).join(" · ")} — role-aware word sampling; digits 0–9 stay web-only`,
+              )
+            : t(
+                "双拼声母位与韵母位按各自同位中位数独立评分与按位抽词；数字 0–9 不导入，保持纯网页练习",
+                "Shuangpin initials and finals are scored against same-role peer medians and weighted positionally; digits 0–9 stay web-only",
+              )
+          : boostedKeys.length > 0
+            ? t(
+                `当前训练加权 Top：${boostedKeys.map((k) => `${k.letter} (${(k.trainingWeight ?? 1).toFixed(1)}×)`).join(" · ")} — 练习时自动提高出现概率；数字 0–9 保持纯网页统计`,
+                `Active drill boost: ${boostedKeys.map((k) => `${k.letter} (${(k.trainingWeight ?? 1).toFixed(1)}×)`).join(" · ")} — boosts lesson sampling automatically; digits 0–9 stay web-only`,
+              )
+            : t(
+                "练习时会按弱键相对耗时与错率自动提高抽样权重；数字 0–9 不导入，保持纯网页练习",
+                "Lesson sampling automatically weights weaker keys by relative latency & error rate; digits 0–9 stay web-only",
+              )}
       </div>
 
-      {list.length === 0 ? (
+      {showRoleSplit ? (
+        roleList.length === 0 ? (
+          <Para className={styles.emptyNote}>
+            {t("该筛选下暂无双拼键位样本。", "No Shuangpin role samples.")}
+          </Para>
+        ) : (
+          <div className={styles.keyGrid}>
+            {roleList.map((k) => {
+              const meanIki = k.avgIkiMs ?? k.medianIkiMs;
+              const highErr =
+                k.errorRate >= 0.08 ||
+                meanIki >= 320 ||
+                (k.relativeSlowness ?? 1) >= 1.25;
+              const roleText =
+                k.role === "initial"
+                  ? t(`声 · ${k.soundLabel}`, `Init · ${k.soundLabel}`)
+                  : t(`韵 · ${k.soundLabel}`, `Fin · ${k.soundLabel}`);
+              return (
+                <div
+                  key={k.slotCodePoint}
+                  className={styles.keyCard}
+                  data-role-card={`${k.role}:${k.key}`}
+                >
+                  <div className={styles.keyCardTop}>
+                    <span
+                      className={clsx(
+                        styles.keyTile,
+                        highErr ? styles.keyTileSlow : styles.keyTileWarn,
+                      )}
+                    >
+                      {k.letter}
+                    </span>
+                    <div className={styles.keyPrimary}>
+                      <div className={styles.keyErrRow}>
+                        <span
+                          className={clsx(
+                            styles.posBadge,
+                            k.role === "initial"
+                              ? styles.roleBadgeInitial
+                              : styles.roleBadgeFinal,
+                          )}
+                        >
+                          {roleText}
+                        </span>
+                        <span className={styles.keyErrRate}>
+                          {t("错率", "Err")} {formatPct(k.errorRate)}
+                        </span>
+                      </div>
+                      <span className={styles.keyHits}>
+                        {k.misses} / {k.hits} {t("键", "keys")}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.drillButton}
+                      title={t(
+                        `专练双拼${k.role === "initial" ? "声母" : "韵母"} ${k.letter} (${k.soundLabel})`,
+                        `Drill ${k.role} ${k.letter} (${k.soundLabel})`,
+                      )}
+                      onClick={() => onPracticeRole(k, spSchemeId!)}
+                    >
+                      <Icon shape={mdiKeyboardOutline} />
+                      <span>
+                        {t(`专练 ${k.soundLabel}`, `Drill ${k.soundLabel}`)}
+                      </span>
+                    </button>
+                  </div>
+                  <div className={styles.keyCardBottom}>
+                    <span>
+                      {t("均耗时", "Mean")} {meanIki} ms
+                    </span>
+                    <span>
+                      {t("同位慢", "Peer")}{" "}
+                      {(k.relativeSlowness ?? 1).toFixed(2)}×
+                    </span>
+                    {k.trainingWeight != null && k.trainingWeight > 1.05 && (
+                      <span className={styles.weightBadge}>
+                        {t("抽样", "Weight")} {k.trainingWeight.toFixed(1)}×
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : list.length === 0 ? (
         <Para className={styles.emptyNote}>
           {fallbackZhEntry != null
             ? t(

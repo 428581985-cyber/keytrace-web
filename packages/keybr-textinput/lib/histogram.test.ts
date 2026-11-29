@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { encodeShuangpinSlotCodePoint } from "@keybr/keyboard";
 import { deepEqual, equal, isFalse, isTrue } from "rich-assert";
 import { Histogram } from "./histogram.ts";
 
@@ -111,4 +112,76 @@ test("validate histogram", () => {
       { codePoint: C, hitCount: 10, missCount: 10, timeToType: 0 },
     ]).validate(),
   );
+});
+
+test("shuangpin role slot samples do not inflate complexity", () => {
+  const Q = "q".codePointAt(0)!;
+  const U = "u".codePointAt(0)!;
+  const J = "j".codePointAt(0)!;
+  const histogram = Histogram.from([
+    {
+      timeStamp: 100,
+      codePoint: Q,
+      timeToType: 150,
+      typo: false,
+      zhSpRole: "initial",
+    },
+    {
+      timeStamp: 250,
+      codePoint: U,
+      timeToType: 200,
+      typo: false,
+      zhSpRole: "final",
+    },
+    {
+      timeStamp: 400,
+      codePoint: J,
+      timeToType: 180,
+      typo: false,
+      zhSpRole: "initial",
+    },
+    {
+      timeStamp: 700,
+      codePoint: Q,
+      timeToType: 450,
+      typo: true,
+      zhSpRole: "final",
+    },
+  ]);
+
+  // Only 3 distinct physical keys (q, u, j) even with 4 role slot samples.
+  equal(histogram.complexity, 3);
+  isTrue(histogram.validate());
+  deepEqual(histogram.get(encodeShuangpinSlotCodePoint(Q, "initial")), {
+    codePoint: encodeShuangpinSlotCodePoint(Q, "initial"),
+    hitCount: 1,
+    missCount: 0,
+    timeToType: 150,
+  });
+  deepEqual(histogram.get(encodeShuangpinSlotCodePoint(Q, "final")), {
+    codePoint: encodeShuangpinSlotCodePoint(Q, "final"),
+    hitCount: 1,
+    missCount: 1,
+    timeToType: 0,
+  });
+
+  // Fewer than 3 physical keys still fails validation despite 4 total samples (2 physical + 2 PUA).
+  const onlyTwoPhysical = Histogram.from([
+    {
+      timeStamp: 100,
+      codePoint: Q,
+      timeToType: 150,
+      typo: false,
+      zhSpRole: "initial",
+    },
+    {
+      timeStamp: 250,
+      codePoint: U,
+      timeToType: 200,
+      typo: false,
+      zhSpRole: "final",
+    },
+  ]);
+  equal(onlyTwoPhysical.complexity, 2);
+  isFalse(onlyTwoPhysical.validate());
 });

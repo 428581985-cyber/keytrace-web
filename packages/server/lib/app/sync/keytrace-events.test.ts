@@ -10,6 +10,7 @@ import { Application } from "@fastr/core";
 import { Container } from "@fastr/invert";
 import { Router } from "@fastr/middleware-router";
 import { HighScoresFactory } from "@keybr/highscores";
+import { encodeShuangpinSlotCodePoint } from "@keybr/keyboard";
 import { Result, TextType } from "@keybr/result";
 import { resultFromJson } from "@keybr/result-io";
 import { UserDataFactory } from "@keybr/result-userdata";
@@ -88,7 +89,7 @@ test("missing events directory returns empty result gracefully", async () => {
   const data = await readKeyTraceSyncData({ eventsDir: missingDir });
   deepEqual(data, {
     available: false,
-    syncVersion: 6,
+    syncVersion: 7,
     records: [],
     latestTs: 0,
     daysScanned: 0,
@@ -196,7 +197,7 @@ test("reads .jsonl and .jsonl.gz into valid zh-sp and en-us Result JSON", async 
     const data = await readKeyTraceSyncData({ eventsDir: dir });
 
     equal(data.available, true);
-    equal(data.syncVersion, 6);
+    equal(data.syncVersion, 7);
     equal(data.daysScanned, 2);
     equal(data.records.length, 2);
     equal(data.latestTs, 1700086405000);
@@ -363,7 +364,7 @@ test("GET /_/sync/keytrace endpoint responds without auth and supports since que
       daysScanned: number;
     }>();
     equal(body1.available, true);
-    equal(body1.syncVersion, 6);
+    equal(body1.syncVersion, 7);
     equal(body1.records.length, 1);
     equal(body1.latestTs, 5000);
     equal(body1.daysScanned, 1);
@@ -635,7 +636,7 @@ test("migrate=1 endpoint returns commitKeys covering legacy commits", async () =
       commitKeys: string[];
     }>();
     equal(body.available, true);
-    equal(body.syncVersion, 6);
+    equal(body.syncVersion, 7);
     equal(body.records.length, 1);
     equal(body.records[0].m, "keytrace");
     isTrue(body.commitKeys.includes("en-us:10"));
@@ -1537,7 +1538,7 @@ test("KEYTRACE_ENABLED=false disables FS scans and returns available: false from
     });
     deepEqual(syncDirect, {
       available: false,
-      syncVersion: 6,
+      syncVersion: 7,
       records: [],
       latestTs: 0,
       daysScanned: 0,
@@ -1568,7 +1569,7 @@ test("KEYTRACE_ENABLED=false disables FS scans and returns available: false from
       commitKeys: string[];
     }>();
     equal(syncBody.available, false);
-    equal(syncBody.syncVersion, 6);
+    equal(syncBody.syncVersion, 7);
     equal(syncBody.records.length, 0);
     equal(syncBody.daysScanned, 0);
     deepEqual(syncBody.commitKeys, []);
@@ -1624,7 +1625,7 @@ test("migrate=1 includes layout-specific commitKeys for zh-qp v2 -> v3 migration
       includeCommitKeys: true,
     });
     equal(data.available, true);
-    equal(data.syncVersion, 6);
+    equal(data.syncVersion, 7);
     equal(data.records.length, 1);
     equal(data.records[0].l, "zh-qp");
     equal(data.records[0].m, "keytrace");
@@ -1669,7 +1670,7 @@ test("counts honest wall-clock activeMs across typos/BS/spaces <=2000ms while dr
     await writeFile(join(dir, "2026-11-27.jsonl"), jsonl(lines), "utf8");
 
     const sync = await readKeyTraceSyncData({ eventsDir: dir });
-    equal(sync.syncVersion, 6);
+    equal(sync.syncVersion, 7);
     equal(sync.records.length, 1);
     const rec = sync.records[0];
     equal(rec.n, 10);
@@ -2281,6 +2282,123 @@ test("uses Bayesian shrinkage and Winsorized mean in weakKeys ranking without pe
     equal(bKey.trainingWeight, 1);
     // 'a' and 'b' tie on frictionScore=0 & avgIkiMs=150 -> tie-broken by hits desc ('a' 12 > 'b' 2)
     isTrue(en.indexOf(aKey) < en.indexOf(bKey));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("aligns Shuangpin roles via Hanzi text to separate Q initial (qu) vs final (iu) into PUA slots and weakRoleKeys", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "keytrace-zhsp-roles-"));
+  try {
+    const lines: Record<string, unknown>[] = [
+      {
+        v: 1,
+        ts: 1700000000100,
+        mono: 10,
+        ev: "meta",
+        exe: "keytrace",
+        text: "ime=shuangpin/xiaohe",
+      },
+    ];
+    let mono = 100;
+    let ts = 1700000001000;
+    const emitWord = (
+      text: string,
+      strokes: readonly [number, number][],
+      typoAt?: { index: number; wrongVk: number },
+    ) => {
+      let keys = 0;
+      strokes.forEach(([vk, gap], i) => {
+        mono += gap;
+        ts += gap;
+        if (typoAt != null && typoAt.index === i) {
+          lines.push(kd(typoAt.wrongVk, mono, ts, { sid: "r1" }));
+          mono += 120;
+          ts += 120;
+          lines.push(kd(8, mono, ts, { sid: "r1" }));
+          mono += 120;
+          ts += 120;
+          keys += 2;
+        }
+        lines.push(kd(vk, mono, ts, { sid: "r1" }));
+        keys += 1;
+      });
+      mono += 50;
+      ts += 50;
+      lines.push(commit(text, keys, mono, ts, { sid: "r1" }));
+      mono += 2200; // Clean P-burst boundary between commits
+      ts += 2200;
+    };
+
+    // Fast Q as initial ("不去" -> buqu: u after q gives q initial at index 2 timed 100ms!)
+    for (let i = 0; i < 4; i += 1) {
+      emitWord("不去", [
+        [66, 100], // b initial
+        [85, 110], // u final
+        [81, 100], // q initial (timed 100ms!)
+        [85, 110], // u final
+      ]);
+    }
+    // Slow & error-prone Q as final ("就" -> jq), plus odd leftover fragment that must be ignored by role stats
+    for (let i = 0; i < 4; i += 1) {
+      emitWord(
+        "就",
+        [
+          [74, 110], // j initial (fast)
+          [81, 480], // q final (2x clean 480ms + 2x corrected 480+120+120=720ms -> mean 600ms!)
+        ],
+        i < 2 ? { index: 1, wrongVk: 87 } : undefined,
+      );
+    }
+    // Odd unaligned fragment commit -> physical stats recorded, role stats skipped
+    emitWord("啊", [
+      [81, 100], // q (unaligned 1-key stack before space)
+      [32, 100],
+      [65, 100],
+      [65, 100],
+    ]);
+
+    await writeFile(join(dir, "2026-11-29.jsonl"), jsonl(lines), "utf8");
+
+    const sync = await readKeyTraceSyncData({ eventsDir: dir });
+    equal(sync.syncVersion, 7);
+    equal(sync.records.length, 1);
+    const rec = sync.records[0];
+    const qCp = "q".codePointAt(0)!;
+    const qInitCp = encodeShuangpinSlotCodePoint(qCp, "initial");
+    const qFinCp = encodeShuangpinSlotCodePoint(qCp, "final");
+    // Physical stats include all commits without double-counting length/errors.
+    equal(rec.h[qCp].h, 9);
+    equal(rec.e, 2);
+    // Role stats cleanly separate Q initial (4 hits, 0 misses, 100ms) vs Q final (4 hits, 2 misses, 600ms)!
+    equal(rec.h[qInitCp].h, 4);
+    equal(rec.h[qInitCp].m, 0);
+    equal(rec.h[qInitCp].t, 100);
+    equal(rec.h[qFinCp].h, 4);
+    equal(rec.h[qFinCp].m, 2);
+    equal(rec.h[qFinCp].t, 600);
+
+    const dash = await readKeyTraceDashboard({ eventsDir: dir, days: 7 });
+    const roles = dash.weakRoleKeys["zh-sp"];
+    const qFinRole = roles.find((r) => r.slotCodePoint === qFinCp)!;
+    const qInitRole = roles.find((r) => r.slotCodePoint === qInitCp)!;
+    isNotNull(qFinRole);
+    isNotNull(qInitRole);
+    equal(qFinRole.role, "final");
+    equal(qFinRole.soundLabel, "iu");
+    equal(qFinRole.misses, 2);
+    equal(qFinRole.avgIkiMs, 600);
+    equal(qInitRole.role, "initial");
+    equal(qInitRole.soundLabel, "q");
+    equal(qInitRole.misses, 0);
+    equal(qInitRole.avgIkiMs, 100);
+    // Final Q (iu) ranks strictly ahead of Initial Q (q) despite sharing the same physical Q key!
+    isTrue(roles.indexOf(qFinRole) < roles.indexOf(qInitRole));
+    // Zero-initial 'a' at even position MUST NOT appear in consonant initial slots.
+    equal(
+      roles.some((r) => r.role === "initial" && r.key === "a"),
+      false,
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

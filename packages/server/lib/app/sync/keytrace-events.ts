@@ -3,12 +3,24 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { Layout } from "@keybr/keyboard";
+import {
+  decodeShuangpinSlotCodePoint,
+  encodePinyinSyllable,
+  encodeShuangpinSlotCodePoint,
+  getShuangpinRoleSoundLabel,
+  isConsonantInitialKey,
+  isZhShuangpinSchemeId,
+  Layout,
+  type ZhShuangpinSchemeId,
+  type ZhSpRole,
+} from "@keybr/keyboard";
 import { Result, TextType } from "@keybr/result";
 import { type ResultJson, resultToJson } from "@keybr/result-io";
 import { Histogram, type Sample } from "@keybr/textinput";
+import { pinyin } from "pinyin-pro";
 
 const DAY_FILE_RE = /^(\d{4}-\d{2}-\d{2})\.jsonl(\.gz)?$/;
+const HANZI_RUN_RE = /[\u3400-\u9fff]+/g;
 const PUA_RE = /[\uE000-\uF8FF]/g;
 const ZERO_WIDTH_RE = /[\u200B-\u200D\uFEFF]/g;
 const CJK_RE = /[\u3400-\u9fff]/;
@@ -17,7 +29,7 @@ const ASCII_SYMBOL_RE = /[!@#$%^&*()\-_=+[\]{}\\|;:'",.<>/?`~]/;
 const INTERNAL_APOS_TOKEN_RE = /[a-z]+(?:'[a-z]+)+/gi;
 const ENGLISH_CONTRACTION_SUFFIX_RE = /^(?:s|t|m|d|re|ve|ll)$/i;
 
-const SYNC_VERSION = 6;
+const SYNC_VERSION = 7;
 const KD_BUFFER_LIMIT = 60;
 const MAX_BURST_GAP_MS = 2000;
 const MAX_CORRECTION_MS = 4000;
@@ -146,6 +158,24 @@ export type KeyTraceWeakKey = {
   readonly position?: "initial" | "final" | "both";
 };
 
+export type KeyTraceRoleWeakKey = {
+  readonly letter: string;
+  readonly key: string;
+  readonly codePoint: number;
+  readonly slotCodePoint: number;
+  readonly role: ZhSpRole;
+  readonly soundLabel: string;
+  readonly hits: number;
+  readonly misses: number;
+  readonly errorRate: number;
+  readonly medianIkiMs: number;
+  readonly avgIkiMs: number;
+  readonly wpm: number;
+  readonly samples: number;
+  readonly relativeSlowness: number;
+  readonly trainingWeight: number;
+};
+
 export type KeyTraceLayoutId =
   "zh-sp" | "zh-sp-zrm" | "zh-sp-ms" | "zh-sp-sg" | "zh-qp" | "en-us";
 
@@ -190,6 +220,12 @@ export type KeyTraceDashboardData = {
     readonly "zh-qp": readonly KeyTraceWeakKey[];
     readonly "en-us": readonly KeyTraceWeakKey[];
     readonly "symbols": readonly KeyTraceWeakKey[];
+  };
+  readonly weakRoleKeys: {
+    readonly "zh-sp": readonly KeyTraceRoleWeakKey[];
+    readonly "zh-sp-zrm": readonly KeyTraceRoleWeakKey[];
+    readonly "zh-sp-ms": readonly KeyTraceRoleWeakKey[];
+    readonly "zh-sp-sg": readonly KeyTraceRoleWeakKey[];
   };
   readonly recentCorrections: readonly KeyTraceCorrectionItem[];
   readonly recentCommits: readonly KeyTraceCommitItem[];
@@ -237,6 +273,7 @@ type DayBucket = {
   errors: number;
   activeMs: number;
   readonly keys: Map<number, KeyAccumulator>;
+  readonly roleKeys: Map<number, KeyAccumulator>;
 };
 
 type ImeTimelineEntry = {
@@ -525,6 +562,7 @@ export async function readKeyTraceSyncData(options?: {
         undefined,
         currentSessionKey,
         carryBySessionBucket,
+        prepared.cleanText,
       );
     }
   }
@@ -540,6 +578,14 @@ export async function readKeyTraceSyncData(options?: {
         hitCount: stat.hitCount,
         missCount: stat.missCount,
         timeToType: computeWinsorizedMeanIki(stat.ikiSamples),
+      });
+    }
+    for (const [slotCp, roleStat] of bucket.roleKeys) {
+      samples.push({
+        codePoint: slotCp,
+        hitCount: roleStat.hitCount,
+        missCount: roleStat.missCount,
+        timeToType: computeWinsorizedMeanIki(roleStat.ikiSamples),
       });
     }
     const result = new Result(
@@ -909,6 +955,117 @@ function toEligibleCodePoint(
   return null;
 }
 
+const MAX_HANZI_CACHE = 4096;
+const hanziCodeCache = new Map<string, string>();
+
+function normalizePinyinForShuangpin(raw: string): string {
+  const clean = raw
+    .toLowerCase()
+    .replaceAll("ü", "v")
+    .replace(/[^a-z]/g, "");
+  if (clean === "lue") {
+    return "lve";
+  }
+  if (clean === "nue") {
+    return "nve";
+  }
+  if (/^[jqxy]v/.test(clean)) {
+    return `${clean[0]}u${clean.slice(2)}`;
+  }
+  return clean;
+}
+
+function encodeHanziRunForScheme(
+  run: string,
+  schemeId: ZhShuangpinSchemeId,
+): string {
+  const cacheKey = `${schemeId}\0${run}`;
+  const cached = hanziCodeCache.get(cacheKey);
+  if (cached != null) {
+    return cached;
+  }
+  const syllables = pinyin(run, {
+    toneType: "none",
+    type: "array",
+    v: true,
+  });
+  let out = "";
+  for (const s of syllables) {
+    const code = encodePinyinSyllable(normalizePinyinForShuangpin(s), schemeId);
+    if (code.length === 2) {
+      out += code;
+    }
+  }
+  if (hanziCodeCache.size >= MAX_HANZI_CACHE) {
+    hanziCodeCache.clear();
+  }
+  hanziCodeCache.set(cacheKey, out);
+  return out;
+}
+
+function encodeCleanTextHanzi(
+  cleanText: string,
+  schemeId: ZhShuangpinSchemeId,
+): string {
+  const runs = cleanText.match(HANZI_RUN_RE);
+  if (runs == null) {
+    return "";
+  }
+  let out = "";
+  for (const run of runs) {
+    out += encodeHanziRunForScheme(run, schemeId);
+  }
+  return out;
+}
+
+function resolveShuangpinStackRoles(
+  stack: readonly WordEntry[],
+  expectedCode: string,
+  cursor: number,
+): { readonly roles: readonly ZhPos[]; readonly nextCursor: number } {
+  if (stack.length === 0) {
+    return { roles: [], nextCursor: cursor };
+  }
+  const str = stack.map((e) => String.fromCodePoint(e.cp)).join("");
+  if (expectedCode.length >= str.length && str.length >= 2) {
+    let idx = expectedCode.indexOf(str, cursor);
+    if (idx < 0 && cursor > 0) {
+      idx = expectedCode.indexOf(str);
+    }
+    if (idx >= 0) {
+      const roles = stack.map((_, k): ZhPos =>
+        (idx + k) % 2 === 0 ? "initial" : "final",
+      );
+      return { roles, nextCursor: idx + str.length };
+    }
+  }
+  // Pure-initials Jianpin shortcut: only attribute initials when the entire sequence aligns with initials.
+  if (expectedCode.length >= str.length * 2 && str.length >= 2) {
+    let initials = "";
+    for (let i = 0; i < expectedCode.length; i += 2) {
+      initials += expectedCode[i];
+    }
+    if (initials.includes(str)) {
+      return {
+        roles: stack.map((): ZhPos => "initial"),
+        nextCursor: cursor,
+      };
+    }
+  }
+  // Even-length fallback (polyphones / fuzzy pinyin): alternate initial/final safely.
+  if (str.length >= 2 && str.length % 2 === 0) {
+    return {
+      roles: stack.map((_, k): ZhPos => (k % 2 === 0 ? "initial" : "final")),
+      nextCursor: cursor,
+    };
+  }
+  // Unaligned odd fragment: exclude from role stats while preserving physical key stats.
+  return {
+    roles: stack.map((): ZhPos => null),
+    nextCursor: cursor,
+  };
+}
+
 function accumulateCommit(
   buckets: Map<string, DayBucket>,
   day: string,
@@ -918,6 +1075,7 @@ function accumulateCommit(
   onCorrection?: (wrongCp: number | null, rightCp: number) => void,
   sessionKey?: string | null,
   carryBySessionBucket?: Map<string, CommitCarryState>,
+  cleanText?: string,
 ): void {
   const bucketKey = `${day}:${layoutId}`;
   const carryKey = `${sessionKey ?? ""}\0${bucketKey}`;
@@ -937,11 +1095,19 @@ function accumulateCommit(
       errors: 0,
       activeMs: 0,
       keys: new Map(),
+      roleKeys: new Map(),
     };
     buckets.set(bucketKey, bucket);
   } else if (ts > bucket.lastTs) {
     bucket.lastTs = ts;
   }
+
+  const isSpScheme = isZhShuangpinSchemeId(layoutId);
+  const expectedCode =
+    isSpScheme && cleanText != null
+      ? encodeCleanTextHanzi(cleanText, layoutId)
+      : "";
+  let alignCursor = 0;
 
   let stack: WordEntry[] = [];
   let lastMono: number | null = prevCarry?.lastMono ?? null;
@@ -962,7 +1128,19 @@ function accumulateCommit(
   };
 
   const flushStack = (): void => {
-    for (const entry of stack) {
+    let alignedRoles: readonly ZhPos[] | null = null;
+    if (isSpScheme) {
+      const aligned = resolveShuangpinStackRoles(
+        stack,
+        expectedCode,
+        alignCursor,
+      );
+      alignedRoles = aligned.roles;
+      alignCursor = aligned.nextCursor;
+    }
+    for (let k = 0; k < stack.length; k += 1) {
+      const entry = stack[k];
+      const alignedRole = alignedRoles != null ? alignedRoles[k] : entry.zhPos;
       const stat = getOrCreateKeyStat(bucket, entry.cp);
       stat.hitCount += 1;
       bucket.length += 1;
@@ -978,14 +1156,34 @@ function accumulateCommit(
       }
       if (entry.iki != null) {
         stat.ikiSamples.push(entry.iki);
-        if (entry.zhPos === "initial") {
+        if (alignedRole === "initial") {
           stat.initialSamples.push(entry.iki);
-        } else if (entry.zhPos === "final") {
+        } else if (alignedRole === "final") {
           stat.finalSamples.push(entry.iki);
         }
         if (!entry.isCorrected) {
           bucket.fluentKeys += 1;
           bucket.fluentMs += entry.iki;
+        }
+      }
+      if (isSpScheme && alignedRole != null) {
+        const ch = String.fromCodePoint(entry.cp);
+        const validRole =
+          alignedRole === "initial"
+            ? isConsonantInitialKey(ch, layoutId)
+            : getShuangpinRoleSoundLabel(layoutId, ch, "final") != null;
+        if (validRole) {
+          const roleStat = getOrCreateRoleKeyStat(
+            bucket,
+            encodeShuangpinSlotCodePoint(entry.cp, alignedRole),
+          );
+          roleStat.hitCount += 1;
+          if (entry.isCorrected) {
+            roleStat.missCount += 1;
+          }
+          if (entry.iki != null) {
+            roleStat.ikiSamples.push(entry.iki);
+          }
         }
       }
     }
@@ -1150,6 +1348,24 @@ function getOrCreateKeyStat(
       finalSamples: [],
     };
     bucket.keys.set(codePoint, stat);
+  }
+  return stat;
+}
+
+function getOrCreateRoleKeyStat(
+  bucket: DayBucket,
+  slotCodePoint: number,
+): KeyAccumulator {
+  let stat = bucket.roleKeys.get(slotCodePoint);
+  if (stat == null) {
+    stat = {
+      hitCount: 0,
+      missCount: 0,
+      ikiSamples: [],
+      initialSamples: [],
+      finalSamples: [],
+    };
+    bucket.roleKeys.set(slotCodePoint, stat);
   }
   return stat;
 }
@@ -1587,6 +1803,176 @@ function buildWeakKeys(
   return sortable.map((item) => item.entry);
 }
 
+function buildWeakRoleKeys(
+  buckets: Iterable<DayBucket>,
+  schemeId: ZhShuangpinSchemeId,
+  referenceDay: string,
+): KeyTraceRoleWeakKey[] {
+  const refMs = parseDayMs(referenceDay);
+  const merged = new Map<
+    number,
+    {
+      hitCount: number;
+      missCount: number;
+      weightedHits: number;
+      weightedMisses: number;
+      sampleCount: number;
+      readonly ikiSamples: WeightedIkiSample[];
+    }
+  >();
+  for (const b of buckets) {
+    if (b.layoutId !== schemeId) {
+      continue;
+    }
+    const deltaDays = Math.max(0, (refMs - parseDayMs(b.day)) / 86_400_000);
+    const dayWeight = Math.pow(2, -deltaDays / KEYTRACE_WEAK_HALF_LIFE_DAYS);
+    for (const [slotCp, stat] of b.roleKeys) {
+      let target = merged.get(slotCp);
+      if (target == null) {
+        target = {
+          hitCount: 0,
+          missCount: 0,
+          weightedHits: 0,
+          weightedMisses: 0,
+          sampleCount: 0,
+          ikiSamples: [],
+        };
+        merged.set(slotCp, target);
+      }
+      target.hitCount += stat.hitCount;
+      target.missCount += stat.missCount;
+      target.weightedHits += stat.hitCount * dayWeight;
+      target.weightedMisses += stat.missCount * dayWeight;
+      target.sampleCount += stat.ikiSamples.length;
+      for (const s of stat.ikiSamples) {
+        target.ikiSamples.push({ value: s, weight: dayWeight });
+      }
+    }
+  }
+
+  const prelim: Array<{
+    readonly slotCp: number;
+    readonly asciiCp: number;
+    readonly key: string;
+    readonly role: ZhSpRole;
+    readonly soundLabel: string;
+    readonly hitCount: number;
+    readonly missCount: number;
+    readonly weightedHits: number;
+    readonly weightedMisses: number;
+    readonly sampleCount: number;
+    readonly medianIkiMs: number;
+    readonly avgIkiMs: number;
+    readonly wpm: number;
+    readonly errorRate: number;
+  }> = [];
+
+  for (const [slotCp, stat] of merged) {
+    if (stat.hitCount <= 0) {
+      continue;
+    }
+    const decoded = decodeShuangpinSlotCodePoint(slotCp);
+    if (decoded == null) {
+      continue;
+    }
+    const soundLabel = getShuangpinRoleSoundLabel(
+      schemeId,
+      decoded.key,
+      decoded.role,
+    );
+    if (soundLabel == null) {
+      continue;
+    }
+    const medianIkiMs = computeWeightedMedianIki(stat.ikiSamples);
+    const avgIkiMs = computeWeightedWinsorizedMeanIki(stat.ikiSamples);
+    const wpm = avgIkiMs > 0 ? Math.round((12000 / avgIkiMs) * 10) / 10 : 0;
+    const errorRate =
+      stat.weightedHits > 0
+        ? Math.min(1, stat.weightedMisses / stat.weightedHits)
+        : 0;
+    prelim.push({
+      slotCp,
+      asciiCp: decoded.asciiCodePoint,
+      key: decoded.key,
+      role: decoded.role,
+      soundLabel,
+      hitCount: stat.hitCount,
+      missCount: stat.missCount,
+      weightedHits: stat.weightedHits,
+      weightedMisses: stat.weightedMisses,
+      sampleCount: stat.sampleCount,
+      medianIkiMs,
+      avgIkiMs,
+      wpm,
+      errorRate,
+    });
+  }
+
+  const initialBaselineMs = computeNumericMedian(
+    prelim
+      .filter((item) => item.role === "initial" && item.avgIkiMs > 0)
+      .map((item) => item.avgIkiMs),
+  );
+  const finalBaselineMs = computeNumericMedian(
+    prelim
+      .filter((item) => item.role === "final" && item.avgIkiMs > 0)
+      .map((item) => item.avgIkiMs),
+  );
+
+  const sortable: Array<{
+    readonly entry: KeyTraceRoleWeakKey;
+    readonly frictionScore: number;
+  }> = [];
+
+  for (const item of prelim) {
+    const baseline =
+      item.role === "initial" ? initialBaselineMs : finalBaselineMs;
+    const relativeSlowness =
+      baseline > 0 && item.avgIkiMs > 0
+        ? Math.round((item.avgIkiMs / baseline) * 100) / 100
+        : 1;
+    const shrunkErrorRate =
+      item.weightedHits > 0 && item.weightedMisses > 0
+        ? (item.weightedMisses + 0.5) / (item.weightedHits + 10)
+        : 0;
+    const slowDeficit = Math.max(0, Math.min(1.5, relativeSlowness - 1));
+    const frictionScore = 2.0 * shrunkErrorRate + 0.8 * slowDeficit;
+    const trainingWeight =
+      Math.round(
+        Math.min(5, 1 + 2.5 * slowDeficit + 4.0 * shrunkErrorRate) * 10,
+      ) / 10;
+
+    sortable.push({
+      frictionScore,
+      entry: {
+        letter: item.key.toUpperCase(),
+        key: item.key,
+        codePoint: item.asciiCp,
+        slotCodePoint: item.slotCp,
+        role: item.role,
+        soundLabel: item.soundLabel,
+        hits: item.hitCount,
+        misses: item.missCount,
+        errorRate: item.errorRate,
+        medianIkiMs: item.medianIkiMs,
+        avgIkiMs: item.avgIkiMs,
+        wpm: item.wpm,
+        samples: item.sampleCount,
+        relativeSlowness,
+        trainingWeight,
+      },
+    });
+  }
+
+  sortable.sort(
+    (a, b) =>
+      b.frictionScore - a.frictionScore ||
+      b.entry.avgIkiMs - a.entry.avgIkiMs ||
+      b.entry.hits - a.entry.hits,
+  );
+  return sortable.map((item) => item.entry);
+}
+
 export function emptyKeyTraceDashboardData(options?: {
   readonly available?: boolean;
   readonly todayDate?: string;
@@ -1613,6 +1999,12 @@ export function emptyKeyTraceDashboardData(options?: {
       "zh-qp": [],
       "en-us": [],
       "symbols": [],
+    },
+    weakRoleKeys: {
+      "zh-sp": [],
+      "zh-sp-zrm": [],
+      "zh-sp-ms": [],
+      "zh-sp-sg": [],
     },
     recentCorrections: [],
     recentCommits: [],
@@ -1765,6 +2157,7 @@ export async function readKeyTraceDashboard(options?: {
         },
         currentSessionKey,
         carryBySessionBucket,
+        cleanText,
       );
 
       commitsByDay.set(date, (commitsByDay.get(date) ?? 0) + 1);
@@ -1917,6 +2310,12 @@ export async function readKeyTraceDashboard(options?: {
         latestDay,
         isProgrammingSymbolCodePoint,
       ),
+    },
+    weakRoleKeys: {
+      "zh-sp": buildWeakRoleKeys(recentBuckets, "zh-sp", latestDay),
+      "zh-sp-zrm": buildWeakRoleKeys(recentBuckets, "zh-sp-zrm", latestDay),
+      "zh-sp-ms": buildWeakRoleKeys(recentBuckets, "zh-sp-ms", latestDay),
+      "zh-sp-sg": buildWeakRoleKeys(recentBuckets, "zh-sp-sg", latestDay),
     },
     recentCorrections: recentCorrections.slice(-20).reverse(),
     recentCommits: recentCommits.slice(-15).reverse(),

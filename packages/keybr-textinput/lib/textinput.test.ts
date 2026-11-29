@@ -1658,3 +1658,38 @@ test("zh quanpin fuzzy respects explicit zhUnit syllable boundaries (fang+an vs 
   }
   equal(fangan.appendChar((ts += 100), A, 100), Feedback.Failed);
 });
+
+test("zh shuangpin emits zhSpRole on steps excluding zero-initial vowels", () => {
+  // "qu jq aj" -> q(initial), u(final), space(none), j(initial), q(final), space(none), a(none - zero-initial), j(final)
+  const ti = new TextInput("qu jq aj", {
+    stopOnError: true,
+    forgiveErrors: false,
+    spaceSkipsWords: false,
+    zhShuangpin: true,
+    zhScheme: "zh-sp",
+  });
+  let ts = 0;
+  for (const ch of "qu jq aj") {
+    equal(
+      ti.appendChar((ts += 100), ch.codePointAt(0)!, 100),
+      Feedback.Succeeded,
+    );
+  }
+  isTrue(ti.completed);
+  deepEqual(
+    ti.steps.map((s) => ({
+      ch: String.fromCodePoint(s.codePoint),
+      zhSpRole: s.zhSpRole ?? null,
+    })),
+    [
+      { ch: "q", zhSpRole: "initial" },
+      { ch: "u", zhSpRole: "final" },
+      { ch: " ", zhSpRole: null },
+      { ch: "j", zhSpRole: "initial" },
+      { ch: "q", zhSpRole: "final" },
+      { ch: " ", zhSpRole: null },
+      { ch: "a", zhSpRole: null },
+      { ch: "j", zhSpRole: "final" },
+    ],
+  );
+});

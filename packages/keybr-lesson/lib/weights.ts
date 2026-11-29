@@ -1,3 +1,4 @@
+import { decodeShuangpinSlotCodePoint } from "@keybr/keyboard";
 import { summarizeKeySamples } from "@keybr/result";
 import { type LessonKeys } from "./key.ts";
 
@@ -114,6 +115,59 @@ export function computeLessonKeyWeights(
       Number.isFinite(key.timeToType) &&
       key.timeToType > 0
         ? key.timeToType / medianTime
+        : 1;
+    const { totalHits, errorRate } = summarizeKeySamples(key);
+    const weight = computeKeyTrainingWeight({
+      confidence: key.confidence,
+      relativeSlowness,
+      errorRate,
+      totalHits,
+      isFocused: key.isFocused,
+    });
+    map.set(key.letter.codePoint, weight);
+  }
+  return map;
+}
+
+/**
+ * Builds per-role-slot training weights comparing each Shuangpin initial
+ * against the initial peer median and each final against the final peer median.
+ */
+export function computeShuangpinRoleWeights(
+  roleLessonKeys: LessonKeys,
+): Map<number, number> {
+  const initialTimes: number[] = [];
+  const finalTimes: number[] = [];
+  for (const key of roleLessonKeys) {
+    const decoded = decodeShuangpinSlotCodePoint(key.letter.codePoint);
+    if (
+      decoded != null &&
+      key.timeToType != null &&
+      Number.isFinite(key.timeToType) &&
+      key.timeToType > 0
+    ) {
+      if (decoded.role === "initial") {
+        initialTimes.push(key.timeToType);
+      } else {
+        finalTimes.push(key.timeToType);
+      }
+    }
+  }
+  const initialMedian = computeMedian(initialTimes);
+  const finalMedian = computeMedian(finalTimes);
+  const map = new Map<number, number>();
+  for (const key of roleLessonKeys) {
+    const decoded = decodeShuangpinSlotCodePoint(key.letter.codePoint);
+    if (decoded == null) {
+      continue;
+    }
+    const roleMedian = decoded.role === "initial" ? initialMedian : finalMedian;
+    const relativeSlowness =
+      roleMedian > 0 &&
+      key.timeToType != null &&
+      Number.isFinite(key.timeToType) &&
+      key.timeToType > 0
+        ? key.timeToType / roleMedian
         : 1;
     const { totalHits, errorRate } = summarizeKeySamples(key);
     const weight = computeKeyTrainingWeight({

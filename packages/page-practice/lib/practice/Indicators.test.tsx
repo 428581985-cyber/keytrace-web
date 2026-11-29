@@ -12,7 +12,7 @@ import {
 } from "@keybr/lesson";
 import { names } from "@keybr/lesson-ui";
 import { type PageData, PageDataContext } from "@keybr/pages-shared";
-import { FakePhoneticModel } from "@keybr/phonetic-model";
+import { FakePhoneticModel, Letter } from "@keybr/phonetic-model";
 import { FakeSettingsContext, Settings } from "@keybr/settings";
 import { act, render } from "@testing-library/react";
 import { equal, isNotNull, isNull } from "rich-assert";
@@ -287,5 +287,62 @@ test("CurrentKeyRow is hidden in NumbersLesson and CodeLesson while KeySetRow re
     );
   } finally {
     rCode.unmount();
+  }
+});
+
+test("CurrentKeyRow renders inline Shuangpin role badge when GuidedLesson focuses a role", () => {
+  const settings = new Settings();
+  const keyboard = loadKeyboard(Layout.ZH_SP);
+  class SpTestModel extends FakePhoneticModel {
+    override readonly language = keyboard.layout.language;
+    override readonly letters = [..."abcdefghijklmnopqrstuvwxyz"].map(
+      (ch) => new Letter(ch.codePointAt(0)!, 1 / 26),
+    );
+  }
+  const model = new SpTestModel([
+    "jqba",
+    "lqma",
+    "dqfa",
+    "nqba",
+    "jqlq",
+    "baqu",
+  ]);
+  const keys = window.localStorage;
+  keys.setItem("keybr.zh-sp.drillRoleKey", "final:q");
+  keys.setItem("keybr.zh-sp.drillKey", "q");
+  try {
+    const lesson = new GuidedLesson(
+      settings,
+      keyboard,
+      model,
+      [
+        "jqba",
+        "lqma",
+        "dqfa",
+        "nqba",
+        "xqd q".replace(" ", ""),
+        "jqlq",
+        "baqu",
+      ],
+      { unlockAllKeys: true },
+    );
+    const state = new LessonState(new Progress(settings, lesson), () => {});
+    const r = render(
+      <FakeIntlProvider>
+        <FakeSettingsContext initialSettings={settings}>
+          <Indicators state={state} />
+        </FakeSettingsContext>
+      </FakeIntlProvider>,
+    );
+    try {
+      const badge = r.container.querySelector('[data-shuangpin-role="final"]');
+      isNotNull(badge);
+      equal(badge!.getAttribute("data-shuangpin-sound"), "iu");
+      isNotNull(r.queryByText(/韵母 · iu/));
+    } finally {
+      r.unmount();
+    }
+  } finally {
+    window.localStorage.clear();
   }
 });

@@ -8,7 +8,7 @@ import {
   type SummaryStats,
 } from "@keybr/result";
 import { Name } from "@keybr/widget";
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { useIntl } from "react-intl";
 import { CurrentKey } from "./CurrentKey.tsx";
 import { DailyGoal } from "./DailyGoal.tsx";
@@ -79,10 +79,12 @@ export const CurrentKeyRow = memo(function CurrentKeyRow({
   lessonKeys,
   names,
   allUnlockedMode = false,
+  roleBadge,
 }: {
   lessonKeys: LessonKeys;
   names?: Names;
   allUnlockedMode?: boolean;
+  roleBadge?: ReactNode;
 }) {
   const { formatMessage } = useIntl();
   return (
@@ -99,6 +101,7 @@ export const CurrentKeyRow = memo(function CurrentKeyRow({
         className={styles.value}
         lessonKeys={lessonKeys}
         allUnlockedMode={allUnlockedMode}
+        roleBadge={roleBadge}
       />
     </div>
   );

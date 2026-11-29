@@ -1,3 +1,7 @@
+import {
+  encodeShuangpinSlotCodePoint,
+  getShuangpinRoleSoundLabel,
+} from "@keybr/keyboard";
 import { Tasks } from "@keybr/lang";
 import {
   CodeLesson,
@@ -5,6 +9,7 @@ import {
   type LessonKey,
   lessonProps,
   NumbersLesson,
+  type ShuangpinRoleState,
 } from "@keybr/lesson";
 import {
   CurrentKeyRow,
@@ -20,7 +25,10 @@ import { Popup, Portal, type ZoomableProps } from "@keybr/widget";
 import { memo, type ReactNode, useContext, useEffect, useState } from "react";
 import { useIntl } from "react-intl";
 import * as styles from "./Indicators.module.less";
-import { KeyExtendedDetails } from "./KeyExtendedDetails.tsx";
+import {
+  KeyExtendedDetails,
+  type ShuangpinRoleSplit,
+} from "./KeyExtendedDetails.tsx";
 import { type LessonState } from "./state/index.ts";
 
 export const Indicators = memo(function Indicators({
@@ -38,12 +46,35 @@ export const Indicators = memo(function Indicators({
   readonly state: LessonState;
   readonly hidden?: boolean;
 } & ZoomableProps): ReactNode {
+  const { locale } = useIntl();
   const { settings } = useSettings();
   const pageData = useContext(PageDataContext);
   const keytraceAvailable = Boolean(pageData?.keytraceAvailable);
   const keytraceMode = settings.get(lessonProps.keytraceMode);
   const showKeytracePill = keytraceAvailable && keytraceMode !== "standalone";
   const isKeytraceMode = lesson instanceof GuidedLesson && lesson.unlockAllKeys;
+  const shuangpinRoleState =
+    lesson instanceof GuidedLesson ? lesson.shuangpinRoleState : null;
+  const focusedKey = lessonKeys.findFocusedKey();
+  const focusedRole =
+    shuangpinRoleState?.focusedRole != null &&
+    focusedKey != null &&
+    focusedKey.letter.codePoint ===
+      shuangpinRoleState.focusedRole.asciiCodePoint
+      ? shuangpinRoleState.focusedRole
+      : null;
+  const roleBadge =
+    focusedRole != null ? (
+      <span
+        className={styles.roleBadge}
+        data-shuangpin-role={focusedRole.role}
+        data-shuangpin-sound={focusedRole.soundLabel}
+      >
+        {locale.startsWith("zh")
+          ? `${focusedRole.role === "initial" ? "声母" : "韵母"} · ${focusedRole.soundLabel}`
+          : `${focusedRole.role === "initial" ? "Init" : "Fin"} · ${focusedRole.soundLabel}`}
+      </span>
+    ) : null;
 
   type State = Readonly<
     | { type: "hidden" }
@@ -107,6 +138,7 @@ export const Indicators = memo(function Indicators({
           lessonKeys={lessonKeys}
           names={names}
           allUnlockedMode={isKeytraceMode}
+          roleBadge={roleBadge}
         />
       )}
       <StreakListRow streakList={streakList} names={names} />
@@ -131,6 +163,10 @@ export const Indicators = memo(function Indicators({
                 lessonKey={state.key}
                 keyStats={keyStatsMap.get(state.key.letter)}
                 allUnlockedMode={isKeytraceMode}
+                shuangpinRoleSplit={getHoveredRoleSplit(
+                  shuangpinRoleState,
+                  state.key.letter.codePoint,
+                )}
               />
             </Popup>
           </Portal>
@@ -138,6 +174,37 @@ export const Indicators = memo(function Indicators({
     </div>
   );
 });
+
+function getHoveredRoleSplit(
+  shuangpinRoleState: ShuangpinRoleState | null,
+  asciiCodePoint: number,
+): ShuangpinRoleSplit | null {
+  if (shuangpinRoleState == null) {
+    return null;
+  }
+  const { schemeId, roleStatsMap } = shuangpinRoleState;
+  const ch = String.fromCodePoint(asciiCodePoint);
+  const lookup = (role: "initial" | "final") => {
+    const soundLabel = getShuangpinRoleSoundLabel(schemeId, ch, role);
+    if (soundLabel == null) {
+      return null;
+    }
+    const slotCp = encodeShuangpinSlotCodePoint(asciiCodePoint, role);
+    const letter = roleStatsMap.letters.find((l) => l.codePoint === slotCp);
+    if (letter == null) {
+      return null;
+    }
+    return { soundLabel, stats: roleStatsMap.get(letter) };
+  };
+  const initial = lookup("initial");
+  const final = lookup("final");
+  const hasAny =
+    (initial != null &&
+      (initial.stats.samples.length > 0 || initial.stats.timeToType != null)) ||
+    (final != null &&
+      (final.stats.samples.length > 0 || final.stats.timeToType != null));
+  return hasAny ? { initial, final } : null;
+}
 
 type KeyTraceInfo = {
   readonly active: boolean;

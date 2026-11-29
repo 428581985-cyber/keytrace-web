@@ -1,22 +1,29 @@
 import { useIntlNumbers } from "@keybr/intl";
 import {
+  encodeShuangpinSlotCodePoint,
+  getShuangpinRoleSlots,
+  getShuangpinRoleSoundLabel,
   getZhKeyLabelsForLayout,
+  isConsonantInitialKey,
   isZhLanguage,
+  isZhShuangpinSchemeId,
   layoutUsesSemicolon,
   useKeyboard,
 } from "@keybr/keyboard";
 import { lessonProps } from "@keybr/lesson";
 import { useFormatter, useTarget } from "@keybr/lesson-ui";
+import { Letter } from "@keybr/phonetic-model";
 import {
   computeKeyMastery,
   type KeyStatsMap,
+  makeKeyStatsMap,
   summarizeKeySamples,
   timeToSpeed,
 } from "@keybr/result";
 import { useSettings } from "@keybr/settings";
 import { Explainer, Figure, Para } from "@keybr/widget";
 import { type CSSProperties, type ReactNode } from "react";
-import { FormattedMessage } from "react-intl";
+import { FormattedMessage, useIntl } from "react-intl";
 
 // 键位掌握度：把 26 个字母键按真实键盘排布画出来，每个键显示
 //   - 键名（以及双拼模式下这个键承担的音，比如 C = ao）
@@ -122,6 +129,44 @@ const styles = {
     marginRight: "4px",
     verticalAlign: "-1px",
   },
+  roleSection: {
+    display: "flex",
+    flexDirection: "column" as const,
+    gap: "12px",
+    alignItems: "center",
+    marginTop: "16px",
+    paddingTop: "14px",
+    borderTop: "1px solid #3a3a37",
+    width: "100%",
+  },
+  roleTitle: {
+    fontSize: "13px",
+    fontWeight: 600,
+    color: COLORS.textStrong,
+  },
+  roleGroup: {
+    display: "flex",
+    flexDirection: "column" as const,
+    gap: "6px",
+    alignItems: "center",
+  },
+  roleGroupLabel: {
+    fontSize: "11px",
+    color: COLORS.text,
+  },
+  roleKey: {
+    display: "flex",
+    flexDirection: "column" as const,
+    alignItems: "center",
+    justifyContent: "flex-end",
+    width: "52px",
+    height: "54px",
+    border: "1px solid #3a3a37",
+    borderRadius: "6px",
+    padding: "4px 3px",
+    background: "#2a2a28",
+    userSelect: "none" as const,
+  },
 };
 
 export function MasterySection({
@@ -129,21 +174,53 @@ export function MasterySection({
 }: {
   readonly keyStatsMap: KeyStatsMap;
 }): ReactNode {
+  const { locale } = useIntl();
   const { settings } = useSettings();
   const { formatSpeed } = useFormatter();
   const { formatInteger, formatPercents } = useIntlNumbers();
   const target = useTarget();
   const keyboard = useKeyboard();
   const zhKeyLabels = getZhKeyLabelsForLayout(keyboard.layout);
-  const rows = layoutUsesSemicolon(keyboard.layout)
-    ? SEMICOLON_ROWS
-    : BASE_ROWS;
+  const usesSemicolon = layoutUsesSemicolon(keyboard.layout);
+  const rows = usesSemicolon ? SEMICOLON_ROWS : BASE_ROWS;
   // 与 GuidedLesson 保持同一判定口径：
   // 中文布局或开启 recoverKeys 时看实时平滑速度（timeToType），
   // 英文默认关闭 recoverKeys 时看 bestTimeToType，同时计入准确率与样本量门槛。
   const isZh = isZhLanguage(keyboard.layout.language);
   const recoverKeys = settings.get(lessonProps.guided.recoverKeys);
   const useRealTime = isZh || recoverKeys;
+  const spSchemeId = isZhShuangpinSchemeId(keyboard.layout.id)
+    ? keyboard.layout.id
+    : null;
+  let roleMatrix: {
+    readonly initialLetters: ReadonlyMap<number, Letter>;
+    readonly finalLetters: ReadonlyMap<number, Letter>;
+    readonly roleStatsMap: KeyStatsMap;
+  } | null = null;
+  if (spSchemeId != null) {
+    const slots = getShuangpinRoleSlots(spSchemeId);
+    const roleLetters = slots.map(
+      (s) => new Letter(s.slotCodePoint, 1 / slots.length),
+    );
+    const roleStatsMap = makeKeyStatsMap(roleLetters, keyStatsMap.results);
+    const hasRoleData = roleLetters.some((letter) => {
+      const st = roleStatsMap.get(letter);
+      return st.samples.length > 0 || st.timeToType != null;
+    });
+    if (hasRoleData) {
+      const initialLetters = new Map<number, Letter>();
+      const finalLetters = new Map<number, Letter>();
+      for (let i = 0; i < slots.length; i++) {
+        const slot = slots[i];
+        if (slot.role === "initial") {
+          initialLetters.set(slot.asciiCodePoint, roleLetters[i]);
+        } else {
+          finalLetters.set(slot.asciiCodePoint, roleLetters[i]);
+        }
+      }
+      roleMatrix = { initialLetters, finalLetters, roleStatsMap };
+    }
+  }
 
   return (
     <Figure>
@@ -176,8 +253,7 @@ export function MasterySection({
                 rawTime != null && rawTime > 0
                   ? `${ch.toUpperCase()} · ${formatSpeed(timeToSpeed(rawTime))} · ${formatPercents(accuracy)}${totalHits > 0 ? ` (${formatInteger(totalHits)})` : ""}`
                   : ch.toUpperCase();
-              const keyId =
-                ch === ";" ? "Semicolon" : `Key${ch.toUpperCase()}`;
+              const keyId = ch === ";" ? "Semicolon" : `Key${ch.toUpperCase()}`;
               const sound = zhKeyLabels?.[keyId]?.join("/");
               return (
                 <div key={ch} style={styles.key} title={title}>
@@ -231,6 +307,149 @@ export function MasterySection({
             />
           </span>
         </div>
+
+        {spSchemeId != null && roleMatrix != null && (
+          <div style={styles.roleSection} data-shuangpin-role-mastery="true">
+            <div style={styles.roleTitle}>
+              <FormattedMessage
+                id="profile.mastery.shuangpin.title"
+                defaultMessage="Shuangpin Initial & Final Mastery"
+              />
+            </div>
+
+            <div style={styles.roleGroup} data-shuangpin-role-group="initial">
+              <div style={styles.roleGroupLabel}>
+                <FormattedMessage
+                  id="profile.mastery.shuangpin.initials"
+                  defaultMessage="Initial Slots (23)"
+                />
+              </div>
+              {BASE_ROWS.map((row) => (
+                <div key={`init-${row}`} style={styles.row}>
+                  {[...row]
+                    .filter((ch) => isConsonantInitialKey(ch, spSchemeId))
+                    .map((ch) => {
+                      const cp = ch.codePointAt(0)!;
+                      const letter = roleMatrix.initialLetters.get(cp);
+                      if (letter == null) {
+                        return null;
+                      }
+                      const stats = roleMatrix.roleStatsMap.get(letter);
+                      const confidence = computeKeyMastery(
+                        stats,
+                        target.targetSpeed,
+                        { useRealTime },
+                      );
+                      const rawTime = useRealTime
+                        ? stats.timeToType
+                        : stats.bestTimeToType;
+                      const { totalHits, accuracy } =
+                        summarizeKeySamples(stats);
+                      const sound =
+                        getShuangpinRoleSoundLabel(spSchemeId, ch, "initial") ??
+                        ch;
+                      const tag = locale.startsWith("zh") ? "声" : "Init";
+                      const title =
+                        rawTime != null && rawTime > 0
+                          ? `${ch.toUpperCase()} [${tag}·${sound}] · ${formatSpeed(timeToSpeed(rawTime))} · ${formatPercents(accuracy)}${totalHits > 0 ? ` (${formatInteger(totalHits)})` : ""}`
+                          : `${ch.toUpperCase()} [${tag}·${sound}]`;
+                      return (
+                        <div
+                          key={`init-${ch}`}
+                          style={styles.roleKey}
+                          data-role-slot={`initial:${ch}`}
+                          data-slot-code-point={encodeShuangpinSlotCodePoint(
+                            cp,
+                            "initial",
+                          )}
+                          title={title}
+                        >
+                          <div style={styles.letter}>{ch.toUpperCase()}</div>
+                          <div style={styles.sound}>{sound}</div>
+                          <div style={styles.barTrack}>
+                            <div
+                              style={{
+                                ...styles.barFill,
+                                background: colorOf(confidence),
+                                width: `${Math.round(
+                                  Math.max(0, Math.min(1, confidence ?? 0)) *
+                                    100,
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              ))}
+            </div>
+
+            <div style={styles.roleGroup} data-shuangpin-role-group="final">
+              <div style={styles.roleGroupLabel}>
+                <FormattedMessage
+                  id="profile.mastery.shuangpin.finals"
+                  defaultMessage="Final Slots ({count})"
+                  values={{ count: usesSemicolon ? 27 : 26 }}
+                />
+              </div>
+              {rows.map((row) => (
+                <div key={`fin-${row}`} style={styles.row}>
+                  {[...row].map((ch) => {
+                    const cp = ch.codePointAt(0)!;
+                    const letter = roleMatrix.finalLetters.get(cp);
+                    if (letter == null) {
+                      return null;
+                    }
+                    const stats = roleMatrix.roleStatsMap.get(letter);
+                    const confidence = computeKeyMastery(
+                      stats,
+                      target.targetSpeed,
+                      { useRealTime },
+                    );
+                    const rawTime = useRealTime
+                      ? stats.timeToType
+                      : stats.bestTimeToType;
+                    const { totalHits, accuracy } = summarizeKeySamples(stats);
+                    const sound =
+                      getShuangpinRoleSoundLabel(spSchemeId, ch, "final") ?? "";
+                    const tag = locale.startsWith("zh") ? "韵" : "Fin";
+                    const title =
+                      rawTime != null && rawTime > 0
+                        ? `${ch.toUpperCase()} [${tag}·${sound}] · ${formatSpeed(timeToSpeed(rawTime))} · ${formatPercents(accuracy)}${totalHits > 0 ? ` (${formatInteger(totalHits)})` : ""}`
+                        : `${ch.toUpperCase()} [${tag}·${sound}]`;
+                    return (
+                      <div
+                        key={`fin-${ch}`}
+                        style={styles.roleKey}
+                        data-role-slot={`final:${ch}`}
+                        data-slot-code-point={encodeShuangpinSlotCodePoint(
+                          cp,
+                          "final",
+                        )}
+                        title={title}
+                      >
+                        <div style={styles.letter}>{ch.toUpperCase()}</div>
+                        <div style={styles.sound}>{sound}</div>
+                        <div style={styles.barTrack}>
+                          <div
+                            style={{
+                              ...styles.barFill,
+                              background: colorOf(confidence),
+                              width: `${Math.round(
+                                Math.max(0, Math.min(1, confidence ?? 0)) * 100,
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <Explainer>

@@ -1,3 +1,7 @@
+import {
+  encodeShuangpinSlotCodePoint,
+  isShuangpinSlotCodePoint,
+} from "@keybr/keyboard";
 import { type CodePoint } from "@keybr/unicode";
 import { type Step } from "./textinput.ts";
 
@@ -26,7 +30,13 @@ export class Histogram implements Iterable<Sample> {
   }
 
   get complexity(): number {
-    return this.#data.size;
+    let physicalCount = 0;
+    for (const codePoint of this.#data.keys()) {
+      if (!isShuangpinSlotCodePoint(codePoint)) {
+        physicalCount += 1;
+      }
+    }
+    return physicalCount > 0 ? physicalCount : this.#data.size;
   }
 
   has(codePoint: CodePoint): boolean {
@@ -38,7 +48,7 @@ export class Histogram implements Iterable<Sample> {
   }
 
   validate(): boolean {
-    if (this.#data.size < 3) {
+    if (this.complexity < 3) {
       return false; // Too few characters.
     }
     for (const sample of this.#data.values()) {
@@ -59,11 +69,11 @@ export class Histogram implements Iterable<Sample> {
         count: number;
       }
     >();
-    for (const { codePoint, timeToType, typo } of steps) {
-      let sample = samples.get(codePoint);
+    const record = (cp: CodePoint, timeToType: number, typo: boolean): void => {
+      let sample = samples.get(cp);
       if (sample == null) {
         samples.set(
-          codePoint,
+          cp,
           (sample = {
             hitCount: 0,
             missCount: 0,
@@ -78,6 +88,19 @@ export class Histogram implements Iterable<Sample> {
       } else if (timeToType > 0) {
         sample.time += timeToType;
         sample.count += 1;
+      }
+    };
+    for (const { codePoint, timeToType, typo, zhSpRole } of steps) {
+      record(codePoint, timeToType, typo);
+      if (
+        zhSpRole != null &&
+        ((codePoint >= 0x61 && codePoint <= 0x7a) || codePoint === 0x3b)
+      ) {
+        record(
+          encodeShuangpinSlotCodePoint(codePoint, zhSpRole),
+          timeToType,
+          typo,
+        );
       }
     }
     return new Histogram(

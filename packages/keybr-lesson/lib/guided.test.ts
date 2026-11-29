@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, test } from "node:test";
-import { type Language, Layout, loadKeyboard } from "@keybr/keyboard";
+import {
+  encodeShuangpinSlotCodePoint,
+  type Language,
+  Layout,
+  loadKeyboard,
+} from "@keybr/keyboard";
 import { FakePhoneticModel, Filter, Letter } from "@keybr/phonetic-model";
 import { LCG } from "@keybr/rand";
 import {
@@ -17,7 +22,11 @@ import { Settings } from "@keybr/settings";
 import { Histogram } from "@keybr/textinput";
 import { deepEqual, equal, isTrue } from "rich-assert";
 import { fakeKeyStatsMap, printLessonKeys } from "./fakes.ts";
-import { GuidedLesson, stripAlphabeticalTail } from "./guided.ts";
+import {
+  getFocusStorageKeys,
+  GuidedLesson,
+  stripAlphabeticalTail,
+} from "./guided.ts";
 import { LessonKey, LessonKeys } from "./key.ts";
 import { lessonProps } from "./settings.ts";
 import { Target } from "./target.ts";
@@ -1868,5 +1877,128 @@ describe("adaptive key weighting and error-aware focus", () => {
       weightedZ > neutralZ,
       `Expected weak-key EN naturalWords to draw more 'z' words (${weightedZ}) than neutral (${neutralZ})`,
     );
+  });
+
+  it("positions Shuangpin words toward weak final Q(iu) rather than initial Q(q) and supports drillRoleKey override", () => {
+    withMockLocalStorage((store) => {
+      const keyboard = loadKeyboard(Layout.ZH_SP);
+      const model = makeFullAlphabetZhModel(keyboard.layout.language);
+      // Initial Q words ("ququ", "qiaa", "qmqa") vs Final Q words ("jqjq", "lqxq", "dqnq")
+      // Notice neutral words have NO q at all.
+      const qInitWords = [
+        "quba",
+        "qiab",
+        "quma",
+        "qiba",
+        "quda",
+        "qida",
+        "qufa",
+        "qifa",
+      ];
+      const qFinWords = [
+        "jqba",
+        "lqma",
+        "xqda",
+        "dqfa",
+        "nqma",
+        "jqlq",
+        "xqd q".replace(" ", ""),
+        "dqba",
+      ];
+      const fillerWords = [
+        "baba",
+        "mama",
+        "dada",
+        "fafa",
+        "bama",
+        "mada",
+        "fada",
+        "bada",
+        "mafa",
+        "daba",
+        "bafa",
+        "maba",
+      ];
+      const wordList = [...fillerWords, ...qInitWords, ...qFinWords];
+      const settings = new Settings()
+        .set(lessonProps.punctuators, 0)
+        .set(lessonProps.idioms, 0)
+        .set(lessonProps.targetSpeed, 150) // 400ms target
+        .set(lessonProps.length, 1);
+
+      const qCp = "q".codePointAt(0)!;
+      const qInitCp = encodeShuangpinSlotCodePoint(qCp, "initial");
+      const qFinCp = encodeShuangpinSlotCodePoint(qCp, "final");
+      const allLetters = [
+        ...model.letters,
+        new Letter(qInitCp, 0.01),
+        new Letter(qFinCp, 0.01),
+      ];
+      const faker = new ResultFaker({ letters: allLetters });
+      // Physical Q looks mediocre overall, while role stats show Q initial is super fast (110ms)
+      // and Q final (iu) is very slow (700ms) with high misses!
+      const roleResult = faker.nextResult({
+        layout: Layout.ZH_SP,
+        textType: TextType.KEYTRACE,
+        histogram: new Histogram([
+          ...model.letters.map((l) => ({
+            codePoint: l.codePoint,
+            hitCount: 30,
+            missCount: 0,
+            timeToType: l.codePoint === qCp ? 320 : 180,
+          })),
+          { codePoint: qInitCp, hitCount: 30, missCount: 0, timeToType: 110 },
+          { codePoint: qFinCp, hitCount: 30, missCount: 6, timeToType: 700 },
+        ]),
+      });
+      const stats = makeKeyStatsMap(allLetters, [roleResult]);
+
+      // 1. Auto keytrace focus selects weakest role slot Q(final: iu) and exposes shuangpinRoleState
+      const lesson = new GuidedLesson(settings, keyboard, model, wordList, {
+        unlockAllKeys: true,
+      });
+      const lessonKeys = lesson.update(stats);
+      equal(lessonKeys.findFocusedKey()?.letter.codePoint, qCp);
+      equal(lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, qFinCp);
+      equal(lesson.shuangpinRoleState?.focusedRole?.role, "final");
+      equal(lesson.shuangpinRoleState?.focusedRole?.soundLabel, "iu");
+
+      // Generated words ALL have Q at odd (final) index, never as bare initial word!
+      const generated = lesson.generate(lessonKeys, LCG(11));
+      const drawn = generated.split(/[ ,.]+/).filter(Boolean);
+      equal(drawn.length > 0, true);
+      for (const word of drawn) {
+        let hasOddQ = false;
+        for (let i = 1; i < word.length; i += 2) {
+          if (word[i] === "q") {
+            hasOddQ = true;
+          }
+        }
+        equal(hasOddQ, true, `Expected odd-index 'q' in word: ${word}`);
+      }
+
+      // 2. Explicit drillRoleKey override ("initial:q") switches drill strictly to initial Q words
+      const keys = getFocusStorageKeys("zh-sp");
+      store.set(keys.drillRoleKey, "initial:q");
+      store.set(keys.drillKey, "q");
+      const initKeys = lesson.update(stats);
+      equal(initKeys.findFocusedKey()?.letter.codePoint, qCp);
+      equal(lesson.shuangpinRoleState?.focusedRole?.role, "initial");
+      equal(lesson.shuangpinRoleState?.focusedRole?.isUserLocked, true);
+      equal(store.get(keys.lockedRoleKey), "initial:q");
+
+      const initGenerated = lesson.generate(initKeys, LCG(12));
+      const initDrawn = initGenerated.split(/[ ,.]+/).filter(Boolean);
+      equal(initDrawn.length > 0, true);
+      for (const word of initDrawn) {
+        let hasEvenQ = false;
+        for (let i = 0; i < word.length; i += 2) {
+          if (word[i] === "q") {
+            hasEvenQ = true;
+          }
+        }
+        equal(hasEvenQ, true, `Expected even-index 'q' in word: ${word}`);
+      }
+    });
   });
 });

@@ -503,3 +503,117 @@ test("auto-selects Symbols tab when only symbol weak keys exist and renders Engl
     window.localStorage.clear();
   }
 });
+
+test("renders Shuangpin role filter tabs, role cards, and drills final role token cleanly", async () => {
+  window.localStorage.clear();
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    ({
+      ok: true,
+      json: async () => ({
+        status: {
+          available: true,
+          active: true,
+          lastEventTs: Date.now(),
+          todayDate: "2026-11-29",
+          todayBytes: 2048,
+          daysAvailable: 4,
+          imeName: "Weasel",
+        },
+        today: emptyBucket,
+        overall: emptyBucket,
+        daily: [],
+        apps: [],
+        weakKeys: makeEmptyWeakKeys(),
+        weakRoleKeys: {
+          "zh-sp": [
+            {
+              letter: "Q",
+              key: "q",
+              codePoint: 0x71,
+              slotCodePoint: 0xe271,
+              role: "final",
+              soundLabel: "iu",
+              hits: 27,
+              misses: 14,
+              errorRate: 0.519,
+              medianIkiMs: 680,
+              avgIkiMs: 744,
+              wpm: 16.1,
+              samples: 27,
+              relativeSlowness: 2.1,
+              trainingWeight: 4.5,
+            },
+            {
+              letter: "C",
+              key: "c",
+              codePoint: 0x63,
+              slotCodePoint: 0xe163,
+              role: "initial",
+              soundLabel: "c",
+              hits: 130,
+              misses: 6,
+              errorRate: 0.046,
+              medianIkiMs: 790,
+              avgIkiMs: 853,
+              wpm: 14.1,
+              samples: 130,
+              relativeSlowness: 1.85,
+              trainingWeight: 3.1,
+            },
+          ],
+          "zh-sp-zrm": [],
+          "zh-sp-ms": [],
+          "zh-sp-sg": [],
+        },
+        recentCorrections: [],
+        recentCommits: [],
+      }),
+    }) as unknown as Response;
+
+  const settings = KeyboardOptions.default()
+    .withLanguage(Language.ZH_SP)
+    .withLayout(Layout.ZH_SP)
+    .save(new Settings());
+  let navigated = 0;
+
+  const r = render(
+    <FakeIntlProvider>
+      <SettingsContext.Provider value={{ settings, updateSettings: () => {} }}>
+        <FakeResultContext>
+          <KeytracePage
+            onNavigateToPractice={() => {
+              navigated += 1;
+            }}
+          />
+        </FakeResultContext>
+      </SettingsContext.Provider>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    isNotNull(await r.findByText(/当前双拼声韵加权 Top：Q 韵·iu \(4\.5×\)/));
+    isNotNull(r.container.querySelector('[data-role-card="final:q"]'));
+    isNotNull(r.container.querySelector('[data-role-card="initial:c"]'));
+
+    fireEvent.click(r.container.querySelector('[data-role-filter="initial"]')!);
+    isNull(r.container.querySelector('[data-role-card="final:q"]'));
+    isNotNull(r.container.querySelector('[data-role-card="initial:c"]'));
+
+    fireEvent.click(r.container.querySelector('[data-role-filter="final"]')!);
+    isNotNull(r.container.querySelector('[data-role-card="final:q"]'));
+    isNull(r.container.querySelector('[data-role-card="initial:c"]'));
+
+    fireEvent.click(r.getByText("专练 iu"));
+    const zhKeys = getFocusStorageKeys("zh-sp");
+    equal(window.localStorage.getItem(zhKeys.lockedKey), "q");
+    equal(window.localStorage.getItem(zhKeys.drillKey), "q");
+    equal(window.localStorage.getItem(zhKeys.lockedRoleKey), "final:q");
+    equal(window.localStorage.getItem(zhKeys.drillRoleKey), "final:q");
+    equal(navigated, 1);
+  } finally {
+    r.unmount();
+    globalThis.fetch = prevFetch;
+    window.localStorage.clear();
+  }
+});
