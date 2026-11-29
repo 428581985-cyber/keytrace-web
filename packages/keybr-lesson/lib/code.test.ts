@@ -3,9 +3,14 @@ import { Syntax } from "@keybr/code";
 import { keyboardProps, Language, Layout, loadKeyboard } from "@keybr/keyboard";
 import { FakePhoneticModel } from "@keybr/phonetic-model";
 import { LCG } from "@keybr/rand";
-import { makeKeyStatsMap, ResultFaker, TextType } from "@keybr/result";
+import {
+  makeKeyStatsMap,
+  ResultFaker,
+  speedToTime,
+  TextType,
+} from "@keybr/result";
 import { Settings } from "@keybr/settings";
-import { flattenStyledText } from "@keybr/textinput";
+import { flattenStyledText, Histogram } from "@keybr/textinput";
 import { deepEqual, equal, isTrue } from "rich-assert";
 import { CodeLesson } from "./code.ts";
 import { LessonType } from "./lessontype.ts";
@@ -69,4 +74,66 @@ test("Lesson.filter uses effective keyboard layout family rather than raw settin
   });
 
   deepEqual(lesson.filter([enCodeResult, zhResult]), [enCodeResult]);
+});
+
+test("CodeLesson boosts fragments containing weak programming symbols vs neutral baseline", () => {
+  const settings = new Settings()
+    .set(lessonProps.code.syntax, Syntax.JAVASCRIPT_EXP)
+    .set(lessonProps.targetSpeed, 175);
+  const keyboard = loadKeyboard(Layout.EN_US);
+  const model = new FakePhoneticModel();
+  const faker = new ResultFaker({ letters: [] });
+
+  const countChar = (text: string, ch: string): number => {
+    let n = 0;
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === ch) {
+        n += 1;
+      }
+    }
+    return n;
+  };
+
+  const baselineLesson = new CodeLesson(settings, keyboard, model);
+  const baselineKeys = baselineLesson.update(
+    makeKeyStatsMap(baselineLesson.letters, []),
+  );
+  let baselineBraces = 0;
+  for (let i = 0; i < 20; i++) {
+    const frag = flattenStyledText(
+      baselineLesson.generate(baselineKeys, LCG(1000 + i)),
+    );
+    baselineBraces += countChar(frag, "{");
+  }
+
+  const weakLesson = new CodeLesson(settings, keyboard, model);
+  const targetCp = "{".codePointAt(0)!;
+  const statsResult = faker.nextResult({
+    layout: Layout.EN_US,
+    textType: TextType.CODE,
+    histogram: new Histogram(
+      weakLesson.letters.map((letter) => ({
+        codePoint: letter.codePoint,
+        hitCount: 30,
+        missCount: letter.codePoint === targetCp ? 10 : 0,
+        timeToType:
+          letter.codePoint === targetCp ? speedToTime(60) : speedToTime(300),
+      })),
+    ),
+  });
+  const weakKeys = weakLesson.update(
+    makeKeyStatsMap(weakLesson.letters, [statsResult]),
+  );
+  let weakBraces = 0;
+  for (let i = 0; i < 20; i++) {
+    const frag = flattenStyledText(
+      weakLesson.generate(weakKeys, LCG(1000 + i)),
+    );
+    weakBraces += countChar(frag, "{");
+  }
+
+  isTrue(
+    weakBraces > baselineBraces,
+    `Expected weak '{' count (${weakBraces}) to exceed baseline (${baselineBraces})`,
+  );
 });

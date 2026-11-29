@@ -51,6 +51,17 @@ export function getResultModeCategory(
   }
 }
 
+export function isResultAcceptedForKeyStats(
+  lessonCategory: LessonModeCategory,
+  textType: TextType,
+): boolean {
+  return lessonCategory === "numbers"
+    ? textType === TextType.NUMBERS
+    : lessonCategory === "code"
+      ? textType === TextType.CODE || textType === TextType.KEYTRACE
+      : textType !== TextType.CODE && textType !== TextType.NUMBERS;
+}
+
 export class Progress {
   readonly #settings: Settings;
   readonly #lesson: Lesson;
@@ -144,10 +155,10 @@ export class Progress {
     const lessonCategory = getLessonModeCategory(this.#lesson);
     const resultCategory = getResultModeCategory(result.textType);
     if (result.layout.xid === layout.xid) {
-      const acceptForKeyStats =
-        lessonCategory !== "text" ||
-        (result.textType !== TextType.CODE &&
-          result.textType !== TextType.NUMBERS);
+      const acceptForKeyStats = isResultAcceptedForKeyStats(
+        lessonCategory,
+        result.textType,
+      );
       if (acceptForKeyStats) {
         this.#keyStatsMap.append(result);
       }

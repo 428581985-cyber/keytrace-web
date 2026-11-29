@@ -2338,8 +2338,10 @@ def t1_f14_05_time_decay_mastery_recovery_and_v5_keytrace_calibration(
     now_ms = int(time.time() * 1000) - 30_000
     created_file = None
     if keytrace_dir is not None:
-        # Build KeyTrace events with an 800ms post-Space pause before 'q' (+150ms fluent keys after):
-        # v5 parser must exclude the >600ms post-Space thinking pause and return syncVersion=5.
+        # Build KeyTrace events with an 800ms post-Space pause before 'q' (+150ms fluent keys after)
+        # and a 2500ms pause before 'w' (+150ms fluent keys after):
+        # v6 HCI 2000ms P-burst boundary retains the 800ms pause (q t=(800+150)/2=475)
+        # while dropping >2000ms burst-opener pauses (w t=150), and returns syncVersion=6.
         session_start = now_ms - 1000
         events: list[dict[str, object]] = [
             {
@@ -2358,21 +2360,23 @@ def t1_f14_05_time_decay_mastery_recovery_and_v5_keytrace_calibration(
             (65, 1150),  # a
             (79, 1300),  # o
             (32, 1450),  # Space boundary
-            (81, 2250),  # q (+800ms post-Space pause -> dropped!)
+            (81, 2250),  # q (+800ms post-Space pause -> retained under v6!)
             (73, 2400),  # i (+150ms fluent)
             (78, 2550),  # n (+150ms fluent)
             (71, 2700),  # g (+150ms fluent)
             (81, 2850),  # q (+150ms fluent)
             (73, 3000),  # i (+150ms fluent)
-            (84, 3150),  # t (+150ms fluent)
-            (73, 3300),  # i (+150ms fluent)
+            (87, 5500),  # w (+2500ms > 2000ms burst-opener -> dropped!)
+            (79, 5650),  # o (+150ms fluent)
+            (87, 5800),  # w (+150ms fluent)
+            (79, 5950),  # o (+150ms fluent)
         ]
-        for idx, (vk, mono) in enumerate(seq):
+        for vk, mono in seq:
             events.append(
                 {
                     "v": 1,
                     "ev": "kd",
-                    "ts": now_ms + idx * 150,
+                    "ts": now_ms + (mono - 1000),
                     "mono": mono,
                     "sid": 1,
                     "sessionStartTs": session_start,
@@ -2386,12 +2390,12 @@ def t1_f14_05_time_decay_mastery_recovery_and_v5_keytrace_calibration(
             {
                 "v": 1,
                 "ev": "commit",
-                "ts": now_ms + 4000,
-                "mono": 3400.0,
+                "ts": now_ms + 5050,
+                "mono": 6050.0,
                 "sid": 1,
                 "sessionStartTs": session_start,
                 "exe": "notepad.exe",
-                "text": "好心情其提",
+                "text": "好心情期我我",
                 "keys": len(seq),
             }
         )
@@ -2400,11 +2404,17 @@ def t1_f14_05_time_decay_mastery_recovery_and_v5_keytrace_calibration(
     try:
         if created_file is not None:
             status_sync, sync_json = http_get_json(f"{base_url}/_/sync/keytrace?since=0&migrate=1")
-            assert status_sync == 200 and sync_json.get("syncVersion") == 5, sync_json
+            assert status_sync == 200 and sync_json.get("syncVersion") == 6, sync_json
             zh_recs = [r for r in sync_json.get("records", []) if r.get("l") == "zh-sp"]
             assert len(zh_recs) >= 1, sync_json
             q_stat = zh_recs[-1]["h"].get(str(ord("q")))
-            assert q_stat is not None and q_stat["t"] == 150, f"Expected post-space 800ms dropped, got {q_stat}"
+            w_stat = zh_recs[-1]["h"].get(str(ord("w")))
+            assert (
+                q_stat is not None
+                and q_stat["t"] == 475
+                and w_stat is not None
+                and w_stat["t"] == 150
+            ), f"Expected 800ms retained (t=475) and >2000ms pause excluded (w t=150), got q={q_stat}, w={w_stat}"
 
         # Seed 21-day-old high-error slow KeyTrace zh-sp history + recent clean web practice -> tile 'T' recovers green!
         old_ts = now_ms - 21 * 86_400_000
@@ -3274,6 +3284,365 @@ def t1_f16_01_settings_three_top_tabs_deduplicated_and_isolated(
         assert stored.get("lesson.targetSpeed") == 240, stored
 
 
+# ===========================================================================
+# F17: KeyTrace v6 Shift Symbols, Net WPM / KSPC & Numbers Web-Only Isolation
+# ===========================================================================
+
+
+def _append_keytrace_commit(
+    events: list[dict[str, Any]],
+    *,
+    sid: int,
+    session_start: int,
+    exe: str,
+    steps: list[tuple[int, int, int]],
+    text: str,
+    start_mono: float,
+    start_ts: int,
+) -> tuple[float, int]:
+    mono = start_mono
+    ts = start_ts
+    for vk, mods, gap_ms in steps:
+        mono += gap_ms
+        ts += gap_ms
+        events.append(
+            {
+                "v": 1,
+                "ev": "kd",
+                "ts": ts,
+                "mono": mono,
+                "sid": sid,
+                "sessionStartTs": session_start,
+                "exe": exe,
+                "sc": 14 if vk == 8 else 30,
+                "vk": vk,
+                "mods": mods,
+            }
+        )
+    mono += 20.0
+    ts += 20
+    events.append(
+        {
+            "v": 1,
+            "ev": "commit",
+            "ts": ts,
+            "mono": mono,
+            "sid": sid,
+            "sessionStartTs": session_start,
+            "exe": exe,
+            "text": text,
+            "keys": len(steps),
+        }
+    )
+    return mono, ts
+
+
+def t1_f17_01_keytrace_v6_shift_symbols_net_wpm_kspc_and_numbers_isolation(
+    browser: Browser, base_url: str, keytrace_dir: str | None = None
+) -> None:
+    today_str = time.strftime("%Y-%m-%d", time.localtime())
+    now_ms = int(time.time() * 1000) - 90_000
+    session_start_en = now_ms - 5_000
+    session_start_zh = now_ms + 10_000
+
+    with run_isolated_server() as (iso_url, iso_kt):
+        events: list[dict[str, Any]] = [
+            {
+                "v": 1,
+                "ev": "meta",
+                "ts": session_start_en,
+                "mono": 100.0,
+                "sid": 1,
+                "sessionStartTs": session_start_en,
+                "exe": "Code.exe",
+                "text": "ime=shuangpin/xiaohe",
+            }
+        ]
+        mono, ts = _append_keytrace_commit(
+            events,
+            sid=1,
+            session_start=session_start_en,
+            exe="Code.exe",
+            steps=[
+                (76, 0, 0),     # l (burst opener)
+                (69, 0, 150),   # e
+                (84, 0, 150),   # t
+                (32, 0, 150),   # Space
+                (70, 0, 150),   # f
+                (78, 0, 150),   # n
+                (57, 1, 500),   # Shift+9 -> '('
+                (65, 0, 150),   # a
+                (48, 1, 150),   # Shift+0 -> ')'
+                (32, 0, 150),   # Space
+                (187, 0, 150),  # '='
+                (32, 0, 150),   # Space
+                (219, 1, 600),  # Shift+[ -> '{'
+                (32, 0, 150),   # Space
+                (65, 0, 150),   # a
+                (186, 0, 150),  # ';'
+                (32, 0, 150),   # Space
+                (221, 1, 150),  # Shift+] -> '}'
+                (186, 0, 150),  # ';'
+            ],
+            text="let fn(a) = { a; };",
+            start_mono=1000.0,
+            start_ts=now_ms,
+        )
+        mono, ts = _append_keytrace_commit(
+            events,
+            sid=1,
+            session_start=session_start_en,
+            exe="Code.exe",
+            steps=[
+                (80, 0, 200),  # p
+                (79, 0, 150),  # o
+                (82, 0, 150),  # r
+                (84, 0, 150),  # t
+                (49, 0, 150),  # '1' (must be excluded)
+                (50, 0, 150),  # '2' (must be excluded)
+                (51, 0, 150),  # '3' (must be excluded)
+                (32, 0, 150),  # Space
+            ],
+            text="port123 ",
+            start_mono=mono,
+            start_ts=ts,
+        )
+        mono, ts = _append_keytrace_commit(
+            events,
+            sid=1,
+            session_start=session_start_en,
+            exe="Code.exe",
+            steps=[
+                (90, 0, 200),  # z
+                (90, 0, 150),  # z
+                (90, 0, 150),  # z
+                (90, 0, 150),  # z
+                (8, 0, 150),   # Backspace 1
+                (8, 0, 120),   # Backspace 2
+                (8, 0, 120),   # Backspace 3
+                (8, 0, 120),   # Backspace 4
+                (65, 0, 250),  # a (4-BS typo attribution -> miss)
+                (66, 0, 150),  # b
+                (67, 0, 150),  # c
+                (68, 0, 150),  # d
+                (32, 0, 150),  # Space
+            ],
+            text="abcd ",
+            start_mono=mono,
+            start_ts=ts,
+        )
+        _append_keytrace_commit(
+            events,
+            sid=1,
+            session_start=session_start_en,
+            exe="Code.exe",
+            steps=[
+                (52, 0, 200),  # '4'
+                (53, 0, 150),  # '5'
+                (54, 0, 150),  # '6'
+                (55, 0, 150),  # '7'
+            ],
+            text="4567",
+            start_mono=mono,
+            start_ts=ts,
+        )
+
+        events.append(
+            {
+                "v": 1,
+                "ev": "meta",
+                "ts": session_start_zh,
+                "mono": 100.0,
+                "sid": 2,
+                "sessionStartTs": session_start_zh,
+                "exe": "notepad.exe",
+                "text": "ime=shuangpin/xiaohe",
+            }
+        )
+        _append_keytrace_commit(
+            events,
+            sid=2,
+            session_start=session_start_zh,
+            exe="notepad.exe",
+            steps=[
+                (72, 0, 0),     # h
+                (65, 0, 200),   # a
+                (79, 0, 200),   # o
+                (32, 0, 200),   # Space
+                (81, 0, 200),   # q
+                (73, 0, 200),   # i
+                (78, 0, 200),   # n
+                (71, 0, 200),   # g
+                (187, 0, 200),  # '=' CJK IME page-turn (must be excluded)
+                (188, 0, 200),  # ',' CJK IME page-turn (must be excluded)
+                (87, 0, 200),   # w
+                (79, 0, 200),   # o
+                (87, 0, 200),   # w
+                (79, 0, 200),   # o
+                (81, 0, 200),   # q
+                (73, 0, 200),   # i
+            ],
+            text="好心情期我我期",
+            start_mono=1000.0,
+            start_ts=session_start_zh + 1000,
+        )
+        write_keytrace_jsonl(iso_kt, today_str, events)
+
+        # 1) Verify /_/sync/keytrace?since=0&migrate=1
+        status_sync, sync_json = http_get_json(f"{iso_url}/_/sync/keytrace?since=0&migrate=1")
+        assert status_sync == 200 and sync_json.get("syncVersion") == 6, sync_json
+        en_recs = [r for r in sync_json.get("records", []) if r.get("l") == "en-us"]
+        zh_recs = [r for r in sync_json.get("records", []) if r.get("l") == "zh-sp"]
+        assert len(en_recs) >= 1 and len(zh_recs) >= 1, sync_json
+
+        en_hist = en_recs[-1]["h"]
+        for sym in ("(", ")", "{", "}", "=", ";"):
+            assert str(ord(sym)) in en_hist, f"Missing symbol {sym!r} in en-us histogram: {en_hist}"
+        for digit_cp in range(48, 58):
+            assert str(digit_cp) not in en_hist, (
+                f"Plain digit {chr(digit_cp)!r} must be excluded from en-us histogram: {en_hist}"
+            )
+
+        zh_hist = zh_recs[-1]["h"]
+        assert str(ord("=")) not in zh_hist and str(ord(",")) not in zh_hist, (
+            f"CJK page-turn '=' / ',' must be excluded from zh-sp histogram: {zh_hist}"
+        )
+
+        # 2) Verify /_/keytrace/summary?days=14
+        status_sum, summary_json = http_get_json(f"{iso_url}/_/keytrace/summary?days=14")
+        assert status_sum == 200, summary_json
+        overall = summary_json["overall"]
+        assert overall["avgWpm"] > 0, overall
+        assert overall["rawWpm"] >= overall["avgWpm"], overall
+        assert overall["kspc"] > 1.0, overall
+
+        sym_weak = summary_json["weakKeys"]["symbols"]
+        assert len(sym_weak) >= 6, sym_weak
+        for entry in sym_weak:
+            assert entry["avgIkiMs"] > 0 and entry["trainingWeight"] >= 1.0, entry
+        sym_letters = {entry["letter"] for entry in sym_weak}
+        assert "(" in sym_letters and "{" in sym_letters, sym_weak
+
+        en_weak = summary_json["weakKeys"]["en-us"]
+        assert len(en_weak) > 0, en_weak
+        for entry in en_weak:
+            assert len(entry["letter"]) == 1 and "A" <= entry["letter"] <= "Z", (
+                f"weakKeys['en-us'] must contain only uppercase A-Z letters, got {entry}"
+            )
+
+        # 3) Verify /keytrace UI -> Code drill -> Numbers isolation in Playwright
+        with open_context(
+            browser,
+            iso_url,
+            settings={"keyboard.language": "zh-sp", "keyboard.layout": "zh-sp"},
+            locale="zh-CN",
+        ) as (_, page, _, _):
+            page.goto(f"{iso_url}/keytrace", wait_until="domcontentloaded")
+            main = page.locator("main")
+            expect(main).to_contain_text("净速度", timeout=15000)
+            expect(main).to_contain_text("纯手速", timeout=10000)
+            expect(main).to_contain_text("KSPC", timeout=10000)
+
+            wait_for_indexeddb_count(page, 2, timeout_ms=10000)
+
+            sym_tab = main.locator('button:has-text("编程符号")').first
+            expect(sym_tab).to_be_visible(timeout=10000)
+            sym_tab.click()
+            expect(main).to_contain_text("均耗时", timeout=10000)
+            expect(main).to_contain_text("抽样", timeout=10000)
+            expect(main).to_contain_text("当前训练加权 Top", timeout=10000)
+            expect(main).to_contain_text("数字 0–9", timeout=10000)
+
+            # Drill from a symbol card -> switches mode to Code while preserving ZH scheme settings.
+            main.locator('button:has-text("去练习")').first.click()
+            btns = _assert_practice_group_buttons(page)
+            expect(btns.nth(3)).to_have_attribute("aria-pressed", "true", timeout=10000)
+            stored_code = get_settings_storage(page) or {}
+            assert stored_code.get("lesson.type") == "code", stored_code
+            assert stored_code.get("keyboard.language") == "zh-sp", stored_code
+            assert stored_code.get("keyboard.layout") == "zh-sp", stored_code
+
+            picker = page.locator('[data-testid="code-language-picker"]')
+            if picker.count() > 0 and picker.is_visible():
+                picker.locator('button[data-syntax="python"]').click()
+                expect(picker).to_have_count(0, timeout=10000)
+            expect(page.locator('[data-testid="code-language-bar"]')).to_be_visible(timeout=10000)
+            page.locator('main div[dir="ltr"]').first.wait_for(state="visible", timeout=10000)
+
+            # Code mode ingests EN_US KeyTrace symbol stats while keeping summary Speed isolated at 0.0wpm.
+            expect(page.locator('main section span[data-code-point="123"]').first).to_be_visible(timeout=10000)
+            code_sym_bgs = page.evaluate(
+                """() => {
+                    const out = {};
+                    for (const cp of [40, 41, 123, 125, 61, 59]) {
+                        const el = document.querySelector(`main section span[data-code-point="${cp}"]`);
+                        out[cp] = el ? el.style.backgroundColor : null;
+                    }
+                    return out;
+                }"""
+            )
+            assert all(bool(bg) for bg in code_sym_bgs.values()), (
+                f"Code mode should calibrate symbol keys from synced EN_US KeyTrace data: {code_sym_bgs}"
+            )
+            ind_code = _read_indicator_state(page)
+            assert (ind_code["speedText"] or "").replace(" ", "") == "0.0wpm", ind_code
+
+            # Switch to Numbers mode -> purely web-only (ignores EN_US KeyTrace records, even explicit digit ones).
+            btns = _assert_practice_group_buttons(page)
+            btns.nth(2).click()
+            expect(btns.nth(2)).to_have_attribute("aria-pressed", "true", timeout=10000)
+            page.locator('main div[dir="ltr"]').first.wait_for(state="visible", timeout=10000)
+
+            seed_indexeddb_results(
+                page,
+                [
+                    make_result_json(
+                        "en-us",
+                        ts=now_ms + 20_000,
+                        length=60,
+                        time_ms=12_000,
+                        errors=0,
+                        mode="keytrace",
+                        histogram={
+                            ord("1"): (25, 0, 200),
+                            ord("2"): (25, 0, 200),
+                            ord("3"): (25, 0, 200),
+                        },
+                    )
+                ],
+            )
+            page.reload(wait_until="domcontentloaded")
+            btns = _assert_practice_group_buttons(page)
+            expect(btns.nth(2)).to_have_attribute("aria-pressed", "true", timeout=10000)
+            page.locator('main div[dir="ltr"]').first.wait_for(state="visible", timeout=10000)
+            expect(page.locator('main section span[data-code-point="48"]').first).to_be_visible(timeout=10000)
+
+            idb_recs = read_indexeddb_results(page)
+            assert any(
+                r.get("m") == "keytrace" and r.get("l") == "en-us" and str(ord("1")) in r.get("h", {})
+                for r in idb_recs
+            ), idb_recs
+
+            ind_num = _read_indicator_state(page)
+            assert ind_num["keySetChars"] == list("0123456789"), ind_num
+            assert ind_num["hasCurrentKeyRow"] is False, ind_num
+            assert (ind_num["speedText"] or "").replace(" ", "") == "0.0wpm", ind_num
+
+            digit_bgs = page.evaluate(
+                """() => {
+                    const out = {};
+                    for (let cp = 48; cp <= 57; cp++) {
+                        const el = document.querySelector(`main section span[data-code-point="${cp}"]`);
+                        out[cp] = el ? el.style.backgroundColor : null;
+                    }
+                    return out;
+                }"""
+            )
+            assert len(digit_bgs) == 10 and all(v == "" for v in digit_bgs.values()), (
+                f"Numbers mode must stay purely web-only and ignore TextType.KEYTRACE: {digit_bgs}"
+            )
+
+
 TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [
     ("t1_f1_01_profile_high_error_fast_key_not_green", t1_f1_01_profile_high_error_fast_key_not_green),
     ("t1_f1_02_profile_low_sample_fast_key_not_green", t1_f1_02_profile_low_sample_fast_key_not_green),
@@ -3376,5 +3745,9 @@ TIER1_TESTS: list[tuple[str, Callable[..., None]]] = [
     (
         "t1_f16_01_settings_three_top_tabs_deduplicated_and_isolated",
         t1_f16_01_settings_three_top_tabs_deduplicated_and_isolated,
+    ),
+    (
+        "t1_f17_01_keytrace_v6_shift_symbols_net_wpm_kspc_and_numbers_isolation",
+        t1_f17_01_keytrace_v6_shift_symbols_net_wpm_kspc_and_numbers_isolation,
     ),
 ]

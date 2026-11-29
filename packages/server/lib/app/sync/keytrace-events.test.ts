@@ -17,6 +17,8 @@ import { deepEqual, equal, isFalse, isNotNull, isTrue } from "rich-assert";
 import { createTestServer } from "../test/request.ts";
 import { Controller } from "./controller.ts";
 import {
+  computeWeightedWinsorizedMeanIki,
+  computeWinsorizedMeanIki,
   isKeyTraceAvailable,
   readKeyTraceDashboard,
   readKeyTraceSyncData,
@@ -86,7 +88,7 @@ test("missing events directory returns empty result gracefully", async () => {
   const data = await readKeyTraceSyncData({ eventsDir: missingDir });
   deepEqual(data, {
     available: false,
-    syncVersion: 5,
+    syncVersion: 6,
     records: [],
     latestTs: 0,
     daysScanned: 0,
@@ -158,18 +160,21 @@ test("reads .jsonl and .jsonl.gz into valid zh-sp and en-us Result JSON", async 
       gzipSync(Buffer.from(jsonl(zhLines), "utf8")),
     );
 
-    // Day 2 (.jsonl): English + digits.
+    // Day 2 (.jsonl): English + excluded digits.
     const enSeq: Array<[number, number]> = [
       [84, 100], // t
       [69, 210], // e
       [83, 330], // s
       [84, 460], // t
-      [49, 600], // 1
-      [50, 740], // 2
-      [51, 880], // 3
+      [49, 600], // 1 (excluded)
+      [50, 740], // 2 (excluded)
+      [51, 880], // 3 (excluded)
       [65, 1000], // a
       [66, 1120], // b
       [67, 1250], // c
+      [68, 1370], // d
+      [69, 1490], // e
+      [70, 1610], // f
     ];
     const enLines = enSeq.map(([vk, mono], idx) =>
       kd(vk, mono, 1700086400000 + idx * 100, {
@@ -178,7 +183,7 @@ test("reads .jsonl and .jsonl.gz into valid zh-sp and en-us Result JSON", async 
       }),
     );
     enLines.push(
-      commit("test123abc", 10, 1300, 1700086405000, {
+      commit("test123abcdef", 13, 1660, 1700086405000, {
         sid: "s2",
         sessionStartTs: 2000,
       }),
@@ -191,7 +196,7 @@ test("reads .jsonl and .jsonl.gz into valid zh-sp and en-us Result JSON", async 
     const data = await readKeyTraceSyncData({ eventsDir: dir });
 
     equal(data.available, true);
-    equal(data.syncVersion, 5);
+    equal(data.syncVersion, 6);
     equal(data.daysScanned, 2);
     equal(data.records.length, 2);
     equal(data.latestTs, 1700086405000);
@@ -215,8 +220,10 @@ test("reads .jsonl and .jsonl.gz into valid zh-sp and en-us Result JSON", async 
     equal(enRecord.l, "en-us");
     equal(enRecord.m, "keytrace");
     equal(enRecord.ts, 1700086405000);
-    equal(enRecord.n, 10);
-    equal(enRecord.h[49]?.h, 1); // digit '1' included for en-us
+    equal(enRecord.n, 10); // 10 letters; digits 1,2,3 strictly excluded
+    equal(enRecord.h[49], undefined); // digit '1' excluded for en-us
+    equal(enRecord.h[50], undefined); // digit '2' excluded for en-us
+    equal(enRecord.h[51], undefined); // digit '3' excluded for en-us
     const enResult = resultFromJson(enRecord);
     isNotNull(enResult);
     equal(enResult!.textType, TextType.KEYTRACE);
@@ -356,7 +363,7 @@ test("GET /_/sync/keytrace endpoint responds without auth and supports since que
       daysScanned: number;
     }>();
     equal(body1.available, true);
-    equal(body1.syncVersion, 5);
+    equal(body1.syncVersion, 6);
     equal(body1.records.length, 1);
     equal(body1.latestTs, 5000);
     equal(body1.daysScanned, 1);
@@ -383,7 +390,7 @@ test("GET /_/sync/keytrace endpoint responds without auth and supports since que
   }
 });
 
-test("drops > 3000ms pauses instead of adding 200ms fallback", async () => {
+test("drops > 2000ms pauses instead of adding 200ms fallback", async () => {
   const dir = await mkdtemp(join(tmpdir(), "keytrace-pause-"));
   try {
     // 5 keys (200ms apart = 800ms) -> 5000ms pause -> 5 keys (200ms apart = 800ms)
@@ -417,37 +424,37 @@ test("drops > 3000ms pauses instead of adding 200ms fallback", async () => {
   }
 });
 
-test("attributes continuous multi-step correction (> 3000ms total, each step <= 3000ms) to final key with 6000ms cap", async () => {
+test("attributes continuous multi-step correction (> 2000ms total, each step <= 2000ms) to final key with 4000ms cap", async () => {
   const dir = await mkdtemp(join(tmpdir(), "keytrace-corr-"));
   try {
-    // Part 1: h(0) -> v(1800) -> BS(3600) -> c(5200): total 5200ms > 3000ms, each step <= 1800ms.
-    // Part 2: 3-backspace correction exceeding 6000ms total, each step <= 2000ms -> capped at 6000ms.
+    // Part 1: h(1000) -> v(2000) -> BS(3000) -> c(3800): total 2800ms (>2000ms, <=4000ms), each step <= 1000ms.
+    // Part 2: 3-backspace correction exceeding 4000ms total, each step <= 2000ms -> capped at 4000ms.
     const lines = [
       // Filler word + Part 1 (total 10+ keys)
       kd(72, 1000, 1000), // h
-      kd(86, 2800, 2800), // v (typo)
-      kd(8, 4600, 4600), // BS
-      kd(67, 6200, 6200), // c -> corrected from h(1000): 6200 - 1000 = 5200ms
-      kd(32, 6400, 6400), // Space
-      // Part 2: n(7000) -> x(9000) -> y(11000) -> z(13000) -> BS(13500) -> BS(14000) -> BS(14500) -> o(15000)
-      // Total from n(7000) to o(15000) = 8000ms -> capped at 6000ms!
-      kd(78, 7000, 7000), // n
-      kd(88, 9000, 9000), // x (wrong)
-      kd(89, 11000, 11000), // y (wrong)
-      kd(90, 13000, 13000), // z (wrong)
-      kd(8, 13500, 13500), // BS 1
-      kd(8, 14000, 14000), // BS 2
-      kd(8, 14500, 14500), // BS 3 -> anchor becomes n(7000)
-      kd(79, 15000, 15000), // o -> 15000 - 7000 = 8000ms -> capped to 6000ms
-      kd(32, 15200, 15200), // Space
+      kd(86, 2000, 2000), // v (typo)
+      kd(8, 3000, 3000), // BS
+      kd(67, 3800, 3800), // c -> corrected from h(1000): 3800 - 1000 = 2800ms
+      kd(32, 4000, 4000), // Space
+      // Part 2: n(5000) -> x(7000) -> y(9000) -> z(11000) -> BS(11500) -> BS(12000) -> BS(12500) -> o(13000)
+      // Total from n(5000) to o(13000) = 8000ms -> capped at 4000ms!
+      kd(78, 5000, 5000), // n
+      kd(88, 7000, 7000), // x (wrong)
+      kd(89, 9000, 9000), // y (wrong)
+      kd(90, 11000, 11000), // z (wrong)
+      kd(8, 11500, 11500), // BS 1
+      kd(8, 12000, 12000), // BS 2
+      kd(8, 12500, 12500), // BS 3 -> anchor becomes n(5000)
+      kd(79, 13000, 13000), // o -> 13000 - 5000 = 8000ms -> capped to 4000ms
+      kd(32, 13200, 13200), // Space
       // Extra keys to exceed minLength=10
-      kd(65, 15400, 15400), // a
-      kd(66, 15600, 15600), // b
-      kd(68, 15800, 15800), // d
-      kd(69, 16000, 16000), // e
-      kd(70, 16200, 16200), // f
-      kd(71, 16400, 16400), // g
-      commit("好呢哦了看都方个", 20, 16500, 20000),
+      kd(65, 13400, 13400), // a
+      kd(66, 13600, 13600), // b
+      kd(68, 13800, 13800), // d
+      kd(69, 14000, 14000), // e
+      kd(70, 14200, 14200), // f
+      kd(71, 14400, 14400), // g
+      commit("好呢哦了看都方个", 20, 14500, 20000),
     ];
     await writeFile(join(dir, "2026-11-19.jsonl"), jsonl(lines), "utf8");
 
@@ -460,14 +467,14 @@ test("attributes continuous multi-step correction (> 3000ms total, each step <= 
     equal(rec.h[120], undefined); // 'x' popped
     equal(rec.h[121], undefined); // 'y' popped
     equal(rec.h[122], undefined); // 'z' popped
-    deepEqual(rec.h[99], { h: 1, m: 1, t: 5200 }); // 'c'
-    deepEqual(rec.h[111], { h: 1, m: 1, t: 6000 }); // 'o' capped at 6000
+    deepEqual(rec.h[99], { h: 1, m: 1, t: 2800 }); // 'c'
+    deepEqual(rec.h[111], { h: 1, m: 1, t: 4000 }); // 'o' capped at 4000
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("treats > 3 consecutive backspaces as rewording without blaming replacement key", async () => {
+test("treats > 6 consecutive backspaces as rewording without blaming replacement key", async () => {
   const dir = await mkdtemp(join(tmpdir(), "keytrace-reword-"));
   try {
     const lines = [
@@ -476,20 +483,26 @@ test("treats > 3 consecutive backspaces as rewording without blaming replacement
       kd(67, 500, 500), // c
       kd(68, 700, 700), // d
       kd(69, 900, 900), // e
-      kd(8, 1100, 1100), // BS 1
-      kd(8, 1250, 1250), // BS 2
-      kd(8, 1400, 1400), // BS 3
-      kd(8, 1550, 1550), // BS 4 -> >3 rewording!
-      kd(75, 1750, 1750), // k (replacement after rewording, NOT blamed)
-      kd(76, 1950, 1950), // l
-      kd(77, 2150, 2150), // m
-      kd(78, 2350, 2350), // n
-      kd(79, 2550, 2550), // o
-      kd(80, 2750, 2750), // p
-      kd(81, 2950, 2950), // q
-      kd(82, 3150, 3150), // r
-      kd(83, 3350, 3350), // s
-      commit("akmnopqrs", 18, 3400, 5000),
+      kd(70, 1100, 1100), // f
+      kd(71, 1300, 1300), // g
+      kd(72, 1500, 1500), // h
+      kd(8, 1700, 1700), // BS 1
+      kd(8, 1850, 1850), // BS 2
+      kd(8, 2000, 2000), // BS 3
+      kd(8, 2150, 2150), // BS 4
+      kd(8, 2300, 2300), // BS 5
+      kd(8, 2450, 2450), // BS 6
+      kd(8, 2600, 2600), // BS 7 -> >6 rewording!
+      kd(75, 2800, 2800), // k (replacement after rewording, NOT blamed)
+      kd(76, 3000, 3000), // l
+      kd(77, 3200, 3200), // m
+      kd(78, 3400, 3400), // n
+      kd(79, 3600, 3600), // o
+      kd(80, 3800, 3800), // p
+      kd(81, 4000, 4000), // q
+      kd(82, 4200, 4200), // r
+      kd(83, 4400, 4400), // s
+      commit("akmnopqrs", 24, 4450, 5000),
     ];
     await writeFile(join(dir, "2026-11-19.jsonl"), jsonl(lines), "utf8");
 
@@ -622,7 +635,7 @@ test("migrate=1 endpoint returns commitKeys covering legacy commits", async () =
       commitKeys: string[];
     }>();
     equal(body.available, true);
-    equal(body.syncVersion, 5);
+    equal(body.syncVersion, 6);
     equal(body.records.length, 1);
     equal(body.records[0].m, "keytrace");
     isTrue(body.commitKeys.includes("en-us:10"));
@@ -983,6 +996,7 @@ test("readKeyTraceDashboard aggregates zh-sp + zh-qp into zhKeys and isolates we
       "zh-sp-sg": [],
       "zh-qp": [],
       "en-us": [],
+      "symbols": [],
     });
 
     const now = new Date();
@@ -1298,7 +1312,7 @@ test("captures VK 186 (;) as 0x003b only for Microsoft/Sogou Shuangpin and ignor
   }
 });
 
-test("carries lastMono across <=3000ms same-session commits for activeMs and k1 IKI, while dropping >3000ms pauses", async () => {
+test("carries lastMono across <=2000ms same-session commits for activeMs and k1 IKI, while dropping >2000ms pauses", async () => {
   const dir = await mkdtemp(join(tmpdir(), "keytrace-carry-"));
   try {
     const lines = [
@@ -1523,7 +1537,7 @@ test("KEYTRACE_ENABLED=false disables FS scans and returns available: false from
     });
     deepEqual(syncDirect, {
       available: false,
-      syncVersion: 5,
+      syncVersion: 6,
       records: [],
       latestTs: 0,
       daysScanned: 0,
@@ -1554,7 +1568,7 @@ test("KEYTRACE_ENABLED=false disables FS scans and returns available: false from
       commitKeys: string[];
     }>();
     equal(syncBody.available, false);
-    equal(syncBody.syncVersion, 5);
+    equal(syncBody.syncVersion, 6);
     equal(syncBody.records.length, 0);
     equal(syncBody.daysScanned, 0);
     deepEqual(syncBody.commitKeys, []);
@@ -1610,7 +1624,7 @@ test("migrate=1 includes layout-specific commitKeys for zh-qp v2 -> v3 migration
       includeCommitKeys: true,
     });
     equal(data.available, true);
-    equal(data.syncVersion, 5);
+    equal(data.syncVersion, 6);
     equal(data.records.length, 1);
     equal(data.records[0].l, "zh-qp");
     equal(data.records[0].m, "keytrace");
@@ -1621,53 +1635,58 @@ test("migrate=1 includes layout-specific commitKeys for zh-qp v2 -> v3 migration
   }
 });
 
-test("aligns bucket.activeMs with surviving keystrokes and excludes non-eligible or abandoned keys", async () => {
+test("counts honest wall-clock activeMs across typos/BS/spaces <=2000ms while dropping >2000ms pauses and splitting Net vs Burst WPM and KSPC", async () => {
   const dir = await mkdtemp(join(tmpdir(), "keytrace-activems-align-"));
   try {
     const lines = [
-      // Abandoned typo burst (5x BS exceeds MAX_TYPO_BS_RUN=3 -> 0 surviving keys):
-      // slow 2000ms pauses between abandoned keys must NOT inflate activeMs.
-      kd(88, 1000, 1000, { sid: "s1" }), // x
-      kd(89, 3000, 3000, { sid: "s1" }), // y (+2000)
-      kd(8, 5000, 5000, { sid: "s1" }), // BS
-      kd(8, 7000, 7000, { sid: "s1" }), // BS
-      kd(32, 7200, 7200, { sid: "s1" }), // Space
+      // Typo burst (1000..2700, all steps <= 2000ms): x(opener), y(+500), BS(+500), BS(+500), Space(+200) -> 1700ms activeMs, 4 physicalKeys
+      kd(88, 1000, 1000, { sid: "s1", exe: "Code.exe" }), // x (burst opener)
+      kd(89, 1500, 1500, { sid: "s1", exe: "Code.exe" }), // y (+500)
+      kd(8, 2000, 2000, { sid: "s1", exe: "Code.exe" }), // BS (+500)
+      kd(8, 2500, 2500, { sid: "s1", exe: "Code.exe" }), // BS (+500)
+      kd(32, 2700, 2700, { sid: "s1", exe: "Code.exe" }), // Space (+200)
 
-      // Word 1: "hello" at 150ms/key (4 intra-word IKIs = 600ms) + slow candidate/punctuation Space (2500ms)
-      kd(72, 7500, 7500, { sid: "s1" }), // h (300ms after Space @7200)
-      kd(69, 7650, 7650, { sid: "s1" }), // e (+150)
-      kd(76, 7800, 7800, { sid: "s1" }), // l (+150)
-      kd(76, 7950, 7950, { sid: "s1" }), // l (+150)
-      kd(79, 8100, 8100, { sid: "s1" }), // o (+150)
-      kd(32, 10600, 10600, { sid: "s1" }), // Space (+2500ms -> non-eligible, excluded from activeMs)
+      // Word 1: "hello" (300 + 4*150 = 900ms) -> 5 timedNetKeys, 5 fluentKeys (900ms)
+      kd(72, 3000, 3000, { sid: "s1", exe: "Code.exe" }), // h (+300)
+      kd(69, 3150, 3150, { sid: "s1", exe: "Code.exe" }), // e (+150)
+      kd(76, 3300, 3300, { sid: "s1", exe: "Code.exe" }), // l (+150)
+      kd(76, 3450, 3450, { sid: "s1", exe: "Code.exe" }), // l (+150)
+      kd(79, 3600, 3600, { sid: "s1", exe: "Code.exe" }), // o (+150)
 
-      // Word 2: "world" at 150ms/key (200ms after Space -> 'w' gets 200ms IKI, 4*150=600ms)
-      kd(87, 10800, 10800, { sid: "s1" }), // w (+200ms after Space)
-      kd(79, 10950, 10950, { sid: "s1" }), // o (+150)
-      kd(82, 11100, 11100, { sid: "s1" }), // r (+150)
-      kd(76, 11250, 11250, { sid: "s1" }), // l (+150)
-      kd(68, 11400, 11400, { sid: "s1" }), // d (+150)
-      kd(190, 13400, 13400, { sid: "s1" }), // '.' (+2000ms -> non-eligible, excluded)
+      // Wait-and-pause > 2000ms: Space(+2500ms) is a burst opener and MUST NOT inflate activeMs!
+      kd(32, 6100, 6100, { sid: "s1", exe: "Code.exe" }),
 
-      commit("hello world.", 17, 13450, 14000, { sid: "s1" }),
+      // Word 2: "world" (200 + 4*150 = 800ms) -> 5 timedNetKeys, 5 fluentKeys (800ms)
+      kd(87, 6300, 6300, { sid: "s1", exe: "Code.exe" }), // w (+200)
+      kd(79, 6450, 6450, { sid: "s1", exe: "Code.exe" }), // o (+150)
+      kd(82, 6600, 6600, { sid: "s1", exe: "Code.exe" }), // r (+150)
+      kd(76, 6750, 6750, { sid: "s1", exe: "Code.exe" }), // l (+150)
+      kd(68, 6900, 6900, { sid: "s1", exe: "Code.exe" }), // d (+150)
+
+      commit("hello world", 16, 6950, 7000, { sid: "s1", exe: "Code.exe" }),
     ];
 
     await writeFile(join(dir, "2026-11-27.jsonl"), jsonl(lines), "utf8");
 
     const sync = await readKeyTraceSyncData({ eventsDir: dir });
-    equal(sync.syncVersion, 5);
+    equal(sync.syncVersion, 6);
     equal(sync.records.length, 1);
     const rec = sync.records[0];
     equal(rec.n, 10);
-    // Expected activeMs: h(300) + ello(4*150) + w(200) + orld(4*150) = 1700ms
-    // Previously this included abandoned xy(4000), BS(4000), Space(200+2500), '.'(2000) = 14400ms!
-    equal(rec.t, 1700);
+    // Honest activeMs = 1700 + 900 + 800 = 3400ms (includes typos/BS/Space <= 2000ms; excludes 2500ms pause)
+    equal(rec.t, 3400);
 
     const dash = await readKeyTraceDashboard({ eventsDir: dir, days: 7 });
     equal(dash.overall.totalKeys, 10);
-    equal(dash.overall.activeMs, 1700);
-    // 10 keys / 5 / (1700 / 60000) = 70.588 -> 70.6 WPM
-    equal(dash.overall.avgWpm, 70.6);
+    equal(dash.overall.physicalKeys, 14);
+    equal(dash.overall.kspc, 1.4);
+    equal(dash.overall.activeMs, 3400);
+    // Net WPM = 10 timedNetKeys / 5 / (3400 / 60000) = 35.3
+    equal(dash.overall.avgWpm, 35.3);
+    // Burst WPM = 10 fluentKeys / 5 / (1700 / 60000) = 70.6
+    equal(dash.overall.rawWpm, 70.6);
+    equal(dash.apps[0].avgWpm, 35.3);
+    equal(dash.daily[0].avgWpm, 35.3);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -1725,23 +1744,23 @@ test("filters held-key auto-repeats when ku events exist while preserving delibe
   }
 });
 
-test("excludes >600ms post-boundary and >1200ms intra-word thinking pauses from single-key timeToType", async () => {
+test("uses uniform 2000ms P-burst threshold for intra-word and post-boundary IKIs while dropping >2000ms pauses", async () => {
   const dir = await mkdtemp(join(tmpdir(), "keytrace-pauses-"));
   try {
     const lines = [
-      kd(65, 100, 1000), // a (anchor)
+      kd(65, 100, 1000), // a (burst opener, 0ms)
       kd(66, 250, 1150), // b (+150)
-      kd(67, 1750, 2650), // c (+1500ms intra-word thinking pause > 1200ms -> dropped)
+      kd(67, 1750, 2650), // c (+1500ms <= 2000ms -> kept)
       kd(68, 1900, 2800), // d (+150)
-      kd(32, 2050, 2950), // Space boundary
-      kd(84, 3050, 3950), // t (+1000ms post-Space > 600ms -> dropped)
+      kd(32, 2050, 2950), // Space boundary (+150)
+      kd(84, 3050, 3950), // t (+1000ms post-Space <= 2000ms -> kept)
       kd(69, 3200, 4100), // e (+150)
-      kd(32, 3350, 4250), // Space boundary
-      kd(81, 3750, 4650), // q (+400ms post-Space <= 600ms -> kept!)
-      kd(85, 3900, 4800), // u (+150)
-      kd(73, 4050, 4950), // i (+150)
-      kd(84, 4200, 5100), // t (+150)
-      commit("abcd te quit", 12, 4250, 5200),
+      kd(32, 3350, 4250), // Space boundary (+150)
+      kd(81, 5850, 6750), // q (+2500ms > 2000ms -> dropped as new burst opener!)
+      kd(85, 6000, 6900), // u (+150)
+      kd(73, 6150, 7050), // i (+150)
+      kd(84, 6300, 7200), // t (+150)
+      commit("abcd te quit", 12, 6350, 7300),
     ];
     await writeFile(join(dir, "2026-11-28.jsonl"), jsonl(lines), "utf8");
 
@@ -1749,9 +1768,9 @@ test("excludes >600ms post-boundary and >1200ms intra-word thinking pauses from 
     equal(sync.records.length, 1);
     const rec = sync.records[0];
     equal(rec.n, 10);
-    equal(rec.h[99]?.t, 0); // 'c' 1500ms intra-word pause dropped
-    equal(rec.h[113]?.t, 400); // 'q' 400ms post-Space kept
-    equal(rec.h[116]?.t, 150); // 't' keeps only 150ms fluent IKI, not polluted by 1000ms pause
+    equal(rec.h[99]?.t, 1500); // 'c' 1500ms <= 2000ms kept
+    equal(rec.h[113]?.t, 0); // 'q' 2500ms > 2000ms dropped as burst opener
+    equal(rec.h[116]?.t, 575); // 't' averages 1000ms and 150ms = 575ms
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -1839,6 +1858,429 @@ test("readKeyTraceDashboard restricts weakKeys to days window with 7-day half-li
       (v30?.errorRate ?? 1) < 0.05,
       `Expected 27d time decay to damp errorRate < 0.05, got ${v30?.errorRate}`,
     );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("captures Shift + all 32 programming symbols in en-us and isolates weakKeys.symbols from weakKeys['en-us']", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "keytrace-symbols-"));
+  try {
+    const symbolSteps: Array<{ vk: number; mods: number; cp: number }> = [
+      // 10 Shift+digit symbols
+      { vk: 49, mods: 1, cp: 0x21 }, // !
+      { vk: 50, mods: 1, cp: 0x40 }, // @
+      { vk: 51, mods: 1, cp: 0x23 }, // #
+      { vk: 52, mods: 1, cp: 0x24 }, // $
+      { vk: 53, mods: 1, cp: 0x25 }, // %
+      { vk: 54, mods: 1, cp: 0x5e }, // ^
+      { vk: 55, mods: 1, cp: 0x26 }, // &
+      { vk: 56, mods: 1, cp: 0x2a }, // *
+      { vk: 57, mods: 1, cp: 0x28 }, // (
+      { vk: 48, mods: 1, cp: 0x29 }, // )
+      // 11 OEM keys unshifted & shifted (22 symbols)
+      { vk: 189, mods: 0, cp: 0x2d }, // -
+      { vk: 189, mods: 1, cp: 0x5f }, // _
+      { vk: 187, mods: 0, cp: 0x3d }, // =
+      { vk: 187, mods: 1, cp: 0x2b }, // +
+      { vk: 219, mods: 0, cp: 0x5b }, // [
+      { vk: 219, mods: 1, cp: 0x7b }, // {
+      { vk: 221, mods: 0, cp: 0x5d }, // ]
+      { vk: 221, mods: 1, cp: 0x7d }, // }
+      { vk: 220, mods: 0, cp: 0x5c }, // \
+      { vk: 220, mods: 1, cp: 0x7c }, // |
+      { vk: 186, mods: 0, cp: 0x3b }, // ;
+      { vk: 186, mods: 1, cp: 0x3a }, // :
+      { vk: 222, mods: 0, cp: 0x27 }, // '
+      { vk: 222, mods: 1, cp: 0x22 }, // "
+      { vk: 188, mods: 0, cp: 0x2c }, // ,
+      { vk: 188, mods: 1, cp: 0x3c }, // <
+      { vk: 190, mods: 0, cp: 0x2e }, // .
+      { vk: 190, mods: 1, cp: 0x3e }, // >
+      { vk: 191, mods: 0, cp: 0x2f }, // /
+      { vk: 191, mods: 1, cp: 0x3f }, // ?
+      { vk: 192, mods: 0, cp: 0x60 }, // `
+      { vk: 192, mods: 1, cp: 0x7e }, // ~
+    ];
+
+    const lines: Record<string, unknown>[] = [];
+    let mono = 100;
+    let ts = 1700000001000;
+    let text = "";
+    for (const s of symbolSteps) {
+      lines.push(kd(s.vk, mono, ts, { mods: s.mods, sid: "sym" }));
+      text += String.fromCodePoint(s.cp);
+      mono += 150;
+      ts += 150;
+    }
+    // Pure ASCII-symbol commit (zero a-z letters!) must still detect "en-us"
+    lines.push(
+      commit(text, symbolSteps.length, mono + 50, ts + 50, { sid: "sym" }),
+    );
+
+    // Also mix in 10 plain letters so weakKeys["en-us"] has entries for isolation check.
+    mono += 500;
+    ts += 500;
+    for (let i = 0; i < 10; i += 1) {
+      lines.push(kd(65 + i, mono, ts, { sid: "sym" }));
+      mono += 120;
+      ts += 120;
+    }
+    lines.push(commit("abcdefghij", 10, mono + 50, ts + 50, { sid: "sym" }));
+
+    await writeFile(join(dir, "2026-11-29.jsonl"), jsonl(lines), "utf8");
+
+    const sync = await readKeyTraceSyncData({ eventsDir: dir });
+    equal(sync.records.length, 1);
+    const rec = sync.records[0];
+    equal(rec.l, "en-us");
+    equal(rec.n, 42);
+    for (const s of symbolSteps) {
+      equal(
+        rec.h[s.cp]?.h,
+        1,
+        `Expected codePoint 0x${s.cp.toString(16)} captured`,
+      );
+    }
+
+    const dash = await readKeyTraceDashboard({ eventsDir: dir, days: 7 });
+    equal(dash.overall.symbolKeys, 32);
+    equal(dash.weakKeys.symbols.length, 32);
+    equal(dash.weakKeys["en-us"].length, 10);
+    for (const item of dash.weakKeys.symbols) {
+      equal(item.position, undefined);
+    }
+    for (const item of dash.weakKeys["en-us"]) {
+      isTrue(item.codePoint >= 97 && item.codePoint <= 122);
+      equal(item.position, undefined);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("strictly excludes unshifted 0-9 top-row and numpad digits and ignores pure numeric commits", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "keytrace-no-digits-"));
+  try {
+    const lines: Record<string, unknown>[] = [];
+    let mono = 100;
+    let ts = 1700000001000;
+    // Commit 1: pure numeric top-row 0-9 (must be ignored by detectLayoutId, still tracked in commitKeys)
+    for (let vk = 48; vk <= 57; vk += 1) {
+      lines.push(kd(vk, mono, ts, { mods: 0, sid: "num" }));
+      mono += 120;
+      ts += 120;
+    }
+    lines.push(
+      commit("0123456789", 10, mono + 50, 1700000010000, { sid: "num" }),
+    );
+
+    // Commit 2: letters interleaved with unshifted top-row digits (48..57) and numpad digits (96..105)
+    mono += 500;
+    ts = 1700000020000;
+    for (let i = 0; i < 10; i += 1) {
+      lines.push(kd(65 + i, mono, ts, { mods: 0, sid: "num" })); // a..j
+      mono += 120;
+      ts += 120;
+      lines.push(kd(48 + i, mono, ts, { mods: 0, sid: "num" })); // 0..9 top row
+      mono += 120;
+      ts += 120;
+      lines.push(kd(96 + i, mono, ts, { mods: 0, sid: "num" })); // 0..9 numpad
+      mono += 120;
+      ts += 120;
+    }
+    lines.push(
+      commit("a00b11c22d33e44f55g66h77i88j99", 30, mono + 50, 1700000030000, {
+        sid: "num",
+      }),
+    );
+
+    await writeFile(join(dir, "2026-11-29.jsonl"), jsonl(lines), "utf8");
+
+    const sync = await readKeyTraceSyncData({
+      eventsDir: dir,
+      includeCommitKeys: true,
+    });
+    equal(sync.records.length, 1);
+    const rec = sync.records[0];
+    equal(rec.n, 10);
+    for (let cp = 48; cp <= 57; cp += 1) {
+      equal(rec.h[cp], undefined);
+    }
+    equal(rec.h[96], undefined);
+    for (let cp = 97; cp <= 106; cp += 1) {
+      equal(rec.h[cp]?.h, 1);
+    }
+    isTrue(sync.commitKeys?.includes("en-us:1700000010") ?? false);
+
+    const dash = await readKeyTraceDashboard({ eventsDir: dir, days: 7 });
+    equal(dash.overall.totalKeys, 10);
+    equal(dash.weakKeys["en-us"].length, 10);
+    equal(dash.weakKeys.symbols.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("excludes CJK page-turn and OEM punctuation on zh layouts while allowing unshifted ';' only on MS/Sogou", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "keytrace-zh-punc-"));
+  try {
+    const lines: Record<string, unknown>[] = [
+      {
+        v: 1,
+        ts: 1700000000100,
+        mono: 10,
+        ev: "meta",
+        exe: "keytrace",
+        text: "ime=shuangpin/microsoft",
+      },
+      // 10 letters + unshifted ';' (kept) + Shift+';' (excluded) + CJK page-turn keys =,-,[,],,,.,/,1,2 (excluded)
+      kd(74, 100, 1700000001000, { sid: "ms" }),
+      kd(186, 220, 1700000001120, { mods: 0, sid: "ms" }), // ';' -> 0x003b
+      kd(186, 340, 1700000001240, { mods: 1, sid: "ms" }), // Shift+';' -> excluded!
+      kd(187, 460, 1700000001360, { mods: 0, sid: "ms" }), // '=' page turn -> excluded!
+      kd(189, 580, 1700000001480, { mods: 0, sid: "ms" }), // '-' page turn -> excluded!
+      kd(219, 700, 1700000001600, { mods: 0, sid: "ms" }), // '[' -> excluded!
+      kd(221, 820, 1700000001720, { mods: 0, sid: "ms" }), // ']' -> excluded!
+      kd(188, 940, 1700000001840, { mods: 0, sid: "ms" }), // ',' -> excluded!
+      kd(190, 1060, 1700000001960, { mods: 0, sid: "ms" }), // '.' -> excluded!
+      kd(75, 1180, 1700000002080, { sid: "ms" }),
+      kd(76, 1300, 1700000002200, { sid: "ms" }),
+      kd(77, 1420, 1700000002320, { sid: "ms" }),
+      kd(78, 1540, 1700000002440, { sid: "ms" }),
+      kd(79, 1660, 1700000002560, { sid: "ms" }),
+      kd(80, 1780, 1700000002680, { sid: "ms" }),
+      kd(81, 1900, 1700000002800, { sid: "ms" }),
+      kd(82, 2020, 1700000002920, { sid: "ms" }),
+      kd(83, 2140, 1700000003040, { sid: "ms" }),
+      commit("进行我们看看天气了", 18, 2200, 1700000003200, { sid: "ms" }),
+    ];
+    await writeFile(join(dir, "2026-11-29.jsonl"), jsonl(lines), "utf8");
+
+    const sync = await readKeyTraceSyncData({ eventsDir: dir });
+    equal(sync.records.length, 1);
+    const rec = sync.records[0];
+    equal(rec.l, "zh-sp-ms");
+    equal(rec.n, 11); // 10 letters + unshifted ';'
+    equal(rec.h[0x003b]?.h, 1);
+    equal(rec.h[0x003a], undefined);
+    equal(rec.h[0x003d], undefined);
+    equal(rec.h[0x002d], undefined);
+    equal(rec.h[0x005b], undefined);
+    equal(rec.h[0x005d], undefined);
+    equal(rec.h[0x002c], undefined);
+    equal(rec.h[0x002e], undefined);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("multi-backspace run up to 6 attributes earliest deleted typo char and caps correction IKI at 4000ms", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "keytrace-multibs-"));
+  try {
+    const lines = [
+      kd(72, 100, 1000, { sid: "m1", exe: "Code.exe" }), // h
+      // 4 wrong keys: x(88), y(89), z(90), w(87), then 4 BS (<= 6), then 'a'(65)
+      kd(88, 250, 1150, { sid: "m1", exe: "Code.exe" }), // x (earliest wrong char)
+      kd(89, 400, 1300, { sid: "m1", exe: "Code.exe" }), // y
+      kd(90, 550, 1450, { sid: "m1", exe: "Code.exe" }), // z
+      kd(87, 700, 1600, { sid: "m1", exe: "Code.exe" }), // w
+      kd(8, 850, 1750, { sid: "m1", exe: "Code.exe" }), // BS 1 (pops w)
+      kd(8, 1000, 1900, { sid: "m1", exe: "Code.exe" }), // BS 2 (pops z)
+      kd(8, 1150, 2050, { sid: "m1", exe: "Code.exe" }), // BS 3 (pops y)
+      kd(8, 1300, 2200, { sid: "m1", exe: "Code.exe" }), // BS 4 (pops x)
+      kd(65, 1450, 2350, { sid: "m1", exe: "Code.exe" }), // a -> corrected from h(100): 1350ms, wrongChar='x'
+      // 8 more clean keys so sync record passes minLength=10
+      ...Array.from({ length: 8 }, (_, i) =>
+        kd(66 + i, 1600 + i * 150, 2500 + i * 150, {
+          sid: "m1",
+          exe: "Code.exe",
+        }),
+      ),
+      commit("habcdefghi", 18, 2800, 4000, { sid: "m1", exe: "Code.exe" }),
+    ];
+    await writeFile(join(dir, "2026-11-29.jsonl"), jsonl(lines), "utf8");
+
+    const sync = await readKeyTraceSyncData({ eventsDir: dir });
+    equal(sync.records.length, 1);
+    equal(sync.records[0].n, 10);
+    equal(sync.records[0].e, 1);
+    deepEqual(sync.records[0].h[97], { h: 1, m: 1, t: 1350 });
+
+    const dash = await readKeyTraceDashboard({ eventsDir: dir, days: 7 });
+    equal(dash.recentCorrections.length, 1);
+    equal(dash.recentCorrections[0].wrongChar, "x");
+    equal(dash.recentCorrections[0].rightChar, "a");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("computeWinsorizedMeanIki trims tail outliers at 5th/95th percentiles while preserving <5 arithmetic mean", () => {
+  equal(computeWinsorizedMeanIki([]), 0);
+  equal(computeWinsorizedMeanIki([100, 200, 300, 400]), 250);
+  equal(
+    computeWeightedWinsorizedMeanIki([
+      { value: 100, weight: 1 },
+      { value: 500, weight: 3 },
+    ]),
+    400,
+  );
+  // 19 samples at 120ms + 1 outlier at 4000ms -> q95 = 120ms -> Winsorized mean = 120ms
+  const samples = [...Array.from({ length: 19 }, () => 120), 4000];
+  equal(computeWinsorizedMeanIki(samples), 120);
+});
+
+test("normalizes Shuangpin weakKeys by initial vs final baseline and ranks by composite frictionScore", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "keytrace-zhsp-pos-"));
+  try {
+    const lines: Record<string, unknown>[] = [
+      {
+        v: 1,
+        ts: 1700000000100,
+        mono: 10,
+        ev: "meta",
+        exe: "keytrace",
+        text: "ime=shuangpin/xiaohe",
+      },
+    ];
+    let mono = 100;
+    let ts = 1700000001000;
+    // Build repeated Shuangpin syllables separated by Space:
+    // - Fast initials: 'b' (66) @ 100ms, 'd' (68) @ 100ms
+    // - Slow initial:  'q' (81) @ 220ms
+    // - Normal finals: 'a' (65) @ 220ms, 'e' (69) @ 220ms
+    // - Mixed key:     'i' (73) appears equally as initial @ 100ms and final @ 220ms
+    const syllables: Array<[number, number, number, number]> = [
+      // [vk1, gap1, vk2, gap2]
+      [66, 100, 65, 220], // b (init 100), a (final 220)
+      [68, 100, 69, 220], // d (init 100), e (final 220)
+      [81, 220, 73, 220], // q (init 220 - slow initial!), i (final 220)
+      [73, 100, 65, 220], // i (init 100), a (final 220)
+    ];
+    let chars = "";
+    let keyCount = 0;
+    for (let rep = 0; rep < 3; rep += 1) {
+      for (const [vk1, gap1, vk2, gap2] of syllables) {
+        lines.push(kd(32, mono, ts, { sid: "sp" })); // Space boundary before syllable
+        mono += gap1;
+        ts += gap1;
+        keyCount += 1;
+        lines.push(kd(vk1, mono, ts, { sid: "sp" }));
+        mono += gap2;
+        ts += gap2;
+        keyCount += 1;
+        lines.push(kd(vk2, mono, ts, { sid: "sp" }));
+        mono += 100;
+        ts += 100;
+        keyCount += 1;
+        chars += "好";
+      }
+    }
+    lines.push(commit(chars, keyCount, mono, ts + 50, { sid: "sp" }));
+
+    await writeFile(join(dir, "2026-11-29.jsonl"), jsonl(lines), "utf8");
+
+    const dash = await readKeyTraceDashboard({ eventsDir: dir, days: 7 });
+    const sp = dash.weakKeys["zh-sp"];
+    const qKey = sp.find((k) => k.letter === "Q");
+    const aKey = sp.find((k) => k.letter === "A");
+    const bKey = sp.find((k) => k.letter === "B");
+    const iKey = sp.find((k) => k.letter === "I");
+
+    isNotNull(qKey ?? null);
+    isNotNull(aKey ?? null);
+    isNotNull(bKey ?? null);
+    isNotNull(iKey ?? null);
+
+    equal(qKey!.position, "initial");
+    equal(aKey!.position, "final");
+    equal(bKey!.position, "initial");
+    equal(iKey!.position, "both");
+
+    // Both 'q' (initial) and 'a' (final) have avgIkiMs=220ms,
+    // but 'q' is much slower than initialBaselineMs (~100ms) while 'a' matches finalBaselineMs (220ms)!
+    equal(qKey!.avgIkiMs, 220);
+    equal(aKey!.avgIkiMs, 220);
+    isTrue(qKey!.relativeSlowness > 1.8);
+    equal(aKey!.relativeSlowness, 1);
+    isTrue(qKey!.trainingWeight > aKey!.trainingWeight);
+    // Q must rank ahead of A despite identical raw 220ms IKI!
+    isTrue(sp.indexOf(qKey!) < sp.indexOf(aKey!));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("uses Bayesian shrinkage and Winsorized mean in weakKeys ranking without penalizing low-sample 0-miss keys", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "keytrace-friction-"));
+  try {
+    const lines: Record<string, unknown>[] = [];
+    let mono = 100;
+    let ts = 1700000001000;
+    // Key 'c' (67): 21 hits (20 IKI samples: 19x 150ms + 1x 1800ms outlier -> Winsorized mean trims to 150ms!)
+    // Key 'a' (65): 12 hits, 0 misses, 150ms (clean high-volume)
+    // Key 'b' (66): 2 hits, 0 misses, 150ms (clean low-volume -> ties at 0 shrunkErrorRate, ranks AFTER 'a' by hits)
+    // Key 'd' (68): 12 hits, 2 misses, >=180ms -> highest frictionScore, ranks #1!
+    lines.push(kd(67, mono, ts, { sid: "fr" })); // c opener
+    for (let i = 1; i <= 20; i += 1) {
+      const gap = i === 20 ? 1800 : 150;
+      mono += gap;
+      ts += gap;
+      lines.push(kd(67, mono, ts, { sid: "fr" })); // c
+    }
+    for (let i = 0; i < 12; i += 1) {
+      mono += 150;
+      ts += 150;
+      lines.push(kd(65, mono, ts, { sid: "fr" })); // a
+    }
+    for (let i = 0; i < 2; i += 1) {
+      mono += 150;
+      ts += 150;
+      lines.push(kd(66, mono, ts, { sid: "fr" })); // b
+    }
+    for (let i = 0; i < 10; i += 1) {
+      mono += 180;
+      ts += 180;
+      lines.push(kd(68, mono, ts, { sid: "fr" })); // d
+    }
+    // 2 errors on 'd': x -> BS -> d (2x)
+    for (let i = 0; i < 2; i += 1) {
+      mono += 180;
+      ts += 180;
+      lines.push(kd(88, mono, ts, { sid: "fr" }));
+      mono += 180;
+      ts += 180;
+      lines.push(kd(8, mono, ts, { sid: "fr" }));
+      mono += 180;
+      ts += 180;
+      lines.push(kd(68, mono, ts, { sid: "fr" }));
+    }
+    lines.push(
+      commit(
+        "c".repeat(21) + "a".repeat(12) + "bb" + "d".repeat(12),
+        51,
+        mono + 50,
+        ts + 50,
+        {
+          sid: "fr",
+        },
+      ),
+    );
+    await writeFile(join(dir, "2026-11-29.jsonl"), jsonl(lines), "utf8");
+
+    const dash = await readKeyTraceDashboard({ eventsDir: dir, days: 7 });
+    const en = dash.weakKeys["en-us"];
+    equal(en[0].letter, "D");
+    isTrue(en[0].trainingWeight > 1);
+    const aKey = en.find((k) => k.letter === "A")!;
+    const bKey = en.find((k) => k.letter === "B")!;
+    const cKey = en.find((k) => k.letter === "C")!;
+    equal(cKey.avgIkiMs, 150); // single 1800ms tail outlier trimmed at q95!
+    equal(aKey.trainingWeight, 1);
+    equal(bKey.trainingWeight, 1);
+    // 'a' and 'b' tie on frictionScore=0 & avgIkiMs=150 -> tie-broken by hits desc ('a' 12 > 'b' 2)
+    isTrue(en.indexOf(aKey) < en.indexOf(bKey));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

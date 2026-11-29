@@ -11,6 +11,7 @@ export * from "./lessontype.ts";
 export * from "./numbers.ts";
 export * from "./settings.ts";
 export * from "./target.ts";
+export * from "./weights.ts";
 export * from "./wordlist.ts";
 export * from "./zh-curriculum.ts";
 export * from "./zh-pinyin.ts";

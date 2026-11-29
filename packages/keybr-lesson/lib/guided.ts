@@ -8,7 +8,11 @@ import {
 } from "@keybr/keyboard";
 import { Filter, Letter, type PhoneticModel } from "@keybr/phonetic-model";
 import { randomSample, type RNGStream } from "@keybr/rand";
-import { type KeyStatsMap, summarizeKeySamples } from "@keybr/result";
+import {
+  type KeySampleSummary,
+  type KeyStatsMap,
+  summarizeKeySamples,
+} from "@keybr/result";
 import { type Settings } from "@keybr/settings";
 import { isQuanpinIdiom } from "@keybr/textinput";
 import { Dictionary, filterWordList } from "./dictionary.ts";
@@ -22,20 +26,21 @@ import {
   randomWords,
   uniqueWords,
 } from "./text/words.ts";
+import {
+  computeKeyFrictionScore,
+  computeLessonKeyWeights,
+  computeMedian,
+} from "./weights.ts";
 import { orderZhLetters } from "./zh-curriculum.ts";
 
 export type GuidedLessonOptions = {
   readonly unlockAllKeys?: boolean;
 };
 
-/** 越慢越常出现：confidence 趋近 0 时，该键在词里的权重最多 ×5 */
-const SLOW_BOOST = 4;
-/** 错误率 100% 的键额外 +3（配合基础 1，共 ×4） */
-const ERROR_BOOST = 3;
-/** 当前聚焦的那个键再乘一点，让练习更集中 */
-const FOCUS_BOOST = 1.5;
 /** 中文抽词冷却窗口：近期抽过的词短期内不重复，避免低频键（如 v/p/f）词池复读 */
 const ZH_COOLDOWN_WINDOW = 16;
+/** 英文自然词抽样冷却窗口：加权偏向弱键的同时避免短期复读 */
+const EN_COOLDOWN_WINDOW = 10;
 
 /**
  * Keybr's bundled EN dictionary appends ~1,564 obscure alphabetical entries
@@ -209,6 +214,7 @@ function pickWithCooldown(
   weights: Float64Array,
   recent: string[],
   rng: RNGStream,
+  cooldownWindow = ZH_COOLDOWN_WINDOW,
 ): string | null {
   if (pool.length === 0) {
     return null;
@@ -242,7 +248,7 @@ function pickWithCooldown(
     recent.splice(existingIdx, 1);
   }
   recent.push(chosen);
-  if (recent.length > ZH_COOLDOWN_WINDOW) {
+  if (recent.length > cooldownWindow) {
     recent.shift();
   }
   return chosen;
@@ -259,6 +265,7 @@ export class GuidedLesson extends Lesson {
   #keyWeights = new Map<number, number>();
   #lockedFocusCodePoint: number | null = null;
   #recentZhWords: string[] = [];
+  #recentEnWords: string[] = [];
 
   #readLockedFocus(): number | null {
     if (typeof localStorage !== "undefined") {
@@ -385,7 +392,7 @@ export class GuidedLesson extends Lesson {
       }
     }
 
-    // Find the least confident of all included keys and focus on it.
+    // Find the least confident (or highest-friction in unlockAllKeys mode) of all included keys and focus on it.
     const confidenceOf = (key: LessonKey): number => {
       if (unlockAllKeys) {
         return key.confidence ?? 0;
@@ -393,9 +400,59 @@ export class GuidedLesson extends Lesson {
       return recoverKeys ? (key.confidence ?? 0) : (key.bestConfidence ?? 0);
     };
     const includedKeys = lessonKeys.findIncludedKeys();
-    const weakestKeys = includedKeys
-      .filter((key) => confidenceOf(key) < 1)
-      .sort((a, b) => confidenceOf(a) - confidenceOf(b));
+    let needsFocus: (key: LessonKey) => boolean = (key) =>
+      confidenceOf(key) < 1;
+    let weakestKeys: LessonKey[];
+    if (unlockAllKeys) {
+      const includedTimes: number[] = [];
+      for (const key of includedKeys) {
+        if (key.timeToType != null && key.timeToType > 0) {
+          includedTimes.push(key.timeToType);
+        }
+      }
+      const medianTime = computeMedian(includedTimes);
+      const keyMetrics = new Map<
+        number,
+        { readonly summary: KeySampleSummary; readonly friction: number }
+      >();
+      for (const key of includedKeys) {
+        const summary = summarizeKeySamples(key);
+        const relativeSlowness =
+          medianTime > 0 && key.timeToType != null && key.timeToType > 0
+            ? key.timeToType / medianTime
+            : 1;
+        const friction = computeKeyFrictionScore({
+          confidence: key.confidence,
+          relativeSlowness,
+          errorRate: summary.errorRate,
+          totalHits: summary.totalHits,
+        });
+        keyMetrics.set(key.letter.codePoint, { summary, friction });
+      }
+      needsFocus = (key) => {
+        if (confidenceOf(key) < 1) {
+          return true;
+        }
+        const metrics = keyMetrics.get(key.letter.codePoint);
+        return (
+          metrics != null &&
+          metrics.summary.totalHits >= 10 &&
+          metrics.summary.errorRate >= 0.08
+        );
+      };
+      weakestKeys = includedKeys
+        .filter(needsFocus)
+        .sort(
+          (a, b) =>
+            (keyMetrics.get(b.letter.codePoint)?.friction ?? 0) -
+              (keyMetrics.get(a.letter.codePoint)?.friction ?? 0) ||
+            confidenceOf(a) - confidenceOf(b),
+        );
+    } else {
+      weakestKeys = includedKeys
+        .filter((key) => confidenceOf(key) < 1)
+        .sort((a, b) => confidenceOf(a) - confidenceOf(b));
+    }
     const persistFocus = options?.persistFocus ?? true;
     if (unlockAllKeys || isZh) {
       const { drillKey } = getFocusStorageKeys(this.keyboard.layout.id);
@@ -429,7 +486,10 @@ export class GuidedLesson extends Lesson {
                 (key) => key.letter.codePoint === lockedCodePoint,
               )
             : undefined;
-        if (lockedKey != null && confidenceOf(lockedKey) < 1) {
+        if (
+          lockedKey != null &&
+          (unlockAllKeys ? needsFocus(lockedKey) : confidenceOf(lockedKey) < 1)
+        ) {
           lessonKeys.focus(lockedKey.letter);
         } else if (weakestKeys.length > 0) {
           lessonKeys.focus(weakestKeys[0].letter);
@@ -450,27 +510,15 @@ export class GuidedLesson extends Lesson {
     return lessonKeys;
   }
 
-  // 弱键加权：把每个键的「慢」和「容易打错」折成一个抽样权重。
-  // 速度用 keybr 自己的 confidence（目标速度 / 实际耗时），错误率从样本里累加——
-  // keybr 原本只按速度选键，错误率完全不进模型，这里补上。
+  // 弱键加权：把每个键的「绝对慢、相对中位数慢」和「收缩后的错误率」折成一个抽样权重。
+  // 没有真实样本或耗时数据时保持空表，以维持未初始化状态的均匀抽样行为。
   #updateKeyWeights(lessonKeys: LessonKeys) {
-    const focused = lessonKeys.findFocusedKey();
-    const map = new Map<number, number>();
-    for (const key of lessonKeys) {
-      const codePoint = key.letter.codePoint;
-      // confidence >= 1 说明已经达到目标速度；null 表示还没数据，都保持中性
-      const confidence = key.confidence;
-      const slow = confidence != null && confidence < 1 ? 1 - confidence : 0;
-
-      const { errorRate } = summarizeKeySamples(key);
-
-      let weight = 1 + SLOW_BOOST * slow + ERROR_BOOST * errorRate;
-      if (focused != null && focused.letter.codePoint === codePoint) {
-        weight *= FOCUS_BOOST;
-      }
-      map.set(codePoint, weight);
-    }
-    this.#keyWeights = map;
+    const hasStats = [...lessonKeys].some(
+      (key) => key.timeToType != null || key.samples.length > 0,
+    );
+    this.#keyWeights = hasStats
+      ? computeLessonKeyWeights(lessonKeys)
+      : new Map();
   }
 
   // 给一组词算抽样权重：取词内「最弱的那个键」的权重。
@@ -601,7 +649,20 @@ export class GuidedLesson extends Lesson {
       if (words.length === 0) {
         words.push("?");
       }
-      return randomWords(words, rng);
+      let hasWeightedKey = false;
+      for (const w of this.#keyWeights.values()) {
+        if (w > 1.001) {
+          hasWeightedKey = true;
+          break;
+        }
+      }
+      if (!hasWeightedKey) {
+        return randomWords(words, rng);
+      }
+      const wordWeights = this.#weightsFor(words);
+      const recent = this.#recentEnWords;
+      return (): string | null =>
+        pickWithCooldown(words, wordWeights, recent, rng, EN_COOLDOWN_WINDOW);
     }
     return pseudoWords;
   }

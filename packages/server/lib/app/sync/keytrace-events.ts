@@ -13,19 +13,58 @@ const PUA_RE = /[\uE000-\uF8FF]/g;
 const ZERO_WIDTH_RE = /[\u200B-\u200D\uFEFF]/g;
 const CJK_RE = /[\u3400-\u9fff]/;
 const ALNUM_RE = /[a-zA-Z0-9]/;
+const ASCII_SYMBOL_RE = /[!@#$%^&*()\-_=+[\]{}\\|;:'",.<>/?`~]/;
 const INTERNAL_APOS_TOKEN_RE = /[a-z]+(?:'[a-z]+)+/gi;
 const ENGLISH_CONTRACTION_SUFFIX_RE = /^(?:s|t|m|d|re|ve|ll)$/i;
 
-const SYNC_VERSION = 5;
+const SYNC_VERSION = 6;
 const KD_BUFFER_LIMIT = 60;
-const MAX_STEP_GAP_MS = 3000;
-const MAX_FLUENT_IKI_MS = 1200;
-const MAX_BOUNDARY_IKI_MS = 600;
-const MAX_CORRECTION_MS = 6000;
-const MAX_TYPO_BS_RUN = 3;
+const MAX_BURST_GAP_MS = 2000;
+const MAX_CORRECTION_MS = 4000;
+const MAX_TYPO_BS_RUN = 6;
 const MIN_TIME_TO_TYPE = 40;
 const MAX_TIME_TO_TYPE = 12000;
 const KEYTRACE_WEAK_HALF_LIFE_DAYS = 7;
+
+const SHIFT_DIGIT_MAP: Readonly<Record<number, number>> = {
+  49: 0x21, // !
+  50: 0x40, // @
+  51: 0x23, // #
+  52: 0x24, // $
+  53: 0x25, // %
+  54: 0x5e, // ^
+  55: 0x26, // &
+  56: 0x2a, // *
+  57: 0x28, // (
+  48: 0x29, // )
+};
+
+const OEM_SYMBOL_MAP: Readonly<Record<number, readonly [number, number]>> = {
+  189: [0x2d, 0x5f], // - / _
+  187: [0x3d, 0x2b], // = / +
+  219: [0x5b, 0x7b], // [ / {
+  221: [0x5d, 0x7d], // ] / }
+  220: [0x5c, 0x7c], // \ / |
+  186: [0x3b, 0x3a], // ; / :
+  222: [0x27, 0x22], // ' / "
+  188: [0x2c, 0x3c], // , / <
+  190: [0x2e, 0x3e], // . / >
+  191: [0x2f, 0x3f], // / / ?
+  192: [0x60, 0x7e], // ` / ~
+};
+
+const PROGRAMMING_SYMBOL_CODE_POINTS = new Set<number>([
+  ...Object.values(SHIFT_DIGIT_MAP),
+  ...Object.values(OEM_SYMBOL_MAP).flat(),
+]);
+
+export function isAsciiLetterCodePoint(cp: number): boolean {
+  return cp >= 97 && cp <= 122;
+}
+
+export function isProgrammingSymbolCodePoint(cp: number): boolean {
+  return PROGRAMMING_SYMBOL_CODE_POINTS.has(cp);
+}
 
 const MODIFIER_VK_SET = new Set([
   16, // Shift
@@ -57,11 +96,15 @@ export type KeyTraceSummaryBucket = {
   readonly totalKeys: number;
   readonly zhKeys: number;
   readonly enKeys: number;
+  readonly symbolKeys: number;
   readonly hits: number;
   readonly errors: number;
   readonly corrections: number;
   readonly accuracy: number;
   readonly avgWpm: number;
+  readonly rawWpm: number;
+  readonly kspc: number;
+  readonly physicalKeys: number;
   readonly activeMs: number;
   readonly commits: number;
 };
@@ -95,8 +138,12 @@ export type KeyTraceWeakKey = {
   readonly misses: number;
   readonly errorRate: number;
   readonly medianIkiMs: number;
+  readonly avgIkiMs: number;
   readonly wpm: number;
   readonly samples: number;
+  readonly relativeSlowness: number;
+  readonly trainingWeight: number;
+  readonly position?: "initial" | "final" | "both";
 };
 
 export type KeyTraceLayoutId =
@@ -142,6 +189,7 @@ export type KeyTraceDashboardData = {
     readonly "zh-sp-sg": readonly KeyTraceWeakKey[];
     readonly "zh-qp": readonly KeyTraceWeakKey[];
     readonly "en-us": readonly KeyTraceWeakKey[];
+    readonly "symbols": readonly KeyTraceWeakKey[];
   };
   readonly recentCorrections: readonly KeyTraceCorrectionItem[];
   readonly recentCommits: readonly KeyTraceCommitItem[];
@@ -165,12 +213,15 @@ type RawEvent = {
 type KdEvent = {
   readonly vk: number;
   readonly mono: number;
+  readonly shift: boolean;
 };
 
 type KeyAccumulator = {
   hitCount: number;
   missCount: number;
   readonly ikiSamples: number[];
+  readonly initialSamples: number[];
+  readonly finalSamples: number[];
 };
 
 type DayBucket = {
@@ -178,6 +229,11 @@ type DayBucket = {
   readonly layoutId: KeyTraceLayoutId;
   lastTs: number;
   length: number;
+  timedNetKeys: number;
+  physicalKeys: number;
+  fluentKeys: number;
+  fluentMs: number;
+  symbolKeys: number;
   errors: number;
   activeMs: number;
   readonly keys: Map<number, KeyAccumulator>;
@@ -483,7 +539,7 @@ export async function readKeyTraceSyncData(options?: {
         codePoint,
         hitCount: stat.hitCount,
         missCount: stat.missCount,
-        timeToType: computeMedianIki(stat.ikiSamples),
+        timeToType: computeWinsorizedMeanIki(stat.ikiSamples),
       });
     }
     const result = new Result(
@@ -663,11 +719,15 @@ function countPrintable(text: string): number {
   return count;
 }
 
+type ZhPos = "initial" | "final" | null;
+
 type WordEntry = {
   readonly cp: number;
   readonly mono: number;
   readonly iki: number | null;
   readonly isCorrected: boolean;
+  readonly isBurstOpener: boolean;
+  readonly zhPos: ZhPos;
 };
 
 type CommitCarryState = {
@@ -713,7 +773,10 @@ function detectLayoutId(
   if (CJK_RE.test(cleanText)) {
     return zhLayoutId;
   }
-  if (ALNUM_RE.test(cleanText) && !isLeakedPinyin(cleanText)) {
+  if (
+    (/[a-zA-Z]/.test(cleanText) || ASCII_SYMBOL_RE.test(cleanText)) &&
+    !isLeakedPinyin(cleanText)
+  ) {
     return "en-us";
   }
   return null;
@@ -763,7 +826,7 @@ function handleBufferKeyEvent(
       }
       pressedVks.add(vk);
     }
-    kdBuffer.push({ vk, mono: event.mono });
+    kdBuffer.push({ vk, mono: event.mono, shift: (mods & 1) !== 0 });
     if (kdBuffer.length > KD_BUFFER_LIMIT) {
       kdBuffer.shift();
     }
@@ -817,16 +880,31 @@ function prepareCommitEvent(
 
 function toEligibleCodePoint(
   vk: number,
+  shift: boolean,
   layoutId: KeyTraceLayoutId,
 ): number | null {
   if (vk >= 65 && vk <= 90) {
     return 97 + (vk - 65);
   }
-  if ((layoutId === "zh-sp-ms" || layoutId === "zh-sp-sg") && vk === 186) {
+  if (
+    (layoutId === "zh-sp-ms" || layoutId === "zh-sp-sg") &&
+    vk === 186 &&
+    !shift
+  ) {
     return 0x003b;
   }
-  if (layoutId === "en-us" && vk >= 48 && vk <= 57) {
-    return vk;
+  if (layoutId !== "en-us") {
+    return null;
+  }
+  if (vk >= 96 && vk <= 105) {
+    return null;
+  }
+  if (vk >= 48 && vk <= 57) {
+    return shift ? (SHIFT_DIGIT_MAP[vk] ?? null) : null;
+  }
+  const pair = OEM_SYMBOL_MAP[vk];
+  if (pair != null) {
+    return shift ? pair[1] : pair[0];
   }
   return null;
 }
@@ -851,6 +929,11 @@ function accumulateCommit(
       layoutId,
       lastTs: ts,
       length: 0,
+      timedNetKeys: 0,
+      physicalKeys: 0,
+      fluentKeys: 0,
+      fluentMs: 0,
+      symbolKeys: 0,
       errors: 0,
       activeMs: 0,
       keys: new Map(),
@@ -866,9 +949,8 @@ function accumulateCommit(
   let bsRun = 0;
   let corrActive = false;
   let corrAnchorMono: number | null = null;
-  let lastPoppedCp: number | null = null;
+  let poppedCps: number[] = [];
   let afterResetBs = prevCarry?.endedWithBs ?? false;
-  let afterBoundary = prevCarry != null;
 
   const abortPendingCorrection = (): void => {
     if (corrActive) {
@@ -876,7 +958,7 @@ function accumulateCommit(
       corrActive = false;
     }
     corrAnchorMono = null;
-    lastPoppedCp = null;
+    poppedCps = [];
   };
 
   const flushStack = (): void => {
@@ -884,13 +966,27 @@ function accumulateCommit(
       const stat = getOrCreateKeyStat(bucket, entry.cp);
       stat.hitCount += 1;
       bucket.length += 1;
+      if (isProgrammingSymbolCodePoint(entry.cp)) {
+        bucket.symbolKeys += 1;
+      }
+      if (!entry.isBurstOpener) {
+        bucket.timedNetKeys += 1;
+      }
       if (entry.isCorrected) {
         stat.missCount += 1;
         bucket.errors += 1;
       }
       if (entry.iki != null) {
         stat.ikiSamples.push(entry.iki);
-        bucket.activeMs += entry.iki;
+        if (entry.zhPos === "initial") {
+          stat.initialSamples.push(entry.iki);
+        } else if (entry.zhPos === "final") {
+          stat.finalSamples.push(entry.iki);
+        }
+        if (!entry.isCorrected) {
+          bucket.fluentKeys += 1;
+          bucket.fluentMs += entry.iki;
+        }
       }
     }
     stack = [];
@@ -898,8 +994,15 @@ function accumulateCommit(
 
   for (const kd of slice) {
     const stepGap = lastMono != null ? kd.mono - lastMono : null;
-    if (stepGap != null && (stepGap <= 0 || stepGap > MAX_STEP_GAP_MS)) {
-      if (kd.vk === 8) {
+    const isBurstOpener =
+      stepGap == null || stepGap <= 0 || stepGap > MAX_BURST_GAP_MS;
+    if (!isBurstOpener) {
+      bucket.activeMs += stepGap;
+    }
+
+    if (kd.vk === 8) {
+      bucket.physicalKeys += 1;
+      if (isBurstOpener) {
         if (stack.length > 0) {
           stack.pop();
         }
@@ -908,69 +1011,81 @@ function accumulateCommit(
         abortPendingCorrection();
         wordAnchorMono = null;
         afterResetBs = true;
-        afterBoundary = true;
         lastMono = kd.mono;
         continue;
       }
 
-      flushStack();
-      bsRun = 0;
-      abortPendingCorrection();
-      wordAnchorMono = null;
-      afterResetBs = false;
-      lastMono = kd.mono;
-
-      const cp = toEligibleCodePoint(kd.vk, layoutId);
-      if (cp != null) {
-        stack.push({ cp, mono: kd.mono, iki: null, isCorrected: false });
-        afterBoundary = false;
-      } else {
-        afterBoundary = true;
-      }
-      continue;
-    }
-
-    if (kd.vk === 8) {
       bsRun += 1;
-      if (bsRun > MAX_TYPO_BS_RUN) {
+      if (bsRun <= MAX_TYPO_BS_RUN && stack.length > 0) {
+        const popped = stack.pop()!;
+        poppedCps.push(popped.cp);
+        corrAnchorMono =
+          stack.length > 0
+            ? stack[stack.length - 1].mono
+            : (wordAnchorMono ?? popped.mono);
+        corrActive = true;
+        afterResetBs = false;
+      } else if (bsRun > MAX_TYPO_BS_RUN) {
         if (stack.length > 0) {
           stack.pop();
         }
         abortPendingCorrection();
         afterResetBs = true;
-        afterBoundary = true;
-      } else if (stack.length > 0) {
-        const popped = stack.pop()!;
-        corrAnchorMono =
-          stack.length > 0
-            ? stack[stack.length - 1].mono
-            : (wordAnchorMono ?? popped.mono);
-        lastPoppedCp = popped.cp;
-        corrActive = true;
-        afterResetBs = false;
       } else {
         if (bsRun === 1 && !corrActive && lastMono != null) {
           bucket.errors += 1;
         }
         abortPendingCorrection();
         afterResetBs = true;
-        afterBoundary = true;
       }
       lastMono = kd.mono;
       continue;
     }
 
-    const cp = toEligibleCodePoint(kd.vk, layoutId);
+    const cp = toEligibleCodePoint(kd.vk, kd.shift, layoutId);
+
+    if (isBurstOpener) {
+      flushStack();
+      bsRun = 0;
+      abortPendingCorrection();
+      wordAnchorMono = cp == null ? kd.mono : null;
+      afterResetBs = false;
+      lastMono = kd.mono;
+      if (cp != null) {
+        bucket.physicalKeys += 1;
+        const zhPos: ZhPos = layoutId.startsWith("zh-sp")
+          ? stack.length % 2 === 0
+            ? "initial"
+            : "final"
+          : null;
+        stack.push({
+          cp,
+          mono: kd.mono,
+          iki: null,
+          isCorrected: false,
+          isBurstOpener: true,
+          zhPos,
+        });
+      }
+      continue;
+    }
+
     if (cp == null) {
       flushStack();
       wordAnchorMono = kd.mono;
       bsRun = 0;
       abortPendingCorrection();
       afterResetBs = false;
-      afterBoundary = true;
       lastMono = kd.mono;
       continue;
     }
+
+    bucket.physicalKeys += 1;
+    const zhPos: ZhPos = layoutId.startsWith("zh-sp")
+      ? stack.length % 2 === 0
+        ? "initial"
+        : "final"
+      : null;
 
     if (corrActive) {
       const rawCorr = corrAnchorMono != null ? kd.mono - corrAnchorMono : null;
@@ -978,24 +1093,34 @@ function accumulateCommit(
         rawCorr != null && rawCorr > 0
           ? Math.min(rawCorr, MAX_CORRECTION_MS)
           : null;
-      onCorrection?.(lastPoppedCp, cp);
-      stack.push({ cp, mono: kd.mono, iki, isCorrected: true });
+      const wrongCp =
+        poppedCps.length > 0 ? poppedCps[poppedCps.length - 1] : null;
+      onCorrection?.(wrongCp, cp);
+      stack.push({
+        cp,
+        mono: kd.mono,
+        iki,
+        isCorrected: true,
+        isBurstOpener: false,
+        zhPos,
+      });
       corrActive = false;
       corrAnchorMono = null;
-      lastPoppedCp = null;
+      poppedCps = [];
       bsRun = 0;
       afterResetBs = false;
-      afterBoundary = false;
     } else {
-      const maxIki = afterBoundary ? MAX_BOUNDARY_IKI_MS : MAX_FLUENT_IKI_MS;
-      const iki =
-        !afterResetBs && stepGap != null && stepGap > 0 && stepGap <= maxIki
-          ? stepGap
-          : null;
-      stack.push({ cp, mono: kd.mono, iki, isCorrected: false });
+      const iki = !afterResetBs ? stepGap : null;
+      stack.push({
+        cp,
+        mono: kd.mono,
+        iki,
+        isCorrected: false,
+        isBurstOpener: false,
+        zhPos,
+      });
       bsRun = 0;
       afterResetBs = false;
-      afterBoundary = false;
     }
     lastMono = kd.mono;
   }
@@ -1017,7 +1142,13 @@ function getOrCreateKeyStat(
 ): KeyAccumulator {
   let stat = bucket.keys.get(codePoint);
   if (stat == null) {
-    stat = { hitCount: 0, missCount: 0, ikiSamples: [] };
+    stat = {
+      hitCount: 0,
+      missCount: 0,
+      ikiSamples: [],
+      initialSamples: [],
+      finalSamples: [],
+    };
     bucket.keys.set(codePoint, stat);
   }
   return stat;
@@ -1033,20 +1164,85 @@ function parseDayMs(day: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function computeMedianIki(samples: readonly number[]): number {
-  if (samples.length === 0) {
-    return 0;
-  }
-  const sorted = [...samples].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const raw =
-    sorted.length % 2 === 1
-      ? sorted[mid]
-      : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+function clampIki(raw: number): number {
   return Math.min(
     MAX_TIME_TO_TYPE,
     Math.max(MIN_TIME_TO_TYPE, Math.round(raw)),
   );
+}
+
+function weightedQuantile(
+  sorted: readonly WeightedIkiSample[],
+  totalWeight: number,
+  p: number,
+): number {
+  const target = totalWeight * p;
+  let acc = 0;
+  for (const e of sorted) {
+    if (e.weight <= 0) {
+      continue;
+    }
+    acc += e.weight;
+    if (acc >= target) {
+      return e.value;
+    }
+  }
+  return sorted[sorted.length - 1].value;
+}
+
+export function computeWeightedWinsorizedMeanIki(
+  entries: readonly WeightedIkiSample[],
+): number {
+  if (entries.length === 0) {
+    return 0;
+  }
+  const positive = entries.filter((e) => e.weight > 0);
+  if (positive.length === 0) {
+    return 0;
+  }
+  const sorted = [...positive].sort((a, b) => a.value - b.value);
+  let totalWeight = 0;
+  for (const e of sorted) {
+    totalWeight += e.weight;
+  }
+  if (totalWeight <= 0) {
+    return 0;
+  }
+  if (sorted.length < 5) {
+    let weightedSum = 0;
+    for (const e of sorted) {
+      weightedSum += e.value * e.weight;
+    }
+    return clampIki(weightedSum / totalWeight);
+  }
+  const q05 = weightedQuantile(sorted, totalWeight, 0.05);
+  const q95 = weightedQuantile(sorted, totalWeight, 0.95);
+  let weightedSum = 0;
+  for (const e of sorted) {
+    const clamped = Math.min(q95, Math.max(q05, e.value));
+    weightedSum += clamped * e.weight;
+  }
+  return clampIki(weightedSum / totalWeight);
+}
+
+export function computeWinsorizedMeanIki(samples: readonly number[]): number {
+  if (samples.length === 0) {
+    return 0;
+  }
+  return computeWeightedWinsorizedMeanIki(
+    samples.map((value) => ({ value, weight: 1 })),
+  );
+}
+
+function computeNumericMedian(values: readonly number[]): number {
+  if (values.length === 0) {
+    return 0;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? sorted[mid]
+    : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 function computeWeightedMedianIki(
@@ -1070,25 +1266,9 @@ function computeWeightedMedianIki(
       sorted.length % 2 === 1
         ? sorted[mid].value
         : Math.round((sorted[mid - 1].value + sorted[mid].value) / 2);
-    return Math.min(
-      MAX_TIME_TO_TYPE,
-      Math.max(MIN_TIME_TO_TYPE, Math.round(raw)),
-    );
+    return clampIki(raw);
   }
-  const target = totalWeight / 2;
-  let acc = 0;
-  let raw = sorted[sorted.length - 1].value;
-  for (const e of sorted) {
-    acc += e.weight;
-    if (acc >= target) {
-      raw = e.value;
-      break;
-    }
-  }
-  return Math.min(
-    MAX_TIME_TO_TYPE,
-    Math.max(MIN_TIME_TO_TYPE, Math.round(raw)),
-  );
+  return clampIki(weightedQuantile(sorted, totalWeight, 0.5));
 }
 
 const IGNORED_DISPLAY_EXES = new Set(["lockapp.exe"]);
@@ -1123,11 +1303,15 @@ function emptySummaryBucket(): KeyTraceSummaryBucket {
     totalKeys: 0,
     zhKeys: 0,
     enKeys: 0,
+    symbolKeys: 0,
     hits: 0,
     errors: 0,
     corrections: 0,
     accuracy: 1,
     avgWpm: 0,
+    rawWpm: 0,
+    kspc: 1,
+    physicalKeys: 0,
     activeMs: 0,
     commits: 0,
   };
@@ -1144,6 +1328,11 @@ type MutableSummary = {
   totalKeys: number;
   zhKeys: number;
   enKeys: number;
+  symbolKeys: number;
+  timedNetKeys: number;
+  physicalKeys: number;
+  fluentKeys: number;
+  fluentMs: number;
   errors: number;
   corrections: number;
   activeMs: number;
@@ -1156,11 +1345,18 @@ function freezeSummary(s: MutableSummary): KeyTraceSummaryBucket {
     totalKeys: s.totalKeys,
     zhKeys: s.zhKeys,
     enKeys: s.enKeys,
+    symbolKeys: s.symbolKeys,
     hits,
     errors: s.errors,
     corrections: s.corrections,
     accuracy: s.totalKeys > 0 ? hits / s.totalKeys : 1,
-    avgWpm: calcWpm(s.totalKeys, s.activeMs),
+    avgWpm: calcWpm(s.timedNetKeys, s.activeMs),
+    rawWpm: calcWpm(s.fluentKeys, s.fluentMs),
+    kspc:
+      s.totalKeys > 0
+        ? Math.round((s.physicalKeys / s.totalKeys) * 100) / 100
+        : 1,
+    physicalKeys: s.physicalKeys,
     activeMs: s.activeMs,
     commits: s.commits,
   };
@@ -1175,6 +1371,11 @@ function mergeBucketsToSummary(
     totalKeys: 0,
     zhKeys: 0,
     enKeys: 0,
+    symbolKeys: 0,
+    timedNetKeys: 0,
+    physicalKeys: 0,
+    fluentKeys: 0,
+    fluentMs: 0,
     errors: 0,
     corrections,
     activeMs: 0,
@@ -1187,6 +1388,11 @@ function mergeBucketsToSummary(
     } else {
       acc.enKeys += b.length;
     }
+    acc.symbolKeys += b.symbolKeys;
+    acc.timedNetKeys += b.timedNetKeys;
+    acc.physicalKeys += b.physicalKeys;
+    acc.fluentKeys += b.fluentKeys;
+    acc.fluentMs += b.fluentMs;
     acc.errors += b.errors;
     acc.activeMs += b.activeMs;
   }
@@ -1197,6 +1403,7 @@ function buildWeakKeys(
   buckets: Iterable<DayBucket>,
   layoutId: KeyTraceLayoutId,
   referenceDay: string,
+  filterCodePoint?: (cp: number) => boolean,
 ): KeyTraceWeakKey[] {
   const refMs = parseDayMs(referenceDay);
   const merged = new Map<
@@ -1208,6 +1415,8 @@ function buildWeakKeys(
       weightedMisses: number;
       sampleCount: number;
       readonly ikiSamples: WeightedIkiSample[];
+      readonly initialSamples: WeightedIkiSample[];
+      readonly finalSamples: WeightedIkiSample[];
     }
   >();
   for (const b of buckets) {
@@ -1217,6 +1426,9 @@ function buildWeakKeys(
     const deltaDays = Math.max(0, (refMs - parseDayMs(b.day)) / 86_400_000);
     const dayWeight = Math.pow(2, -deltaDays / KEYTRACE_WEAK_HALF_LIFE_DAYS);
     for (const [cp, stat] of b.keys) {
+      if (filterCodePoint != null && !filterCodePoint(cp)) {
+        continue;
+      }
       let target = merged.get(cp);
       if (target == null) {
         target = {
@@ -1226,6 +1438,8 @@ function buildWeakKeys(
           weightedMisses: 0,
           sampleCount: 0,
           ikiSamples: [],
+          initialSamples: [],
+          finalSamples: [],
         };
         merged.set(cp, target);
       }
@@ -1237,38 +1451,140 @@ function buildWeakKeys(
       for (const s of stat.ikiSamples) {
         target.ikiSamples.push({ value: s, weight: dayWeight });
       }
+      for (const s of stat.initialSamples) {
+        target.initialSamples.push({ value: s, weight: dayWeight });
+      }
+      for (const s of stat.finalSamples) {
+        target.finalSamples.push({ value: s, weight: dayWeight });
+      }
     }
   }
-  const out: KeyTraceWeakKey[] = [];
+
+  const prelim: Array<{
+    readonly cp: number;
+    readonly hitCount: number;
+    readonly missCount: number;
+    readonly weightedHits: number;
+    readonly weightedMisses: number;
+    readonly sampleCount: number;
+    readonly medianIkiMs: number;
+    readonly avgIkiMs: number;
+    readonly wpm: number;
+    readonly errorRate: number;
+    readonly initialMeanIki: number;
+    readonly finalMeanIki: number;
+    readonly initialCount: number;
+    readonly finalCount: number;
+  }> = [];
+
   for (const [cp, stat] of merged) {
     if (stat.hitCount <= 0) {
       continue;
     }
     const medianIkiMs = computeWeightedMedianIki(stat.ikiSamples);
-    const wpm =
-      medianIkiMs > 0 ? Math.round((12000 / medianIkiMs) * 10) / 10 : 0;
+    const avgIkiMs = computeWeightedWinsorizedMeanIki(stat.ikiSamples);
+    const wpm = avgIkiMs > 0 ? Math.round((12000 / avgIkiMs) * 10) / 10 : 0;
     const errorRate =
       stat.weightedHits > 0
         ? Math.min(1, stat.weightedMisses / stat.weightedHits)
         : 0;
-    out.push({
-      letter: String.fromCodePoint(cp).toUpperCase(),
-      codePoint: cp,
-      hits: stat.hitCount,
-      misses: stat.missCount,
-      errorRate,
+    prelim.push({
+      cp,
+      hitCount: stat.hitCount,
+      missCount: stat.missCount,
+      weightedHits: stat.weightedHits,
+      weightedMisses: stat.weightedMisses,
+      sampleCount: stat.sampleCount,
       medianIkiMs,
+      avgIkiMs,
       wpm,
-      samples: stat.sampleCount,
+      errorRate,
+      initialMeanIki: computeWeightedWinsorizedMeanIki(stat.initialSamples),
+      finalMeanIki: computeWeightedWinsorizedMeanIki(stat.finalSamples),
+      initialCount: stat.initialSamples.length,
+      finalCount: stat.finalSamples.length,
     });
   }
-  out.sort((a, b) => {
-    if (b.errorRate !== a.errorRate) {
-      return b.errorRate - a.errorRate;
+
+  const overallGroupBaseline = computeNumericMedian(
+    prelim.map((item) => item.avgIkiMs).filter((v) => v > 0),
+  );
+  const isShuangpin = layoutId.startsWith("zh-sp");
+  const initialMedians = isShuangpin
+    ? prelim.map((item) => item.initialMeanIki).filter((v) => v > 0)
+    : [];
+  const finalMedians = isShuangpin
+    ? prelim.map((item) => item.finalMeanIki).filter((v) => v > 0)
+    : [];
+  const initialBaselineMs =
+    initialMedians.length > 0
+      ? computeNumericMedian(initialMedians)
+      : overallGroupBaseline;
+  const finalBaselineMs =
+    finalMedians.length > 0
+      ? computeNumericMedian(finalMedians)
+      : overallGroupBaseline;
+
+  const sortable: Array<{
+    readonly entry: KeyTraceWeakKey;
+    readonly frictionScore: number;
+  }> = [];
+
+  for (const item of prelim) {
+    let expectedBaseline = overallGroupBaseline;
+    let position: "initial" | "final" | "both" | undefined;
+    if (isShuangpin) {
+      const posCount = item.initialCount + item.finalCount;
+      const initShare = posCount > 0 ? item.initialCount / posCount : 0.5;
+      expectedBaseline =
+        initShare * initialBaselineMs + (1 - initShare) * finalBaselineMs;
+      if (posCount > 0) {
+        position =
+          initShare >= 0.75 ? "initial" : initShare <= 0.25 ? "final" : "both";
+      }
     }
-    return b.medianIkiMs - a.medianIkiMs;
-  });
-  return out;
+
+    const relativeSlowness =
+      expectedBaseline > 0 && item.avgIkiMs > 0
+        ? Math.round((item.avgIkiMs / expectedBaseline) * 100) / 100
+        : 1;
+    const shrunkErrorRate =
+      item.weightedHits > 0 && item.weightedMisses > 0
+        ? (item.weightedMisses + 0.5) / (item.weightedHits + 10)
+        : 0;
+    const slowDeficit = Math.max(0, Math.min(1.5, relativeSlowness - 1));
+    const frictionScore = 2.0 * shrunkErrorRate + 0.8 * slowDeficit;
+    const trainingWeight =
+      Math.round(
+        Math.min(5, 1 + 2.5 * slowDeficit + 4.0 * shrunkErrorRate) * 10,
+      ) / 10;
+
+    sortable.push({
+      frictionScore,
+      entry: {
+        letter: String.fromCodePoint(item.cp).toUpperCase(),
+        codePoint: item.cp,
+        hits: item.hitCount,
+        misses: item.missCount,
+        errorRate: item.errorRate,
+        medianIkiMs: item.medianIkiMs,
+        avgIkiMs: item.avgIkiMs,
+        wpm: item.wpm,
+        samples: item.sampleCount,
+        relativeSlowness,
+        trainingWeight,
+        ...(position != null ? { position } : {}),
+      },
+    });
+  }
+
+  sortable.sort(
+    (a, b) =>
+      b.frictionScore - a.frictionScore ||
+      b.entry.avgIkiMs - a.entry.avgIkiMs ||
+      b.entry.hits - a.entry.hits,
+  );
+  return sortable.map((item) => item.entry);
 }
 
 export function emptyKeyTraceDashboardData(options?: {
@@ -1296,6 +1612,7 @@ export function emptyKeyTraceDashboardData(options?: {
       "zh-sp-sg": [],
       "zh-qp": [],
       "en-us": [],
+      "symbols": [],
     },
     recentCorrections: [],
     recentCommits: [],
@@ -1346,6 +1663,7 @@ export async function readKeyTraceDashboard(options?: {
     {
       exe: string;
       totalKeys: number;
+      timedNetKeys: number;
       zhKeys: number;
       enKeys: number;
       errors: number;
@@ -1414,10 +1732,11 @@ export async function readKeyTraceDashboard(options?: {
         continue;
       }
 
-      const prevBucketLen = buckets.get(`${date}:${layoutId}`)?.length ?? 0;
-      const prevBucketErr = buckets.get(`${date}:${layoutId}`)?.errors ?? 0;
-      const prevBucketActive =
-        buckets.get(`${date}:${layoutId}`)?.activeMs ?? 0;
+      const prevBucket = buckets.get(`${date}:${layoutId}`);
+      const prevBucketLen = prevBucket?.length ?? 0;
+      const prevBucketTimedNet = prevBucket?.timedNetKeys ?? 0;
+      const prevBucketErr = prevBucket?.errors ?? 0;
+      const prevBucketActive = prevBucket?.activeMs ?? 0;
 
       const displayText = sanitizeDisplayText(cleanText);
       let dayCorr = 0;
@@ -1455,6 +1774,8 @@ export async function readKeyTraceDashboard(options?: {
 
       const afterBucket = buckets.get(`${date}:${layoutId}`);
       const deltaKeys = (afterBucket?.length ?? 0) - prevBucketLen;
+      const deltaTimedNet =
+        (afterBucket?.timedNetKeys ?? 0) - prevBucketTimedNet;
       const deltaErr = (afterBucket?.errors ?? 0) - prevBucketErr;
       const deltaActive = (afterBucket?.activeMs ?? 0) - prevBucketActive;
 
@@ -1464,6 +1785,7 @@ export async function readKeyTraceDashboard(options?: {
           app = {
             exe: exeRaw,
             totalKeys: 0,
+            timedNetKeys: 0,
             zhKeys: 0,
             enKeys: 0,
             errors: 0,
@@ -1473,6 +1795,7 @@ export async function readKeyTraceDashboard(options?: {
           appMap.set(exeRaw, app);
         }
         app.totalKeys += deltaKeys;
+        app.timedNetKeys += deltaTimedNet;
         if (isZhKeyTraceLayout(layoutId)) {
           app.zhKeys += deltaKeys;
         } else {
@@ -1545,7 +1868,7 @@ export async function readKeyTraceDashboard(options?: {
       errors: a.errors,
       accuracy:
         a.totalKeys > 0 ? Math.max(0, a.totalKeys - a.errors) / a.totalKeys : 1,
-      avgWpm: calcWpm(a.totalKeys, a.activeMs),
+      avgWpm: calcWpm(a.timedNetKeys, a.activeMs),
       lastTs: a.lastTs,
     }));
 
@@ -1582,7 +1905,18 @@ export async function readKeyTraceDashboard(options?: {
       "zh-sp-ms": buildWeakKeys(recentBuckets, "zh-sp-ms", latestDay),
       "zh-sp-sg": buildWeakKeys(recentBuckets, "zh-sp-sg", latestDay),
       "zh-qp": buildWeakKeys(recentBuckets, "zh-qp", latestDay),
-      "en-us": buildWeakKeys(recentBuckets, "en-us", latestDay),
+      "en-us": buildWeakKeys(
+        recentBuckets,
+        "en-us",
+        latestDay,
+        isAsciiLetterCodePoint,
+      ),
+      "symbols": buildWeakKeys(
+        recentBuckets,
+        "en-us",
+        latestDay,
+        isProgrammingSymbolCodePoint,
+      ),
     },
     recentCorrections: recentCorrections.slice(-20).reverse(),
     recentCommits: recentCommits.slice(-15).reverse(),

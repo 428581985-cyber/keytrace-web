@@ -18,9 +18,16 @@ import { Histogram } from "@keybr/textinput";
 import { deepEqual, equal, isTrue } from "rich-assert";
 import { fakeKeyStatsMap, printLessonKeys } from "./fakes.ts";
 import { GuidedLesson, stripAlphabeticalTail } from "./guided.ts";
-import { LessonKey } from "./key.ts";
+import { LessonKey, LessonKeys } from "./key.ts";
 import { lessonProps } from "./settings.ts";
 import { Target } from "./target.ts";
+import {
+  computeKeyFrictionScore,
+  computeKeyTrainingWeight,
+  computeLessonKeyWeights,
+  computeMedian,
+  computeShrunkErrorRate,
+} from "./weights.ts";
 
 test("provide key set", () => {
   const settings = new Settings();
@@ -1598,5 +1605,268 @@ describe("standalone progressive Chinese curriculum vs KeyTrace unlockAllKeys", 
       `Expected 21d decay + clean sessions to restore T confidence >= 1, got ${tConfidence}`,
     );
     equal(recoveredKeys.findFocusedKey(), null);
+  });
+});
+
+describe("adaptive key weighting and error-aware focus", () => {
+  it("computes shrunk error rates, median, friction scores, and relative contrast weights even when all keys exceed target speed", () => {
+    equal(computeShrunkErrorRate(0, 20), 0);
+    equal(computeShrunkErrorRate(0.5, 0), 0);
+    // 1/1 = 100% noisy miss shrinks to (1 + 0.25) / (1 + 6) = 1.25 / 7
+    isTrue(Math.abs(computeShrunkErrorRate(1, 1) - 1.25 / 7) < 1e-9);
+    equal(computeMedian([]), 0);
+    equal(computeMedian([300, 100, 200]), 200);
+    equal(computeMedian([400, 100, 300, 200]), 250);
+
+    const letters = [
+      new Letter(0x0061, 0.3, "A"),
+      new Letter(0x0062, 0.3, "B"),
+      new Letter(0x0063, 0.3, "C"),
+      new Letter(0x0064, 0.3, "D"),
+      new Letter(0x0065, 0.1, "E"),
+    ];
+    // Target 175 CPM (~342.86ms): all keys faster than target (confidence > 1),
+    // yet 'e' (260ms) is much slower than median (150ms) and gets ~2.9x weight.
+    const target = new Target(new Settings().set(lessonProps.targetSpeed, 175));
+    const faker = new ResultFaker({ letters });
+    const fastResult = faker.nextResult({
+      layout: Layout.EN_US,
+      textType: TextType.GENERATED,
+      histogram: new Histogram(
+        letters.map((letter) => ({
+          codePoint: letter.codePoint,
+          hitCount: 30,
+          missCount: 0,
+          timeToType: letter.codePoint === 0x0065 ? 260 : 150,
+        })),
+      ),
+    });
+    const lessonKeys = LessonKeys.includeAll(
+      makeKeyStatsMap(letters, [fastResult]),
+      target,
+    );
+    const weights = computeLessonKeyWeights(lessonKeys);
+    const fastWeight = weights.get(0x0061)!;
+    const slowWeight = weights.get(0x0065)!;
+    equal(fastWeight, 1);
+    isTrue(
+      slowWeight >= 1.5 && slowWeight <= 3.5,
+      `Expected relative contrast weight in [1.5, 3.5], got ${slowWeight}`,
+    );
+    equal(
+      computeKeyFrictionScore({
+        confidence: 1.3,
+        relativeSlowness: 1.0,
+        errorRate: 0,
+        totalHits: 20,
+      }),
+      0,
+    );
+    equal(
+      computeKeyTrainingWeight({
+        confidence: 0.1,
+        relativeSlowness: 3.0,
+        errorRate: 1.0,
+        totalHits: 50,
+        isFocused: true,
+      }),
+      8,
+    );
+  });
+
+  it("focuses high-error keys in unlockAllKeys mode while keeping progressive mode speed-only", () => {
+    withMockLocalStorage(() => {
+      const keyboard = loadKeyboard(Layout.EN_US);
+      const letters = FakePhoneticModel.letters;
+      const model = new FakePhoneticModel(["abc", "def", "ghi"]);
+      const faker = new ResultFaker({ letters });
+      const settings = new Settings().set(lessonProps.targetSpeed, 175);
+
+      const result = faker.nextResult({
+        layout: Layout.EN_US,
+        textType: TextType.GENERATED,
+        timeStamp: 1_700_000_000_000,
+        histogram: new Histogram([
+          // 'a': fast and clean
+          { codePoint: 0x0061, hitCount: 30, missCount: 0, timeToType: 180 },
+          // 'b': high error rate (20%) but < 10 hits -> must NOT focus
+          { codePoint: 0x0062, hitCount: 5, missCount: 1, timeToType: 180 },
+          // 'c': fast (confidence > 1) AND >= 10 hits AND errorRate >= 0.08 -> MUST focus!
+          { codePoint: 0x0063, hitCount: 25, missCount: 5, timeToType: 180 },
+          // 'd': >= 10 hits, errorRate 4% (< 8%) -> must NOT focus
+          { codePoint: 0x0064, hitCount: 25, missCount: 1, timeToType: 180 },
+          ...letters.slice(4).map((letter) => ({
+            codePoint: letter.codePoint,
+            hitCount: 30,
+            missCount: 0,
+            timeToType: 180,
+          })),
+        ]),
+      });
+      const stats = makeKeyStatsMap(letters, [result]);
+
+      // In unlockAllKeys mode, 'c' is focused due to errorRate >= 0.08 & hits >= 10.
+      const keytraceLesson = new GuidedLesson(settings, keyboard, model, [], {
+        unlockAllKeys: true,
+      });
+      const keytraceKeys = keytraceLesson.update(stats);
+      equal(keytraceKeys.findFocusedKey()?.letter.codePoint, 0x0063);
+
+      // Sticky focus keeps 'c' locked while errorRate stays >= 0.08 even if 'd' becomes even worse.
+      const worseD = faker.nextResult({
+        layout: Layout.EN_US,
+        textType: TextType.GENERATED,
+        timeStamp: 1_700_000_060_000,
+        histogram: new Histogram([
+          { codePoint: 0x0064, hitCount: 20, missCount: 8, timeToType: 180 },
+        ]),
+      });
+      const stickyKeys = keytraceLesson.update(
+        makeKeyStatsMap(letters, [result, worseD]),
+      );
+      equal(stickyKeys.findFocusedKey()?.letter.codePoint, 0x0063);
+
+      // Once clean practice drops 'c' errorRate below 0.08, lock releases and switches to 'd'.
+      const cleanC = faker.nextResult({
+        layout: Layout.EN_US,
+        textType: TextType.GENERATED,
+        timeStamp: 1_700_000_120_000,
+        histogram: new Histogram([
+          { codePoint: 0x0063, hitCount: 60, missCount: 0, timeToType: 180 },
+        ]),
+      });
+      const switchedKeys = keytraceLesson.update(
+        makeKeyStatsMap(letters, [result, worseD, cleanC]),
+      );
+      equal(switchedKeys.findFocusedKey()?.letter.codePoint, 0x0064);
+
+      // In progressive mode (unlockAllKeys: false), all 10 keys have confidence >= 1,
+      // so progressive mode does NOT focus 'c' purely from error rate.
+      const progressiveLesson = new GuidedLesson(
+        settings,
+        keyboard,
+        model,
+        [],
+        { unlockAllKeys: false },
+      );
+      const progressiveKeys = progressiveLesson.update(stats);
+      equal(progressiveKeys.findFocusedKey(), null);
+    });
+  });
+
+  it("biases English naturalWords toward weak keys when stats exist and uses cooldown", () => {
+    const keyboard = loadKeyboard(Layout.EN_US);
+    const letters = [
+      new Letter(0x0061, 0.2, "A"),
+      new Letter(0x0065, 0.2, "E"),
+      new Letter(0x0069, 0.2, "I"),
+      new Letter(0x006e, 0.2, "N"),
+      new Letter(0x0072, 0.2, "R"),
+      new Letter(0x0073, 0.2, "S"),
+      new Letter(0x0074, 0.2, "T"),
+      new Letter(0x007a, 0.05, "Z"),
+    ];
+    class EnNaturalFakeModel extends FakePhoneticModel {
+      override readonly letters = letters;
+    }
+    const commonWords = Array.from(
+      { length: 20 },
+      (_, i) => `stare${String.fromCodePoint(0x61 + (i % 5))}${"nrt"[i % 3]}`,
+    );
+    const zWords = [
+      "zest",
+      "zeta",
+      "zany",
+      "zinc",
+      "zone",
+      "zeal",
+      "zaps",
+      "zero",
+      "zestier",
+      "zenith",
+      "zither",
+      "zoned",
+    ];
+    const wordList = [...commonWords, ...zWords];
+    const model = new EnNaturalFakeModel(wordList);
+    const settings = new Settings()
+      .set(lessonProps.guided.naturalWords, true)
+      .set(lessonProps.capitals, 0)
+      .set(lessonProps.punctuators, 0)
+      .set(lessonProps.targetSpeed, 175)
+      .set(lessonProps.length, 1);
+
+    const faker = new ResultFaker({ letters });
+    const countZWords = (text: string): number =>
+      text
+        .split(" ")
+        .filter(Boolean)
+        .filter((w) => w.includes("z")).length;
+
+    // Neutral baseline: all keys equal fast speed, zero errors.
+    const neutralResult = faker.nextResult({
+      layout: Layout.EN_US,
+      textType: TextType.GENERATED,
+      histogram: new Histogram(
+        letters.map((letter) => ({
+          codePoint: letter.codePoint,
+          hitCount: 30,
+          missCount: 0,
+          timeToType: 150,
+        })),
+      ),
+    });
+    const neutralLesson = new GuidedLesson(
+      settings,
+      keyboard,
+      model,
+      wordList,
+      {
+        unlockAllKeys: true,
+      },
+    );
+    const neutralKeys = neutralLesson.update(
+      makeKeyStatsMap(letters, [neutralResult]),
+      { persistFocus: false },
+    );
+    let neutralZ = 0;
+    for (let i = 0; i < 6; i++) {
+      neutralZ += countZWords(
+        neutralLesson.generate(neutralKeys, LCG(500 + i)),
+      );
+    }
+
+    // Relative-contrast + error-weighted run: all keys still > target speed (confidence >= 1),
+    // but 'z' is slower than median (280ms vs 140ms) and has errors.
+    const weakZResult = faker.nextResult({
+      layout: Layout.EN_US,
+      textType: TextType.GENERATED,
+      histogram: new Histogram(
+        letters.map((letter) => ({
+          codePoint: letter.codePoint,
+          hitCount: 30,
+          missCount: letter.codePoint === 0x007a ? 6 : 0,
+          timeToType: letter.codePoint === 0x007a ? 280 : 140,
+        })),
+      ),
+    });
+    const weakLesson = new GuidedLesson(settings, keyboard, model, wordList, {
+      unlockAllKeys: true,
+    });
+    const weakKeys = weakLesson.update(
+      makeKeyStatsMap(letters, [weakZResult]),
+      {
+        persistFocus: false,
+      },
+    );
+    let weightedZ = 0;
+    for (let i = 0; i < 6; i++) {
+      weightedZ += countZWords(weakLesson.generate(weakKeys, LCG(500 + i)));
+    }
+
+    isTrue(
+      weightedZ > neutralZ,
+      `Expected weak-key EN naturalWords to draw more 'z' words (${weightedZ}) than neutral (${neutralZ})`,
+    );
   });
 });

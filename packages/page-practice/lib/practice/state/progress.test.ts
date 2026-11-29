@@ -318,8 +318,8 @@ test("isolates summaryStats, top-speed/top-score, and text keyStatsMap across Te
   equal(textProgress.streakList.level1.results.length, 4);
   isTrue(textProgress.dailyGoal.value > 0);
 
-  // 2. Numbers lesson (even under ZH_SP_MS settings): isolates summaryStats to NUMBERS,
-  //    feeds EN_US KEYTRACE 0-9 into keyStatsMap, and keeps TopSpeedEvents isolated.
+  // 2. Numbers lesson (even under ZH_SP_MS settings): isolates both summaryStats and
+  //    keyStatsMap to NUMBERS (ignores KEYTRACE), and keeps TopSpeedEvents isolated.
   const numbersProgress = new Progress(
     zhSettings,
     new NumbersLesson(zhSettings, enKeyboard, model),
@@ -381,10 +381,11 @@ test("isolates summaryStats, top-speed/top-score, and text keyStatsMap across Te
     true,
   );
   const digitOne = Letter.digits.find((l) => l.codePoint === 0x0031)!;
-  equal(numbersProgress.keyStatsMap.get(digitOne).samples.length, 2);
+  equal(numbersProgress.keyStatsMap.get(digitOne).samples.length, 1);
   equal(numbersProgress.streakList.level1.results.length, 7);
 
-  // 3. Code lesson (even under ZH_SP_MS settings): isolates summaryStats to CODE.
+  // 3. Code lesson (even under ZH_SP_MS settings): isolates summaryStats to CODE,
+  //    while ingesting EN_US KEYTRACE programming symbol samples into keyStatsMap.
   const codeProgress = new Progress(
     zhSettings,
     new CodeLesson(zhSettings, enKeyboard, model),
@@ -396,6 +397,29 @@ test("isolates summaryStats, top-speed/top-score, and text keyStatsMap across Te
   equal(codeProgress.summaryStats.speed.avg, 100);
   equal(codeProgress.streakList.level1.results.length, 4);
   equal(codeProgress.dailyGoal.value, textProgress.dailyGoal.value);
+  const openBrace = Letter.programming.find((l) => l.codePoint === 0x007b)!;
+  equal(codeProgress.keyStatsMap.get(openBrace).samples.length, 1);
+
+  const keytraceCode = faker.nextResult({
+    layout: Layout.EN_US,
+    textType: TextType.KEYTRACE,
+    length: 100,
+    time: 12_000, // 500 CPM (100 WPM)
+    errors: 1,
+    timeStamp: now + 7000,
+    histogram: new Histogram([
+      {
+        codePoint: 0x007b, // '{'
+        hitCount: 20,
+        missCount: 3,
+        timeToType: speedToTime(140),
+      },
+    ]),
+  });
+  codeProgress.append(keytraceCode);
+  equal(codeProgress.summaryStats.speed.last, 100);
+  equal(codeProgress.summaryStats.speed.avg, 100);
+  equal(codeProgress.keyStatsMap.get(openBrace).samples.length, 2);
 });
 
 test("LessonState disables Chinese IME settings and records EN_US layout for Numbers and Code lessons", () => {

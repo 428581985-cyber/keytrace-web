@@ -144,6 +144,18 @@
   font-weight: 600;
 }
 
+.impactStrip {
+  margin-block-end: 1rem;
+  padding-inline: 0.9rem;
+  padding-block: 0.65rem;
+  border: var(--separator-border);
+  border-radius: 0.25rem;
+  color: var(--Name-color);
+  font-family: var(--value-font-family);
+  font-size: 0.98rem;
+  line-height: 1.45;
+}
+
 .keyGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
@@ -196,6 +208,25 @@
   min-inline-size: 0;
 }
 
+.keyErrRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.posBadge {
+  padding-inline: 0.35rem;
+  padding-block: 0.08rem;
+  border: var(--separator-border);
+  border-radius: 0.2rem;
+  color: var(--Name-color);
+  font-family: var(--default-font-family);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
 .keyErrRate {
   color: var(--Value-color);
   font-family: var(--value-font-family);
@@ -237,6 +268,7 @@
 
 .keyCardBottom {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
@@ -245,6 +277,17 @@
   color: var(--Name-color);
   font-family: var(--value-font-family);
   font-size: 1.05rem;
+}
+
+.weightBadge {
+  padding-inline: 0.4rem;
+  padding-block: 0.08rem;
+  border: 1px solid var(--LessonKey--miss__color, #d4503a);
+  border-radius: 0.2rem;
+  color: var(--LessonKey--miss__color, #d4503a);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .tableWrap {

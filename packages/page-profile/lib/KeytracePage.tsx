@@ -8,7 +8,7 @@ import {
   switchPracticeLanguage,
   useFormattedNames,
 } from "@keybr/keyboard";
-import { getFocusStorageKeys } from "@keybr/lesson";
+import { getFocusStorageKeys, switchPracticeMode } from "@keybr/lesson";
 import { useFormatter } from "@keybr/lesson-ui";
 import { Pages, Screen } from "@keybr/pages-shared";
 import { useResults } from "@keybr/result";
@@ -39,11 +39,15 @@ type KeyTraceSummaryBucket = {
   readonly totalKeys: number;
   readonly zhKeys: number;
   readonly enKeys: number;
+  readonly symbolKeys?: number;
   readonly hits: number;
   readonly errors: number;
   readonly corrections: number;
   readonly accuracy: number;
   readonly avgWpm: number;
+  readonly rawWpm?: number;
+  readonly kspc?: number;
+  readonly physicalKeys?: number;
   readonly activeMs: number;
   readonly commits: number;
 };
@@ -77,20 +81,19 @@ type KeyTraceWeakKey = {
   readonly misses: number;
   readonly errorRate: number;
   readonly medianIkiMs: number;
+  readonly avgIkiMs?: number;
   readonly wpm: number;
   readonly samples: number;
+  readonly relativeSlowness?: number;
+  readonly trainingWeight?: number;
+  readonly position?: "initial" | "final" | "both";
 };
 
 type KeyTraceLayoutId =
-  | "zh-sp"
-  | "zh-sp-zrm"
-  | "zh-sp-ms"
-  | "zh-sp-sg"
-  | "zh-qp"
-  | "en-us";
+  "zh-sp" | "zh-sp-zrm" | "zh-sp-ms" | "zh-sp-sg" | "zh-qp" | "en-us";
 
 type ZhKeyTraceLayoutId = Exclude<KeyTraceLayoutId, "en-us">;
-type WeakKeyLangTab = "zh" | "en";
+type WeakKeyLangTab = "zh" | "en" | "symbols";
 
 const ZH_LAYOUT_IDS: readonly ZhKeyTraceLayoutId[] = [
   "zh-sp",
@@ -138,6 +141,7 @@ type KeyTraceDashboardData = {
     readonly "zh-sp-sg": readonly KeyTraceWeakKey[];
     readonly "zh-qp": readonly KeyTraceWeakKey[];
     readonly "en-us": readonly KeyTraceWeakKey[];
+    readonly "symbols"?: readonly KeyTraceWeakKey[];
   };
   readonly recentCorrections: readonly KeyTraceCorrectionItem[];
   readonly recentCommits: readonly KeyTraceCommitItem[];
@@ -154,21 +158,26 @@ function pickAutoKeyTab(
   zhLayoutId: ZhKeyTraceLayoutId,
   dashboard: KeyTraceDashboardData,
 ): WeakKeyLangTab {
+  const hasZh = hasAnyZhWeakKeys(dashboard.weakKeys);
+  const hasEn = (dashboard.weakKeys["en-us"]?.length ?? 0) > 0;
+  const hasSymbols = (dashboard.weakKeys.symbols?.length ?? 0) > 0;
   const hasCurrent =
     current === "zh"
-      ? (dashboard.weakKeys[zhLayoutId]?.length ?? 0) > 0 ||
-        hasAnyZhWeakKeys(dashboard.weakKeys)
-      : (dashboard.weakKeys["en-us"]?.length ?? 0) > 0;
+      ? (dashboard.weakKeys[zhLayoutId]?.length ?? 0) > 0 || hasZh
+      : current === "en"
+        ? hasEn
+        : hasSymbols;
   if (hasCurrent) {
     return current;
   }
-  const hasZh = hasAnyZhWeakKeys(dashboard.weakKeys);
-  const hasEn = (dashboard.weakKeys["en-us"]?.length ?? 0) > 0;
   if (hasZh) {
     return "zh";
   }
   if (hasEn) {
     return "en";
+  }
+  if (hasSymbols) {
+    return "symbols";
   }
   return current;
 }
@@ -242,11 +251,11 @@ export function KeytracePage({
   const { formatSpeed } = useFormatter();
   const { formatZhSchemeName } = useFormattedNames();
   const activeZhLayout = resolveZhScheme(settings);
-  const activeZhLayoutId = (ZH_LAYOUT_IDS.includes(
-    activeZhLayout.id as ZhKeyTraceLayoutId,
-  )
-    ? activeZhLayout.id
-    : "zh-sp") as ZhKeyTraceLayoutId;
+  const activeZhLayoutId = (
+    ZH_LAYOUT_IDS.includes(activeZhLayout.id as ZhKeyTraceLayoutId)
+      ? activeZhLayout.id
+      : "zh-sp"
+  ) as ZhKeyTraceLayoutId;
 
   const [data, setData] = useState<KeyTraceDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -378,15 +387,23 @@ export function KeytracePage({
     }
   }, [onNavigateToPractice, locale]);
 
-  const handlePracticeKey = (letter: string, layoutId: KeyTraceLayoutId) => {
+  const handlePracticeKey = (
+    letter: string,
+    target: KeyTraceLayoutId | "symbols",
+  ) => {
+    if (target === "symbols") {
+      updateSettings(switchPracticeMode(settings, "code"));
+      navigateToPractice();
+      return;
+    }
     const currentOptions = KeyboardOptions.from(settings);
-    let targetLayoutId: string = layoutId;
-    if (layoutId === "en-us") {
+    let targetLayoutId: string = target;
+    if (target === "en-us") {
       if (currentOptions.layout.id !== "en-us") {
         updateSettings(switchPracticeLanguage(settings, "en"));
       }
     } else {
-      const targetLayout = Layout.ALL.get(layoutId, activeZhLayout);
+      const targetLayout = Layout.ALL.get(target, activeZhLayout);
       targetLayoutId = targetLayout.id;
       let next = setZhScheme(settings, targetLayout);
       if (!isZhLanguage(KeyboardOptions.from(next).language)) {
@@ -460,8 +477,8 @@ export function KeytracePage({
         <>
           <Para>
             {t(
-              "实时汇总本地 ~/.keytrace/events/ 的日常真实打字记录（纯本地读取、不上传云端）。停顿超过 3 秒不计入速度，退格纠正自动归因到最终正确按下的键。",
-              "Summarizes real-world typing logs from ~/.keytrace/events/ locally. Pauses over 3s are discarded and backspace corrections are attributed to the final key.",
+              "实时汇总本地 ~/.keytrace/events/ 的日常真实打字记录（纯本地读取、不上传云端）。停顿超过 2 秒视为思考间隔不计入速度，净速度已计入退格纠错耗时；中文、英文与 32 个编程符号会自动提高练习抽样权重，数字 0–9 保持纯网页练习不导入。",
+              "Summarizes real-world typing logs from ~/.keytrace/events/ locally (never uploaded). Pauses over 2s are excluded while Net Speed includes backspace correction time; weak ZH, EN, and 32 programming symbol keys boost practice sampling weights (digits 0–9 stay web-only).",
             )}
           </Para>
 
@@ -596,29 +613,32 @@ function SummarySection({
     bucket.totalKeys > 0
       ? Math.round((bucket.zhKeys / bucket.totalKeys) * 100)
       : 0;
+  const symbolKeys = bucket.symbolKeys ?? 0;
+  const enAlphaKeys = Math.max(0, bucket.enKeys - symbolKeys);
   return (
     <>
       <Header level={2}>{title}</Header>
       <Para className={styles.statisticList}>
         <span className={styles.statisticListItem}>
-          <span className={styles.itemName}>
-            {t("有效击键", "Keystrokes")}
-          </span>
+          <span className={styles.itemName}>{t("有效击键", "Keystrokes")}</span>
           <span className={styles.itemValue}>
             {bucket.totalKeys.toLocaleString()}
           </span>
           <span className={styles.itemSub}>
-            {t("中文", "ZH")} {bucket.zhKeys} · {t("英文", "EN")}{" "}
-            {bucket.enKeys} ({zhRatio}%)
+            {symbolKeys > 0
+              ? `${t("中文", "ZH")} ${bucket.zhKeys} · ${t("英文", "EN")} ${enAlphaKeys} · ${t("符号", "Sym")} ${symbolKeys} (${zhRatio}%)`
+              : `${t("中文", "ZH")} ${bucket.zhKeys} · ${t("英文", "EN")} ${bucket.enKeys} (${zhRatio}%)`}
           </span>
         </span>
         <span className={styles.statisticListItem}>
-          <span className={styles.itemName}>{t("平均速度", "Avg Speed")}</span>
+          <span className={styles.itemName}>{t("净速度", "Net Speed")}</span>
           <span className={styles.itemValue}>
             {bucket.avgWpm > 0 ? formatSpeed(bucket.avgWpm * 5) : "—"}
           </span>
           <span className={styles.itemSub}>
-            {t("活跃", "Active")} {formatDuration(bucket.activeMs)}
+            {bucket.rawWpm != null && bucket.rawWpm > 0
+              ? `${t("纯手速", "Burst")} ${formatSpeed(bucket.rawWpm * 5)} · KSPC ${(bucket.kspc ?? 1).toFixed(2)} · ${t("活跃", "Active")} ${formatDuration(bucket.activeMs)}`
+              : `${t("活跃", "Active")} ${formatDuration(bucket.activeMs)}`}
           </span>
         </span>
         <span className={styles.statisticListItem}>
@@ -674,8 +694,7 @@ function DailyChartSection({
         {daily.map((d, idx) => {
           const x = idx * slotW + (slotW - barW) / 2;
           const totalH = (d.totalKeys / maxKeys) * chartHeight;
-          const zhH =
-            d.totalKeys > 0 ? (d.zhKeys / d.totalKeys) * totalH : 0;
+          const zhH = d.totalKeys > 0 ? (d.zhKeys / d.totalKeys) * totalH : 0;
           const enH = totalH - zhH;
           const zhY = padTop + chartHeight - zhH;
           const enY = zhY - enH;
@@ -756,20 +775,31 @@ function WeakKeysSection({
   readonly activeZhSchemeName: string;
   readonly formatZhSchemeName: (layout: Layout) => string;
   readonly onTabChange: (tab: WeakKeyLangTab) => void;
-  readonly onPractice: (letter: string, layoutId: KeyTraceLayoutId) => void;
+  readonly onPractice: (
+    letter: string,
+    target: KeyTraceLayoutId | "symbols",
+  ) => void;
   readonly isZhLocale: boolean;
 }): ReactNode {
   const t = (zh: string, en: string) => (isZhLocale ? zh : en);
   const activeLayoutId: KeyTraceLayoutId =
     keyTab === "en" ? "en-us" : activeZhLayoutId;
-  const list = (weakKeys[activeLayoutId] ?? []).slice(0, 12);
+  const drillTarget: KeyTraceLayoutId | "symbols" =
+    keyTab === "symbols" ? "symbols" : activeLayoutId;
+  const list =
+    keyTab === "symbols"
+      ? (weakKeys.symbols ?? []).slice(0, 12)
+      : (weakKeys[activeLayoutId] ?? []).slice(0, 12);
+  const boostedKeys = list
+    .filter((k) => (k.trainingWeight ?? 1) > 1.05)
+    .slice(0, 3);
   const fallbackZhEntry =
     keyTab === "zh" && list.length === 0
-      ? ZH_LAYOUT_IDS.map((id) => ({
+      ? (ZH_LAYOUT_IDS.map((id) => ({
           id,
           name: formatZhSchemeName(Layout.ALL.get(id)),
           count: weakKeys[id]?.length ?? 0,
-        })).find((entry) => entry.count > 0) ?? null
+        })).find((entry) => entry.count > 0) ?? null)
       : null;
 
   return (
@@ -800,6 +830,16 @@ function WeakKeysSection({
         >
           {t("英文", "English")}
         </button>
+        <button
+          type="button"
+          className={clsx(
+            styles.tabButton,
+            keyTab === "symbols" && styles.tabButtonActive,
+          )}
+          onClick={() => onTabChange("symbols")}
+        >
+          {t("编程符号", "Symbols")}
+        </button>
         {keyTab === "zh" && (
           <span className={styles.schemeHint}>
             {t(
@@ -810,6 +850,18 @@ function WeakKeysSection({
         )}
       </div>
 
+      <div className={styles.impactStrip}>
+        {boostedKeys.length > 0
+          ? t(
+              `当前训练加权 Top：${boostedKeys.map((k) => `${k.letter} (${(k.trainingWeight ?? 1).toFixed(1)}×)`).join(" · ")} — 练习时自动提高出现概率；数字 0–9 保持纯网页统计`,
+              `Active drill boost: ${boostedKeys.map((k) => `${k.letter} (${(k.trainingWeight ?? 1).toFixed(1)}×)`).join(" · ")} — boosts lesson sampling automatically; digits 0–9 stay web-only`,
+            )
+          : t(
+              "练习时会按弱键相对耗时与错率自动提高抽样权重；数字 0–9 不导入，保持纯网页练习",
+              "Lesson sampling automatically weights weaker keys by relative latency & error rate; digits 0–9 stay web-only",
+            )}
+      </div>
+
       {list.length === 0 ? (
         <Para className={styles.emptyNote}>
           {fallbackZhEntry != null
@@ -817,12 +869,21 @@ function WeakKeysSection({
                 `当前方案（${activeZhSchemeName}）暂无足够键位样本；日志中检测到「${fallbackZhEntry.name}」有 ${fallbackZhEntry.count} 个键位样本（可在设置 → 键盘中切换方案）。`,
                 `No samples for ${activeZhSchemeName} yet; found ${fallbackZhEntry.count} keys logged under ${fallbackZhEntry.name} (switch scheme in Settings).`,
               )
-            : t("当前语言暂无足够键位样本。", "No key samples yet.")}
+            : keyTab === "symbols"
+              ? t("暂无足够编程符号样本。", "No symbol samples yet.")
+              : t("当前语言暂无足够键位样本。", "No key samples yet.")}
         </Para>
       ) : (
         <div className={styles.keyGrid}>
           {list.map((k) => {
-            const highErr = k.errorRate >= 0.08 || k.medianIkiMs >= 320;
+            const meanIki = k.avgIkiMs ?? k.medianIkiMs;
+            const highErr =
+              k.errorRate >= 0.08 ||
+              meanIki >= 320 ||
+              (k.relativeSlowness ?? 1) >= 1.25;
+            const showPosBadge =
+              keyTab === "zh" &&
+              (k.position === "initial" || k.position === "final");
             return (
               <div key={k.codePoint} className={styles.keyCard}>
                 <div className={styles.keyCardTop}>
@@ -835,9 +896,18 @@ function WeakKeysSection({
                     {k.letter}
                   </span>
                   <div className={styles.keyPrimary}>
-                    <span className={styles.keyErrRate}>
-                      {t("错率", "Err")} {formatPct(k.errorRate)}
-                    </span>
+                    <div className={styles.keyErrRow}>
+                      <span className={styles.keyErrRate}>
+                        {t("错率", "Err")} {formatPct(k.errorRate)}
+                      </span>
+                      {showPosBadge && (
+                        <span className={styles.posBadge}>
+                          {k.position === "initial"
+                            ? t("声", "Init")
+                            : t("韵", "Fin")}
+                        </span>
+                      )}
+                    </div>
                     <span className={styles.keyHits}>
                       {k.misses} / {k.hits} {t("键", "keys")}
                     </span>
@@ -849,7 +919,7 @@ function WeakKeysSection({
                       `跳转到练习页专注练习 ${k.letter} 键`,
                       `Practice key ${k.letter}`,
                     )}
-                    onClick={() => onPractice(k.letter, activeLayoutId)}
+                    onClick={() => onPractice(k.letter, drillTarget)}
                   >
                     <Icon shape={mdiKeyboardOutline} />
                     <span>{t("去练习", "Drill")}</span>
@@ -857,11 +927,16 @@ function WeakKeysSection({
                 </div>
                 <div className={styles.keyCardBottom}>
                   <span>
-                    {t("中位", "Median")} {k.medianIkiMs} ms
+                    {t("均耗时", "Mean")} {meanIki} ms
                   </span>
                   <span>
                     {t("等效", "Speed")} {k.wpm} wpm
                   </span>
+                  {k.trainingWeight != null && k.trainingWeight > 1.05 && (
+                    <span className={styles.weightBadge}>
+                      {t("抽样", "Weight")} {k.trainingWeight.toFixed(1)}×
+                    </span>
+                  )}
                 </div>
               </div>
             );
@@ -935,9 +1010,7 @@ function CorrectionsSection({
 }): ReactNode {
   const t = (zh: string, en: string) => (isZhLocale ? zh : en);
   return (
-    <FieldSet
-      legend={t("最近真实纠错还原", "Recent Real-World Corrections")}
-    >
+    <FieldSet legend={t("最近真实纠错还原", "Recent Real-World Corrections")}>
       {items.length === 0 ? (
         <Para className={styles.emptyNote}>
           {t("暂无纠错样本。", "No correction samples yet.")}
@@ -991,8 +1064,8 @@ function CommitsSection({
                   {formatClockTime(item.ts)} · {item.exe}
                 </span>
                 <span>
-                  {formatLayoutBadge(item.layoutId, isZhLocale)} ·{" "}
-                  {item.keys} {t("键", "keys")}
+                  {formatLayoutBadge(item.layoutId, isZhLocale)} · {item.keys}{" "}
+                  {t("键", "keys")}
                 </span>
               </div>
               <div>{item.text}</div>

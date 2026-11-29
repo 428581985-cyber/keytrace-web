@@ -1,9 +1,7 @@
 import { getZhSchemeFromLayout, isZhLayout } from "@keybr/keyboard";
 import {
-  CodeLesson,
   GuidedLesson,
   type Lesson,
-  NumbersLesson,
   resolvePracticeMode,
   toLessonTextDisplaySettings,
   toLessonTextInputSettings,
@@ -23,6 +21,10 @@ import { StaticText } from "@keybr/textinput-ui";
 import { FieldSet } from "@keybr/widget";
 import { type ReactNode, useContext, useMemo } from "react";
 import { useIntl } from "react-intl";
+import {
+  getLessonModeCategory,
+  isResultAcceptedForKeyStats,
+} from "../../practice/state/progress.ts";
 import * as styles from "./LessonPreview.module.less";
 
 export function LessonPreview({
@@ -37,8 +39,8 @@ export function LessonPreview({
   const layout = lesson.keyboard.layout;
   const zh = isZhLayout(layout);
   const scheme = getZhSchemeFromLayout(layout) ?? "zh-sp";
-  const isAsciiOnly =
-    lesson instanceof CodeLesson || lesson instanceof NumbersLesson;
+  const lessonCategory = getLessonModeCategory(lesson);
+  const isAsciiOnly = lessonCategory !== "text";
   const practiceMode = resolvePracticeMode({
     settings,
     keytraceAvailable: pageData?.keytraceAvailable,
@@ -55,9 +57,7 @@ export function LessonPreview({
       .filter(
         (result) =>
           result.layout.xid === layout.xid &&
-          (isAsciiOnly ||
-            (result.textType !== TextType.CODE &&
-              result.textType !== TextType.NUMBERS)),
+          isResultAcceptedForKeyStats(lessonCategory, result.textType),
       );
     const lessonKeys = lesson.update(
       makeKeyStatsMap(lesson.letters, filteredResults),
@@ -68,7 +68,7 @@ export function LessonPreview({
       toLessonTextInputSettings(settings),
     );
     return { lessonKeys, textInput };
-  }, [settings, lesson, results, layout.xid, isAsciiOnly, practiceMode]);
+  }, [settings, lesson, results, layout.xid, lessonCategory, practiceMode]);
   return (
     <FieldSet
       legend={formatMessage({
