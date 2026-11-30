@@ -19,6 +19,7 @@ export default [
     ignores: [
       "**/.types/",
       "**/build/",
+      "dist/",
       "**/sandbox/",
       "**/tmp/",
       "root/",

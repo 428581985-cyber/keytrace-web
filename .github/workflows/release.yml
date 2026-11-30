@@ -1,0 +1,153 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version label (e.g. v0.2.0; defaults to dev for dry-run packaging)'
+        required: false
+        default: 'dev'
+        type: string
+      create_release:
+        description: 'Also create or update a GitHub Release for this version tag'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26.x"
+          cache: "npm"
+
+      - name: Resolve release version
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_FULL: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ] && [[ "$REF_FULL" == refs/tags/* ]]; then
+            VER="$REF_NAME"
+          elif [ -n "${INPUT_VERSION// }" ]; then
+            VER="$(echo "$INPUT_VERSION" | xargs)"
+          else
+            VER="dev"
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: $VER"
+
+      - name: Install, compile, and build bundle
+        run: |
+          npm ci
+          npm run compile
+          npm run build -- --no-stats
+
+      - name: Package portable web & Windows suite archives
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/package-release.js --version "$RELEASE_VERSION" --with-suite
+
+      - name: Verify checksums and smoke-test release archives
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+
+          SMOKE_WEB="/tmp/smoke-web-$RELEASE_VERSION"
+          rm -rf "$SMOKE_WEB"
+          mkdir -p "$SMOKE_WEB"
+          unzip -oq "dist/keytrace-web-$RELEASE_VERSION-portable.zip" -d "$SMOKE_WEB"
+          test -f "$SMOKE_WEB/root/index.js"
+          test -f "$SMOKE_WEB/start.sh"
+
+          PORT=3456
+          mkdir -p "$SMOKE_WEB/data"
+          NODE_ENV=production \
+          SERVER_HOST=127.0.0.1 \
+          SERVER_PORT=$PORT \
+          SERVER_PORT_WS=3457 \
+          APP_URL="http://127.0.0.1:$PORT/" \
+          COOKIE_SECURE=false \
+          COOKIE_DOMAIN=127.0.0.1 \
+          DATABASE_CLIENT=sqlite \
+          DATABASE_FILENAME="$SMOKE_WEB/data/keybr.sqlite" \
+          DATA_DIR="$SMOKE_WEB/data" \
+          KEYTRACE_ENABLED=false \
+          MAIL_DOMAIN=localhost \
+          MAIL_KEY=dummy \
+          node --experimental-sqlite "$SMOKE_WEB/root/index.js" >"$SMOKE_WEB/server.log" 2>&1 &
+          SRV_PID=$!
+          trap "kill $SRV_PID 2>/dev/null || true" EXIT
+
+          READY=0
+          for _ in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:$PORT/" >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$READY" != "1" ]; then
+            cat "$SMOKE_WEB/server.log"
+            exit 1
+          fi
+          kill "$SRV_PID" || true
+          trap - EXIT
+          rm -rf "$SMOKE_WEB"
+
+          SUITE_LIST=$(unzip -Z1 "dist/KeyTrace-Suite-$RELEASE_VERSION-win-x64.zip")
+          for required in \
+            "web/index.js" \
+            "keytrace/keytrace.exe" \
+            "Start-KeyTrace-Suite.bat" \
+            "Start-Web-Only.bat" \
+            "LICENSE-KeyTrace-Web-AGPL3.txt" \
+            "LICENSE-KeyTrace-MIT.txt"; do
+            echo "$SUITE_LIST" | grep -Fx "$required" >/dev/null
+          done
+          echo "Smoke tests passed for $RELEASE_VERSION."
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: keytrace-web-${{ steps.meta.outputs.version }}-dist
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.create_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.version }}
+          generate_release_notes: true
+          body: |
+            ## Downloads
+
+            - **Windows All-in-One (`KeyTrace-Suite-${{ steps.meta.outputs.version }}-win-x64.zip`)**: Bundles **KeyTrace Web (AGPL-3.0)** + **KeyTrace Desktop Collector (MIT)**. Extract and run `Start-KeyTrace-Suite.bat` (or install in 1 command via `scripts/install-suite.ps1`).
+            - **Cross-Platform Standalone Web (`keytrace-web-${{ steps.meta.outputs.version }}-portable.zip`)**: Self-contained trainer (`./start.sh` on macOS/Linux, `keybr-server.bat` on Windows). Requires Node.js 24+ / 26 LTS.
+
+            ```powershell
+            # One-command Windows Suite Installer:
+            irm https://raw.githubusercontent.com/428581985-cyber/keytrace-web/main/scripts/install-suite.ps1 | iex
+            ```
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS.txt

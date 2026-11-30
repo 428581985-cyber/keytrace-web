@@ -1,0 +1,37 @@
+# KeyTrace Web
+
+> Adaptive touch-typing trainer for Chinese Shuangpin/Quanpin, English, 13-language programming Code, and Numbers, with optional local-first real-world keystroke telemetry closed-loop integration via KeyTrace.
+
+KeyTrace Web is a GNU AGPL-3.0 derivative of `aradzie/keybr.com` designed around motor-learning specificity, empirical-Bayes error shrinkage, time-decayed mastery gating, and real-world ecological validity. It runs completely locally on Node.js + SQLite (or standalone via Docker / portable zip) and optionally pairs with the Windows Raw Input + UIA collector `428581985-cyber/keytrace` (MIT).
+
+## Core Innovations Over Upstream keybr.com
+
+- **Shuangpin Initial vs. Final Cognitive Role Decoupling**: Separates each QWERTY key into `0xE100 + ascii` (23 initial consonant slots) and `0xE200 + ascii` (26/27 final slots) rather than conflating both phonological roles on one physical key. Uses `pinyin-pro` syllable alignment for real-world commits and compares slots against same-role peer medians.
+- **Real-World Daily Telemetry Closed-Loop (KeyTrace v7)**: Reads local `~/.keytrace/events/*.jsonl` with `2000 ms` P-burst segmentation, Backspace recovery attribution (up to `6` consecutive backspaces within `4000 ms`), `KSPC` efficiency, net/fluent WPM, 5%–95% weighted Winsorized mean IKI, and Shift-aware tracking across all 32 ASCII programming symbols.
+- **Time-Decayed EMA & Multi-Factor Mastery Gating**: Generalizes upstream `α = 0.1` with a 7-day half-life decay beyond a 1-hour no-decay window and discounts background KeyTrace weights (`0.5×` speed, `0.35×` error). Mastery requires Speed Ratio × Accuracy Penalty (above 2% error) × Minimum Sample Gate (`totalHits >= 15`).
+- **Empirical-Bayes Weakness Targeting & Multi-Mode Generators**: Applies Beta-Binomial error shrinkage (`6` prior hits, `0.25` prior misses), sliding cooldown sampling windows (`16` ZH / `10` EN), 13-language AST-grammar Code synthesis re-ranked by weak symbol density, and Benford-distributed Numbers isolated from noisy desktop digits.
+
+## Documentation & Entry Points
+
+- [README (English)](README.md): Overview, unified Windows Suite one-line install (`scripts/install-suite.ps1`), Docker quickstart, and feature comparison.
+- [README (Simplified Chinese)](README.zh-CN.md): Complete Chinese documentation and quickstart guide.
+- [Scientific & Algorithmic Whitepaper](docs/ALGORITHMS.md): Full mathematical formulations, constants, cognitive HCI citations, and comparison against upstream keybr.com and Monkeytype.
+- [Developer & Verification Guide](AGENTS.md): Monorepo structure, `lage` build pipeline, `tstest`, and Playwright E2E harness rules.
+- [Offline Import Guide](docs/IMPORT-HOWTO.md): Architecture notes on keystroke ingestion and binary sync framing.
+
+## Key Source Modules
+
+- `packages/keybr-keyboard/lib/zhPinyinSchemes.ts`: Xiaohe, Ziranma, Microsoft (`;` -> `-ing`), and Sogou Shuangpin definitions plus `0xE100` / `0xE200` slot codecs.
+- `packages/keybr-textinput/lib/histogram.ts`: Dual role + physical histogram preserving legacy `complexity`.
+- `packages/keybr-result/lib/keystats.ts`: 7-day time-decayed EMA (`computeTimeDecay`, `MutableKeyStats`).
+- `packages/keybr-result/lib/mastery.ts`: Multi-factor mastery (`computeKeyMastery`) and KeyTrace weighted error summarization.
+- `packages/keybr-lesson/lib/weights.ts`: Beta-Binomial Empirical-Bayes error shrinkage (`computeShrunkErrorRate`) and same-role Shuangpin weighting (`computeShuangpinRoleWeights`).
+- `packages/keybr-lesson/lib/guided.ts`: Cooldown sampling, alphabetical dictionary tail stripping, and drill focus locking.
+- `packages/keybr-lesson/lib/code.ts` & `packages/keybr-code/lib/syntax.ts`: 13-language grammar synthesis and weak-symbol candidate re-ranking.
+- `packages/keybr-lesson/lib/numbers.ts`: Benford's Law digit generator isolated from KeyTrace telemetry.
+- `packages/server/lib/app/sync/keytrace-events.ts`: KeyTrace v7 JSONL ingestion, P-burst WPM/KSPC computation, `pinyin-pro` Hanzi-aligned role attribution, and Shift symbol mapping.
+
+## Companion Desktop Collector
+
+- [KeyTrace Desktop Collector (MIT)](https://github.com/428581985-cyber/keytrace): Standalone Windows Raw Input + UI Automation recorder, typo attribution analyzer, and offline HTML dashboard.
+- [Windows All-in-One Installer](scripts/install-suite.ps1): Single-command installer bundling KeyTrace Collector + KeyTrace Web (`Start-KeyTrace-Suite.bat`).

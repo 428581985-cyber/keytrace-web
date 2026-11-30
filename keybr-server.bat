@@ -12,6 +12,7 @@ set DATABASE_FILENAME=%REPO%\data\keybr.sqlite
 rem Pin the data dir. Upstream default /var/lib/keybr becomes C:\var\lib\keybr
 rem on Windows; switching it later makes previously saved settings look lost.
 set DATA_DIR=%REPO%\data
+if not exist "%DATA_DIR%" mkdir "%DATA_DIR%"
 rem Mailgun config is mandatory even for local logins (MailgunConfig reads both
 rem at startup). Nothing is actually sent locally, so dummy values are fine.
 set MAIL_DOMAIN=localhost

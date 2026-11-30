@@ -6,13 +6,23 @@ WORKDIR /usr/src/app
 # Copy the repository files into the container
 COPY . .
 
-# Install dependencies
-RUN npm ci
+# Install dependencies and build production bundle
+RUN npm ci && npm run compile && npm run build && mkdir -p /data
 
-# Compile monorepo and build bundle
-RUN npm run compile && npm run build
+ENV NODE_ENV=production \
+    SERVER_HOST=0.0.0.0 \
+    SERVER_PORT=3000 \
+    APP_URL=http://localhost:3000/ \
+    COOKIE_DOMAIN=localhost \
+    COOKIE_SECURE=false \
+    DATABASE_CLIENT=sqlite \
+    DATABASE_FILENAME=/data/keybr.sqlite \
+    DATA_DIR=/data \
+    KEYTRACE_ENABLED=false \
+    MAIL_DOMAIN=localhost \
+    MAIL_KEY=dummy
 
-# Expose the application's default port
-EXPOSE 3000
+VOLUME ["/data"]
+EXPOSE 3000 3001
 
-CMD ["npm", "run", "start-docker"]
+CMD ["node", "--experimental-sqlite", "./root/index.js"]

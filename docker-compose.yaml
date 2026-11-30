@@ -1,10 +1,24 @@
 services:
-  keybr:
+  keytrace-web:
     build:
+      context: .
       dockerfile: ./Dockerfile
-    volumes:
-      - /path/to/data_dir:~/.local/state/keybr
-      - /path/to/data_dir/.env:/etc/keybr/env
     ports:
-      - 30044:3000
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      APP_URL: http://localhost:3000/
+      COOKIE_DOMAIN: localhost
+      COOKIE_SECURE: "false"
+      DATABASE_CLIENT: sqlite
+      DATABASE_FILENAME: /data/keybr.sqlite
+      DATA_DIR: /data
+      KEYTRACE_ENABLED: "false"
+      MAIL_DOMAIN: localhost
+      MAIL_KEY: dummy
+    volumes:
+      - keytrace_data:/data
     restart: unless-stopped
+
+volumes:
+  keytrace_data:
