@@ -209,20 +209,22 @@ function IssueFeedbackLink() {
 }
 
 function GitHubLink() {
-  const { formatMessage } = useIntl();
+  const { locale } = useIntl();
+  const isZh = locale.startsWith("zh");
   return (
     <a
-      className={styles.link}
+      className={clsx(styles.link, styles.starLink)}
       href="https://github.com/428581985-cyber/keytrace-web"
       target="_blank"
       rel="noopener noreferrer"
-      title={formatMessage({
-        id: "nav.githubLink.description",
-        defaultMessage: "View source code on GitHub.",
-      })}
+      title={
+        isZh
+          ? "在 GitHub 上给 KeyTrace 点个 Star 支持开源。"
+          : "Star KeyTrace on GitHub."
+      }
     >
       <Icon className={styles.icon} shape={mdiGithub} />
-      <span className={styles.label}>GitHub</span>
+      <span className={styles.label}>{isZh ? "点个 Star" : "Star GitHub"}</span>
     </a>
   );
 }

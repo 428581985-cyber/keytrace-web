@@ -53,7 +53,7 @@ test("render default zh-hans locale when KeyTrace is available", () => {
     isNotNull(r.queryByText("English"));
     equal(fetchCalls, 1);
 
-    const githubLink = r.getByRole("link", { name: "GitHub" });
+    const githubLink = r.getByRole("link", { name: "点个 Star" });
     equal(
       githubLink.getAttribute("href"),
       "https://github.com/428581985-cyber/keytrace-web",
@@ -93,7 +93,7 @@ test("render en locale when KeyTrace is available", () => {
     isNotNull(r.queryByText("Help"));
     isNotNull(r.queryByText("简体中文"));
 
-    const githubLink = r.getByRole("link", { name: "GitHub" });
+    const githubLink = r.getByRole("link", { name: "Star GitHub" });
     equal(
       githubLink.getAttribute("href"),
       "https://github.com/428581985-cyber/keytrace-web",
