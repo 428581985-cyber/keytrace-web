@@ -2,8 +2,10 @@
 
 > **An adaptive touch-typing trainer grounded in motor-learning science** — uniting [keybr.com](https://github.com/aradzie/keybr.com)'s phonetic drill engine with **Chinese Shuangpin Initial/Final role decoupling**, **13-language Code symbol targeting**, **Benford-distributed Numbers**, and an optional **local real-world keystroke closed-loop** via [KeyTrace](https://github.com/428581985-cyber/keytrace).
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · 🌐 **[Official Website (keytrace.me)](https://keytrace.me)** · ⚡ **[Practice Online (app.keytrace.me)](https://app.keytrace.me)** · 💬 **[Issues](https://github.com/428581985-cyber/keytrace-web/issues)**
 
+[![Website](https://img.shields.io/badge/Website-keytrace.me-10b981.svg)](https://keytrace.me)
+[![Online App](https://img.shields.io/badge/Practice%20Online-app.keytrace.me-059669.svg)](https://app.keytrace.me)
 [![CI](https://github.com/428581985-cyber/keytrace-web/actions/workflows/ci.yml/badge.svg)](https://github.com/428581985-cyber/keytrace-web/actions/workflows/ci.yml)
 [![Release](https://github.com/428581985-cyber/keytrace-web/actions/workflows/release.yml/badge.svg)](https://github.com/428581985-cyber/keytrace-web/actions/workflows/release.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)

@@ -18,7 +18,9 @@ import { ThemeProvider } from "./themes/ThemeProvider.tsx";
 import { Title } from "./Title.tsx";
 
 export function main() {
-  createRoot(querySelector(Root.selector)).render(<App />);
+  const container =
+    document.querySelector(Root.selector) ?? querySelector("#root");
+  createRoot(container).render(<App />);
 }
 
 const HelpPage = lazy(() => import("./pages/help.tsx"));

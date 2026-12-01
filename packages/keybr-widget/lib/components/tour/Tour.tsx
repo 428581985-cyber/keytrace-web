@@ -14,10 +14,16 @@ import * as styles from "./Tour.module.less";
 
 export type TourProps = {
   readonly children?: readonly ReactElement<SlideProps>[];
+  readonly footerExtra?: ReactNode;
   readonly onClose?: () => void;
 };
 
-export function Tour({ children, onClose, ...props }: TourProps): ReactNode {
+export function Tour({
+  children,
+  footerExtra,
+  onClose,
+  ...props
+}: TourProps): ReactNode {
   const { formatMessage } = useIntl();
 
   const [slideIndex, setSlideIndex] = useState(0);
@@ -104,6 +110,10 @@ export function Tour({ children, onClose, ...props }: TourProps): ReactNode {
                 </LinkButton>
               )}
             </div>
+
+            {footerExtra != null && (
+              <div className={styles.footerExtra}>{footerExtra}</div>
+            )}
           </div>
         </Popup>
       </Backdrop>

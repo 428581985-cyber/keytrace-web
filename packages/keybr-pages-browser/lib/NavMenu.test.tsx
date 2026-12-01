@@ -131,6 +131,15 @@ test("hides KeyTrace link and skips polling when keytraceAvailable is false", ()
     isNotNull(r.queryByText("Profile"));
     isNull(r.queryByText("键盘监控"));
     isNull(r.queryByText("KeyTrace Monitor"));
+    const upgradeLink = r.getByRole("link", { name: "升级桌面监控" });
+    equal(upgradeLink.getAttribute("href"), "https://keytrace.me/#download");
+    const websiteLink = r.getByRole("link", { name: "官方网站" });
+    equal(websiteLink.getAttribute("href"), "https://keytrace.me/");
+    const issueLink = r.getByRole("link", { name: "反馈 Issue" });
+    equal(
+      issueLink.getAttribute("href"),
+      "https://github.com/428581985-cyber/keytrace-web/issues/new",
+    );
     equal(fetchCalls, 0);
   } finally {
     r.unmount();

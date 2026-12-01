@@ -19,6 +19,7 @@ root/lib/
 node_modules/
 build/
 dist/
+dist-static/
 out/
 tmp/
 sandbox/

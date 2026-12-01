@@ -1,16 +1,48 @@
 import { KeyLegendList, names } from "@keybr/lesson-ui";
 import { Slide, Tour } from "@keybr/widget";
 import { memo } from "react";
-import { FormattedMessage } from "react-intl";
+import { FormattedMessage, useIntl } from "react-intl";
 import { KeyDetailsChartDemo } from "./KeyDetailsChartDemo.tsx";
 
 export const PracticeTour = memo(function PracticeTour({
+  hideOnStart = false,
+  onHideOnStartChange,
   onClose,
 }: {
+  readonly hideOnStart?: boolean;
+  readonly onHideOnStartChange?: (hide: boolean) => void;
   readonly onClose?: () => void;
 }) {
+  const { locale } = useIntl();
+  const isZh = locale.startsWith("zh");
+  const checkboxLabel = isZh
+    ? "不再自动提示（可随时点击右上角 ? 再次打开）"
+    : "Don't show automatically on start (reopen anytime via ?)";
+
   return (
-    <Tour onClose={onClose}>
+    <Tour
+      onClose={onClose}
+      footerExtra={
+        onHideOnStartChange != null ? (
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.45rem",
+              cursor: "pointer",
+              userSelect: "none",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={hideOnStart}
+              onChange={(ev) => onHideOnStartChange(ev.target.checked)}
+            />
+            <span>{checkboxLabel}</span>
+          </label>
+        ) : undefined
+      }
+    >
       <Slide size="large">
         <FormattedMessage
           id="m_tour01"

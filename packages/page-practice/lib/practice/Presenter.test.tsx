@@ -110,6 +110,7 @@ function withMockedWindowScroll(
 
 test("help tutorial saves Compact view, scroll, and Zoomer positions, resets to Normal/0,0,1/top, and restores on close", () => {
   window.localStorage.clear();
+  window.localStorage.setItem("prefs.practice.hideTourOnStart", "true");
   const cleanupPortal = ensurePortalContainer();
   const state = makeState(false);
   const keyboard = state.lesson.keyboard;
@@ -286,6 +287,7 @@ test("isNew auto-open from Bare view switches to Normal and restores Bare on clo
 
 test("batched double-close of help tutorial preserves saved Compact view and scroll", () => {
   window.localStorage.clear();
+  window.localStorage.setItem("prefs.practice.hideTourOnStart", "true");
   const cleanupPortal = ensurePortalContainer();
   const state = makeState(false);
   const keyboard = state.lesson.keyboard;
@@ -353,6 +355,7 @@ test("batched double-close of help tutorial preserves saved Compact view and scr
 
 test("switching view hides sections in place without remounting or resizing shared elements", () => {
   window.localStorage.clear();
+  window.localStorage.setItem("prefs.practice.hideTourOnStart", "true");
   const state = makeState(false);
   const keyboard = state.lesson.keyboard;
 
@@ -430,6 +433,7 @@ test("switching view hides sections in place without remounting or resizing shar
 
 test("CodeLesson renders mandatory picker on first entry, then transitions to CodeLanguageBar + focused TextArea", () => {
   window.localStorage.clear();
+  window.localStorage.setItem("prefs.practice.hideTourOnStart", "true");
   const keyboard = loadKeyboard(Layout.EN_US);
   const model = new FakePhoneticModel();
 
@@ -509,6 +513,76 @@ test("CodeLesson renders mandatory picker on first entry, then transitions to Co
     isNull(r.queryByText("Click or press Enter to activate..."));
   } finally {
     r.unmount();
+    window.localStorage.clear();
+  }
+});
+
+test("auto-opens help tour on every start until user checks don't show again", () => {
+  window.localStorage.clear();
+  const cleanupPortal = ensurePortalContainer();
+  const state = makeState(false);
+
+  try {
+    const first = render(
+      <FakeIntlProvider>
+        <FakeSettingsContext initialSettings={state.settings}>
+          <KeyboardContext.Provider value={state.lesson.keyboard}>
+            <Presenter
+              state={state}
+              lines={state.lines}
+              depressedKeys={[]}
+              onResetLesson={() => {}}
+              onSkipLesson={() => {}}
+              onKeyDown={() => {}}
+              onKeyUp={() => {}}
+              onInput={() => {}}
+            />
+          </KeyboardContext.Provider>
+        </FakeSettingsContext>
+      </FakeIntlProvider>,
+    );
+
+    const portalEl = document.getElementById(PortalContainer.id)!;
+    includes(portalEl.textContent!, "Learn to Type Faster");
+    const checkbox = portalEl.querySelector(
+      'input[type="checkbox"]',
+    ) as HTMLInputElement;
+    isNotNull(checkbox);
+    equal(checkbox.checked, false);
+
+    fireEvent.click(checkbox);
+    equal(
+      window.localStorage.getItem("prefs.practice.hideTourOnStart"),
+      "true",
+    );
+    first.unmount();
+
+    const second = render(
+      <FakeIntlProvider>
+        <FakeSettingsContext initialSettings={state.settings}>
+          <KeyboardContext.Provider value={state.lesson.keyboard}>
+            <Presenter
+              state={state}
+              lines={state.lines}
+              depressedKeys={[]}
+              onResetLesson={() => {}}
+              onSkipLesson={() => {}}
+              onKeyDown={() => {}}
+              onKeyUp={() => {}}
+              onInput={() => {}}
+            />
+          </KeyboardContext.Provider>
+        </FakeSettingsContext>
+      </FakeIntlProvider>,
+    );
+
+    try {
+      equal(portalEl.textContent, "");
+    } finally {
+      second.unmount();
+    }
+  } finally {
+    cleanupPortal();
     window.localStorage.clear();
   }
 });

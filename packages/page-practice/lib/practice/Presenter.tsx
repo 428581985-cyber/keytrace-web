@@ -2,7 +2,7 @@ import { getZhSchemeFromLayout, isZhLayout, type KeyId } from "@keybr/keyboard";
 import { CodeLesson, lessonProps } from "@keybr/lesson";
 import { names } from "@keybr/lesson-ui";
 import { Screen } from "@keybr/pages-shared";
-import { enumProp, Preferences } from "@keybr/settings";
+import { booleanProp, enumProp, Preferences } from "@keybr/settings";
 import { type LineList } from "@keybr/textinput";
 import {
   type IInputEvent,
@@ -10,7 +10,12 @@ import {
   ModifierState,
 } from "@keybr/textinput-events";
 import { TextArea } from "@keybr/textinput-ui";
-import { type Focusable, Zoomer, ZoomerSuspendedContext } from "@keybr/widget";
+import {
+  type Focusable,
+  PortalContainer,
+  Zoomer,
+  ZoomerSuspendedContext,
+} from "@keybr/widget";
 import { clsx } from "clsx";
 import { createRef, PureComponent } from "react";
 import { CodeLanguageBar, CodeLanguagePicker } from "./CodeLanguagePicker.tsx";
@@ -35,6 +40,7 @@ type Props = {
 type State = {
   readonly view: View;
   readonly tour: boolean;
+  readonly hideTourOnStart: boolean;
   readonly focus: boolean;
 };
 
@@ -56,6 +62,10 @@ function getNextView(view: View): View {
 }
 
 const propView = enumProp("prefs.practice.view", View, View.Normal);
+const propHideTourOnStart = booleanProp(
+  "prefs.practice.hideTourOnStart",
+  false,
+);
 
 function isWaitingForCodeChoice(state: LessonState): boolean {
   return (
@@ -91,11 +101,17 @@ export class Presenter extends PureComponent<Props, State> {
   override state: State = {
     view: Preferences.get(propView),
     tour: false,
+    hideTourOnStart: Preferences.get(propHideTourOnStart),
     focus: false,
   };
 
   override componentDidMount() {
-    if (this.props.state.settings.isNew) {
+    if (
+      !Preferences.get(propHideTourOnStart) &&
+      (this.props.state.settings.isNew ||
+        (typeof document !== "undefined" &&
+          document.getElementById(PortalContainer.id) != null))
+    ) {
       this.openTour(false);
     }
   }
@@ -200,7 +216,13 @@ export class Presenter extends PureComponent<Props, State> {
           onSkipLesson={handleSkipLesson}
           onHelp={handleHelp}
         />
-        {tour && <PracticeTour onClose={handleTourClose} />}
+        {tour && (
+          <PracticeTour
+            hideOnStart={this.state.hideTourOnStart}
+            onHideOnStartChange={this.handleHideTourOnStartChange}
+            onClose={handleTourClose}
+          />
+        )}
       </Screen>
     );
   }
@@ -300,6 +322,11 @@ export class Presenter extends PureComponent<Props, State> {
 
   handleHelp = () => {
     this.openTour(true);
+  };
+
+  handleHideTourOnStartChange = (hide: boolean) => {
+    Preferences.set(propHideTourOnStart, hide);
+    this.setState({ hideTourOnStart: hide });
   };
 
   handleTourClose = () => {
