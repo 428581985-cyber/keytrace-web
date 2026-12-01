@@ -469,13 +469,13 @@ test("standalone mode isolates TextType.KEYTRACE results and restores unlock sta
     equal(lockedCount(), 4);
     equal(indicators().includes("80.0wpm"), false);
 
-    // Switching back to keytrace mode unlocks all keys (0 locked) asynchronously
-    // after LessonLoader reloads, while SpeedGauge still displays native 40.0wpm.
+    // Switching back to keytrace mode includes fast KeyTrace key 'g' (lockedCount drops 4 -> 3)
+    // while keeping progressive curriculum and leaving SpeedGauge at native 40.0wpm.
     await act(async () => {
       setMode("keytrace");
     });
     await waitFor(() => {
-      equal(lockedCount(), 0);
+      equal(lockedCount(), 3);
     });
     await r.findByText("40.0wpm");
     equal(indicators().includes("80.0wpm"), false);

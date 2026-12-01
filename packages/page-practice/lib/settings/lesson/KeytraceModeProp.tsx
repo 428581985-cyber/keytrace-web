@@ -27,14 +27,14 @@ export function KeytraceModeProp(): ReactNode {
       value: "keytrace",
       name: formatMessage({
         id: "settings.keytraceMode.keytrace",
-        defaultMessage: "KeyTrace linked (all keys unlocked)",
+        defaultMessage: "KeyTrace linked (progressive unlock)",
       }),
     },
     {
       value: "standalone",
       name: formatMessage({
         id: "settings.keytraceMode.standalone",
-        defaultMessage: "Standalone web course (progressive unlock)",
+        defaultMessage: "Standalone web course",
       }),
     },
   ];
@@ -64,7 +64,7 @@ export function KeytraceModeProp(): ReactNode {
         <Description>
           <FormattedMessage
             id="settings.keytraceMode.description"
-            defaultMessage="Choose whether practice unlocks all keys using local KeyTrace data or runs as a standalone progressive typing course. In standalone mode, KeyTrace records are isolated from practice progress without being deleted."
+            defaultMessage="Choose whether to merge local KeyTrace daily typing data into the progressive key-unlocking course, or run as a standalone web course. In standalone mode, KeyTrace records are isolated from practice progress without being deleted."
           />
         </Description>
       </Explainer>

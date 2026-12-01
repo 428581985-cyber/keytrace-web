@@ -1347,19 +1347,18 @@ def t1_f10_01_keytrace_connected_unlocks_all_en_and_zh_keys_with_chrome(
             ensure_practice_language(page, "zh")
 
             zh_ks = read_practice_key_set(page)
-            assert len(zh_ks["unlocked"]) == 26, f"Connected KeyTrace ZH must unlock all 26 keys: {zh_ks}"
-            assert len(zh_ks["locked"]) == 0, f"Connected KeyTrace ZH must have 0 locked keys: {zh_ks['locked']}"
-            assert len(zh_ks["forced"]) == 0, f"Connected KeyTrace ZH must have 0 forced keys: {zh_ks['forced']}"
+            assert zh_ks["unlocked"] == list("iujdgs"), f"Connected KeyTrace ZH must keep 6-key progressive start: {zh_ks}"
+            assert len(zh_ks["locked"]) == 20
+            assert len(zh_ks["forced"]) == 0
 
             # KeyTrace nav link and practice pill must both appear
             expect(page.locator('nav a[href="/keytrace"]')).to_be_visible(timeout=10000)
             expect(page.locator('main a[href="/keytrace"]')).to_be_visible(timeout=10000)
 
-            # Switch to EN -> also 26/26 unlocked, 0 locked, 0 forced
+            # Switch to EN -> also starts with 6-key progressive curriculum
             ensure_practice_language(page, "en")
             en_ks = read_practice_key_set(page)
-            assert len(en_ks["unlocked"]) == 26, f"Connected KeyTrace EN must unlock all 26 keys: {en_ks}"
-            assert len(en_ks["locked"]) == 0
+            assert len(en_ks["unlocked"]) >= 6
             assert len(en_ks["forced"]) == 0
 
             # /profile shows KeyTraceSyncBar
@@ -1402,8 +1401,9 @@ def t1_f10_02_keytrace_mode_standalone_isolates_data_without_deleting(
             kt_count_before = sum(1 for r in read_indexeddb_results(page) if r.get("m") == "keytrace")
             assert kt_count_before >= 2
 
+            # Under unified progressive curriculum, fast KEYTRACE keys (q,w,e,r,t,y) auto-unlock alongside the 6 base keys (12 total)
             ks_auto = read_practice_key_set(page)
-            assert len(ks_auto["unlocked"]) == 26 and len(ks_auto["locked"]) == 0 and len(ks_auto["forced"]) == 0
+            assert len(ks_auto["unlocked"]) == 12 and len(ks_auto["locked"]) == 14 and len(ks_auto["forced"]) == 0
             expect(page.locator('nav a[href="/keytrace"]')).to_be_visible(timeout=10000)
             metrics_text = page.evaluate(
                 """() => {
@@ -1439,13 +1439,13 @@ def t1_f10_02_keytrace_mode_standalone_isolates_data_without_deleting(
                 f"Standalone mode must not delete IndexedDB KEYTRACE records: before={kt_count_before}, after={kt_count_isolated}"
             )
 
-            # Toggle back "standalone" -> "auto": restores 26/26 unlocked immediately without reload
+            # Toggle back "standalone" -> "auto": restores 12 unlocked keys immediately without reload
             open_settings(page)
             select_keytrace_mode_setting(page, "auto")
             save_settings(page)
 
             ks_restored = read_practice_key_set(page)
-            assert len(ks_restored["unlocked"]) == 26 and len(ks_restored["locked"]) == 0 and len(ks_restored["forced"]) == 0
+            assert len(ks_restored["unlocked"]) == 12 and len(ks_restored["locked"]) == 14 and len(ks_restored["forced"]) == 0
             expect(page.locator('nav a[href="/keytrace"]')).to_be_visible(timeout=10000)
 
 
@@ -1465,21 +1465,22 @@ def t1_f10_03_imported_keytrace_indexeddb_without_jsonl_unlocks_and_isolates(
                 [
                     make_result_json(
                         "zh-sp",
-                        ts=now - 10_000,
+                        ts=now - 10_000 + idx * 2000,
                         length=60,
                         time_ms=14000,
                         errors=0,
                         mode="keytrace",
                         histogram={ord("q"): (20, 0, 210), ord("w"): (20, 0, 210), ord("e"): (20, 0, 210)},
                     )
+                    for idx in range(2)
                 ],
             )
             page.reload(wait_until="domcontentloaded")
             ensure_practice_language(page, "zh")
 
-            # Imported TextType.KEYTRACE unlocks all 26 keys even without live .jsonl files
+            # Imported fast TextType.KEYTRACE keys (q, w, e) unlock alongside base 6 keys (9 total) without live .jsonl
             ks = read_practice_key_set(page)
-            assert len(ks["unlocked"]) == 26 and len(ks["locked"]) == 0 and len(ks["forced"]) == 0
+            assert len(ks["unlocked"]) == 9 and len(ks["locked"]) == 17 and len(ks["forced"]) == 0
             # Live monitor chrome remains hidden because keytraceAvailable is false
             assert count_keytrace_practice_chrome(page) == {"navLinks": 0, "pillLinks": 0, "pillTexts": 0}
 
@@ -1490,13 +1491,13 @@ def t1_f10_03_imported_keytrace_indexeddb_without_jsonl_unlocks_and_isolates(
 
             ks_iso = read_practice_key_set(page)
             assert ks_iso["unlocked"] == list("iujdgs") and len(ks_iso["locked"]) == 20
-            assert sum(1 for r in read_indexeddb_results(page) if r.get("m") == "keytrace") == 1
+            assert sum(1 for r in read_indexeddb_results(page) if r.get("m") == "keytrace") == 2
 
             open_settings(page)
             select_keytrace_mode_setting(page, "auto")
             save_settings(page)
             ks_back = read_practice_key_set(page)
-            assert len(ks_back["unlocked"]) == 26 and len(ks_back["locked"]) == 0
+            assert len(ks_back["unlocked"]) == 9 and len(ks_back["locked"]) == 17
 
 
 # ===========================================================================
@@ -3685,17 +3686,23 @@ def t1_f18_01_shuangpin_initial_final_role_split_keytrace_drill_and_profile_mast
         assert q_fin["soundLabel"] == "iu" and q_init["soundLabel"] == "q"
         assert role_keys.index(q_fin) < role_keys.index(q_init), (q_fin, q_init)
 
-        # 3) Playwright: /keytrace role filter -> drill iu -> / inline role badge & odd-index q words -> /profile dual matrix
+        # 3) Playwright: /keytrace role filter (no drill buttons) -> / auto-focuses weak Q(final: iu) -> /profile dual matrix
         with open_context(
             browser,
             iso_url,
-            settings={"keyboard.language": "zh-sp", "keyboard.layout": "zh-sp"},
+            settings={
+                "keyboard.language": "zh-sp",
+                "keyboard.layout": "zh-sp",
+                "lesson.guided.alphabetSize": 1,
+            },
             locale="zh-CN",
         ) as (_, page, _, _):
             page.goto(f"{iso_url}/keytrace", wait_until="domcontentloaded")
             main = page.locator("main")
             expect(main.locator('[data-role-card="final:q"]')).to_be_visible(timeout=15000)
             expect(main.locator('[data-role-card="initial:c"]')).to_be_visible(timeout=10000)
+            # Drill buttons are completely removed from /keytrace
+            expect(main.locator('[data-role-card="final:q"] button')).to_have_count(0)
             wait_for_indexeddb_count(page, 2, timeout_ms=10000)
 
             main.locator('[data-role-filter="initial"]').click()
@@ -3706,8 +3713,8 @@ def t1_f18_01_shuangpin_initial_final_role_split_keytrace_drill_and_profile_mast
             expect(main.locator('[data-role-card="final:q"]')).to_be_visible()
             expect(main.locator('[data-role-card="initial:c"]')).to_have_count(0)
 
-            # Drill Q final ("iu") -> practice page
-            main.locator('[data-role-card="final:q"] button:has-text("专练 iu")').click()
+            # Navigate to practice page -> weakest role Q(final: iu) is automatically focused
+            page.goto(f"{iso_url}/", wait_until="domcontentloaded")
             badge = page.locator('[data-shuangpin-role="final"]')
             expect(badge).to_be_visible(timeout=15000)
             expect(badge).to_have_attribute("data-shuangpin-sound", "iu")

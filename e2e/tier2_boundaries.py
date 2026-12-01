@@ -686,6 +686,7 @@ def t2_f7_01_zh_sp_ms_semicolon_key_with_stop_on_error_false(
             "keyboard.language": "zh-sp",
             "keyboard.layout": "zh-sp-ms",
             "lesson.keytraceMode": "keytrace",
+            "lesson.guided.alphabetSize": 1,
         },
     ) as (_, page, _, _):
         page.goto(f"{base_url}/", wait_until="domcontentloaded")

@@ -170,69 +170,34 @@ test("KeyTracePracticePill is hidden with zero fetches when keytraceAvailable is
   }
 });
 
-test("CurrentKeyRow passes allUnlockedMode from GuidedLesson unlockAllKeys", () => {
+test("CurrentKeyRow renders progressive unlocked message when all keys pass target", () => {
   const settings = new Settings();
   const keyboard = loadKeyboard(Layout.EN_US);
   const model = new FakePhoneticModel();
   const wordList = ["abc", "def", "ghi", "jkl", "bcd", "efg"];
 
-  const ktLesson = new GuidedLesson(settings, keyboard, model, wordList, {
-    unlockAllKeys: true,
-  });
-  const ktProgress = new Progress(settings, ktLesson);
-  const ktState = new LessonState(ktProgress, () => {});
-  // Simulate all keys above target (no focused key).
-  Object.defineProperty(ktState, "lessonKeys", {
+  const lesson = new GuidedLesson(settings, keyboard, model, wordList);
+  const progress = new Progress(settings, lesson);
+  const state = new LessonState(progress, () => {});
+  Object.defineProperty(state, "lessonKeys", {
     value: new LessonKeys(
-      [...ktState.lessonKeys].map(
+      [...state.lessonKeys].map(
         (key) => new LessonKey({ ...key, isIncluded: true, isFocused: false }),
       ),
     ),
   });
 
-  const r1 = render(
+  const r = render(
     <FakeIntlProvider>
       <FakeSettingsContext initialSettings={settings}>
-        <Indicators state={ktState} />
+        <Indicators state={state} />
       </FakeSettingsContext>
     </FakeIntlProvider>,
   );
   try {
-    isNotNull(r1.queryByText("All keys are above target speed."));
+    isNotNull(r.queryByText("All keys are unlocked."));
   } finally {
-    r1.unmount();
-  }
-
-  const standaloneLesson = new GuidedLesson(
-    settings,
-    keyboard,
-    model,
-    wordList,
-    {
-      unlockAllKeys: false,
-    },
-  );
-  const standaloneProgress = new Progress(settings, standaloneLesson);
-  const standaloneState = new LessonState(standaloneProgress, () => {});
-  Object.defineProperty(standaloneState, "lessonKeys", {
-    value: new LessonKeys(
-      [...standaloneState.lessonKeys].map(
-        (key) => new LessonKey({ ...key, isIncluded: true, isFocused: false }),
-      ),
-    ),
-  });
-
-  const r2 = render(
-    <FakeIntlProvider>
-      <FakeSettingsContext initialSettings={settings}>
-        <Indicators state={standaloneState} />
-      </FakeSettingsContext>
-    </FakeIntlProvider>,
-  );
-  try {
-    isNotNull(r2.queryByText("All keys are unlocked."));
-  } finally {
-    r2.unmount();
+    r.unmount();
   }
 });
 
@@ -307,75 +272,48 @@ test("CurrentKeyRow renders inline Shuangpin role badge when GuidedLesson focuse
     "jqlq",
     "baqu",
   ]);
-  const keys = window.localStorage;
-  keys.setItem("keybr.zh-sp.drillRoleKey", "final:q");
-  keys.setItem("keybr.zh-sp.drillKey", "q");
+  const lesson = new GuidedLesson(settings, keyboard, model, [
+    "jqba",
+    "lqma",
+    "dqfa",
+    "nqba",
+    "xqd q".replace(" ", ""),
+    "jqlq",
+    "baqu",
+  ]);
+  const state = new LessonState(new Progress(settings, lesson), () => {});
+  const r = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext initialSettings={settings}>
+        <Indicators state={state} />
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
   try {
-    const lesson = new GuidedLesson(
-      settings,
-      keyboard,
-      model,
-      [
-        "jqba",
-        "lqma",
-        "dqfa",
-        "nqba",
-        "xqd q".replace(" ", ""),
-        "jqlq",
-        "baqu",
-      ],
-      { unlockAllKeys: true },
+    const dualWrap = r.container.querySelector(
+      `#${names.keySet}[data-shuangpin-dual-keyset="true"]`,
     );
-    const state = new LessonState(new Progress(settings, lesson), () => {});
-    const r = render(
-      <FakeIntlProvider>
-        <FakeSettingsContext initialSettings={settings}>
-          <Indicators state={state} />
-        </FakeSettingsContext>
-      </FakeIntlProvider>,
+    isNotNull(dualWrap);
+    const initRow = r.container.querySelector(
+      '[data-shuangpin-keyset="initial"]',
     );
-    try {
-      const dualWrap = r.container.querySelector(
-        `#${names.keySet}[data-shuangpin-dual-keyset="true"]`,
-      );
-      isNotNull(dualWrap);
-      const initRow = r.container.querySelector(
-        '[data-shuangpin-keyset="initial"]',
-      );
-      const finRow = r.container.querySelector(
-        '[data-shuangpin-keyset="final"]',
-      );
-      isNotNull(initRow);
-      isNotNull(finRow);
-      const initTiles = initRow!.querySelectorAll("span[data-code-point]");
-      const finTiles = finRow!.querySelectorAll("span[data-code-point]");
-      equal(initTiles.length, 23);
-      equal(finTiles.length, 26);
-      for (const tile of initTiles) {
-        equal(/^[A-Z]$/.test((tile.textContent ?? "").trim()), true);
-        isNotNull(tile.getAttribute("title"));
-      }
-      for (const tile of finTiles) {
-        equal(/^[A-Z]$/.test((tile.textContent ?? "").trim()), true);
-        isNotNull(tile.getAttribute("title"));
-      }
-      const badge = r.container.querySelector('[data-shuangpin-role="final"]');
-      isNotNull(badge);
-      equal(badge!.getAttribute("data-shuangpin-sound"), "iu");
-      isNotNull(r.queryByText(/韵母 · iu/));
-      const curKey = r.container.querySelector(
-        `#${names.currentKey} span[data-code-point]`,
-      );
-      isNotNull(curKey);
-      equal(
-        curKey!.getAttribute("data-code-point"),
-        String(0xe200 + "q".codePointAt(0)!),
-      );
-    } finally {
-      r.unmount();
+    const finRow = r.container.querySelector('[data-shuangpin-keyset="final"]');
+    isNotNull(initRow);
+    isNotNull(finRow);
+    const initTiles = initRow!.querySelectorAll("span[data-code-point]");
+    const finTiles = finRow!.querySelectorAll("span[data-code-point]");
+    equal(initTiles.length, 23);
+    equal(finTiles.length, 26);
+    for (const tile of initTiles) {
+      equal(/^[A-Z]$/.test((tile.textContent ?? "").trim()), true);
+      isNotNull(tile.getAttribute("title"));
+    }
+    for (const tile of finTiles) {
+      equal(/^[A-Z]$/.test((tile.textContent ?? "").trim()), true);
+      isNotNull(tile.getAttribute("title"));
     }
   } finally {
-    window.localStorage.clear();
+    r.unmount();
   }
 });
 

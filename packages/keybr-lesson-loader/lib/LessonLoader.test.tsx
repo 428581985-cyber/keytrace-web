@@ -24,6 +24,7 @@ import { type PageData, PageDataContext } from "@keybr/pages-shared";
 import { FakePhoneticModel, type PhoneticModel } from "@keybr/phonetic-model";
 import { PhoneticModelLoader } from "@keybr/phonetic-model-loader";
 import {
+  makeKeyStatsMap,
   type Result,
   ResultContext,
   ResultFaker,
@@ -253,7 +254,7 @@ function TestChild({ model }: { model: PhoneticModel }) {
   return <span title="letters">{model.letters.map(String).join("")}</span>;
 }
 
-test("resolves GuidedLesson unlockAllKeys from PageDataContext, ResultContext, and keytraceMode reactively", async () => {
+test("always creates progressive GuidedLesson regardless of PageDataContext, ResultContext, or keytraceMode", async () => {
   const prevLoader = PhoneticModelLoader.loader;
   PhoneticModelLoader.loader = FakePhoneticModel.loader;
 
@@ -262,9 +263,10 @@ test("resolves GuidedLesson unlockAllKeys from PageDataContext, ResultContext, a
   function Inspector({ lesson }: { readonly lesson: Lesson }) {
     const guided = lesson as GuidedLesson;
     emitted.push(guided);
+    const keys = guided.update(makeKeyStatsMap(guided.letters, []));
     return (
-      <span data-testid="unlock-all">
-        {String(guided.unlockAllKeys)}:{emitted.length}
+      <span data-testid="unlock-count">
+        {keys.findIncludedKeys().length}:{emitted.length}
       </span>
     );
   }
@@ -325,40 +327,26 @@ test("resolves GuidedLesson unlockAllKeys from PageDataContext, ResultContext, a
   const keytraceResult = faker.nextResult({ textType: TextType.KEYTRACE });
 
   try {
-    // 1. Without PageDataContext / ResultContext -> defaults to standalone (unlockAllKeys = false).
     const r = render(<Harness settings={autoSettings} />);
-    await r.findByTestId("unlock-all");
-    equal(emitted.at(-1)!.unlockAllKeys, false);
+    await r.findByTestId("unlock-count");
+    equal(emitted.length, 1);
 
-    // 2. keytraceAvailable: false + native-only results -> still standalone.
+    // Switching between auto / keytrace / standalone keeps progressive 6-key GuidedLesson.
     r.rerender(
       <Harness
-        settings={autoSettings}
-        keytraceAvailable={false}
-        results={[nativeResult]}
-      />,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
-    equal(emitted.at(-1)!.unlockAllKeys, false);
-
-    // 3. Async KeyTrace sync adds a TextType.KEYTRACE result -> immediately recreates GuidedLesson with unlockAllKeys = true!
-    const prevLesson = emitted.at(-1)!;
-    r.rerender(
-      <Harness
-        settings={autoSettings}
-        keytraceAvailable={false}
+        settings={keytraceSettings}
+        keytraceAvailable={true}
         results={[nativeResult, keytraceResult]}
       />,
     );
     await act(async () => {
       await Promise.resolve();
     });
-    equal(emitted.at(-1)!.unlockAllKeys, true);
-    equal(emitted.at(-1) !== prevLesson, true);
+    const keysKt = emitted
+      .at(-1)!
+      .update(makeKeyStatsMap(emitted.at(-1)!.letters, []));
+    equal(keysKt.findIncludedKeys().length, 6);
 
-    // 4. Explicit standalone mode overrides both keytraceAvailable=true and KEYTRACE results.
     r.rerender(
       <Harness
         settings={standaloneSettings}
@@ -369,29 +357,10 @@ test("resolves GuidedLesson unlockAllKeys from PageDataContext, ResultContext, a
     await act(async () => {
       await Promise.resolve();
     });
-    equal(emitted.at(-1)!.unlockAllKeys, false);
-
-    // 5. Explicit keytrace mode enables unlockAllKeys even when unavailable and no results.
-    r.rerender(
-      <Harness
-        settings={keytraceSettings}
-        keytraceAvailable={false}
-        results={[]}
-      />,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
-    equal(emitted.at(-1)!.unlockAllKeys, true);
-
-    // 6. Auto mode with keytraceAvailable: true and empty results -> unlockAllKeys = true.
-    r.rerender(
-      <Harness settings={autoSettings} keytraceAvailable={true} results={[]} />,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
-    equal(emitted.at(-1)!.unlockAllKeys, true);
+    const keysSt = emitted
+      .at(-1)!
+      .update(makeKeyStatsMap(emitted.at(-1)!.letters, []));
+    equal(keysSt.findIncludedKeys().length, 6);
 
     r.unmount();
   } finally {

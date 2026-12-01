@@ -23,11 +23,7 @@ import { Settings } from "@keybr/settings";
 import { Histogram } from "@keybr/textinput";
 import { deepEqual, equal, isTrue } from "rich-assert";
 import { fakeKeyStatsMap, printLessonKeys } from "./fakes.ts";
-import {
-  getFocusStorageKeys,
-  GuidedLesson,
-  stripAlphabeticalTail,
-} from "./guided.ts";
+import { GuidedLesson, stripAlphabeticalTail } from "./guided.ts";
 import { LessonKey, LessonKeys } from "./key.ts";
 import { lessonProps } from "./settings.ts";
 import { Target } from "./target.ts";
@@ -752,7 +748,7 @@ describe("zh-sp punctuation separator", () => {
 });
 
 describe("zh-sp sticky weak-key focus and word inclusion", () => {
-  it("locks on weakest real-time confidence key until reaching target (>= 1), then switches", () => {
+  it("focuses weakest confidence key and switches once passing target (>= 1)", () => {
     const keyboard = loadKeyboard(Layout.ZH_SP);
     const model = new FakePhoneticModel([
       "abcd",
@@ -765,10 +761,8 @@ describe("zh-sp sticky weak-key focus and word inclusion", () => {
       value: keyboard.layout.language,
     });
     const words = ["abcd", "abef", "bcef", "ghij", "cdef"];
-    const settings = new Settings().set(lessonProps.guided.recoverKeys, false);
-    const lesson = new GuidedLesson(settings, keyboard, model, words, {
-      unlockAllKeys: true,
-    });
+    const settings = new Settings().set(lessonProps.guided.recoverKeys, true);
+    const lesson = new GuidedLesson(settings, keyboard, model, words);
 
     const makeStats = (overrides: Record<number, [number, number]>) =>
       fakeKeyStatsMap(
@@ -784,58 +778,23 @@ describe("zh-sp sticky weak-key focus and word inclusion", () => {
         keyboard.layout,
       );
 
-    // b (letter2) has real-time confidence 0.25 even though bestConfidence was 1.5;
-    // c (letter3) has confidence 0.45 -> must focus B as real-time weakest.
+    // d (letters[3]) has confidence 0.55, g (letters[6]) has confidence 0.85 (both in base 6) -> focuses weakest (d).
     const k1 = lesson.update(
       makeStats({
-        [model.letters[1].codePoint]: [0.25, 1.5],
-        [model.letters[2].codePoint]: [0.45, 0.9],
+        [model.letters[3].codePoint]: [0.55, 1.5],
+        [model.letters[6].codePoint]: [0.85, 0.9],
       }),
     );
-    equal(k1.findFocusedKey()?.letter.codePoint, model.letters[1].codePoint);
+    equal(k1.findFocusedKey()?.letter.codePoint, model.letters[3].codePoint);
 
-    // c drops to 0.10, while b is still 0.50 (< 1.0) -> stay locked on b!
+    // Once d reaches confidence >= 1.0, switches immediately to next weakest (g).
     const k2 = lesson.update(
       makeStats({
-        [model.letters[1].codePoint]: [0.5, 1.5],
-        [model.letters[2].codePoint]: [0.1, 0.9],
+        [model.letters[3].codePoint]: [1.05, 1.5],
+        [model.letters[6].codePoint]: [0.5, 0.9],
       }),
     );
-    equal(k2.findFocusedKey()?.letter.codePoint, model.letters[1].codePoint);
-
-    // persistFocus: false previewing a hypothetical target where b >= 1 must not clobber lock
-    const kPreview = lesson.update(
-      makeStats({
-        [model.letters[1].codePoint]: [1.1, 1.5],
-        [model.letters[2].codePoint]: [0.4, 0.9],
-      }),
-      { persistFocus: false },
-    );
-    equal(
-      kPreview.findFocusedKey()?.letter.codePoint,
-      model.letters[2].codePoint,
-    );
-
-    // With lock intact, returning to b = 0.6 (< 1) still keeps lock on b.
-    const k2After = lesson.update(
-      makeStats({
-        [model.letters[1].codePoint]: [0.6, 1.5],
-        [model.letters[2].codePoint]: [0.2, 0.9],
-      }),
-    );
-    equal(
-      k2After.findFocusedKey()?.letter.codePoint,
-      model.letters[1].codePoint,
-    );
-
-    // Now b truly hits confidence >= 1.0 -> unlock and switch to next weakest (c).
-    const k3 = lesson.update(
-      makeStats({
-        [model.letters[1].codePoint]: [1.05, 1.5],
-        [model.letters[2].codePoint]: [0.2, 0.9],
-      }),
-    );
-    equal(k3.findFocusedKey()?.letter.codePoint, model.letters[2].codePoint);
+    equal(k2.findFocusedKey()?.letter.codePoint, model.letters[6].codePoint);
   });
 
   it("includes focused key in every generated word", () => {
@@ -846,9 +805,7 @@ describe("zh-sp sticky weak-key focus and word inclusion", () => {
     });
     const words = ["abcd", "efgh", "ghij", "abgh", "ijcd"];
     const settings = new Settings().set(lessonProps.punctuators, 0.4);
-    const lesson = new GuidedLesson(settings, keyboard, model, words, {
-      unlockAllKeys: true,
-    });
+    const lesson = new GuidedLesson(settings, keyboard, model, words);
 
     const stats = fakeKeyStatsMap(
       settings,
@@ -936,16 +893,14 @@ describe("zh-qp guided lesson", () => {
       "jingshenwenming", // 15 letters, 4-char idiom -> idiom
     ];
     const settings = new Settings();
-    const lesson = new GuidedLesson(settings, keyboard, model, words, {
-      unlockAllKeys: true,
-    });
+    const lesson = new GuidedLesson(settings, keyboard, model, words);
 
     deepEqual([...lesson.idioms], ["yixinyiyi", "jingshenwenming"]);
     deepEqual([...lesson.dictionary], ["zhongguo", "zhuangkuang", "fangan"]);
 
-    // Full alphabet is unlocked cleanly (included, never forced) in KeyTrace mode.
+    // Starts with 6 keys in progressive mode.
     const lessonKeys = lesson.update(makeKeyStatsMap(lesson.letters, []));
-    equal(lessonKeys.findIncludedKeys().length, 26);
+    equal(lessonKeys.findIncludedKeys().length, 6);
     equal(
       lessonKeys.findIncludedKeys().every((k) => !k.isForced),
       true,
@@ -962,11 +917,12 @@ describe("zh-qp guided lesson", () => {
       keyboard.layout,
     );
     const idiomOnlyLesson = new GuidedLesson(
-      settings.set(lessonProps.idioms, 1),
+      settings
+        .set(lessonProps.idioms, 1)
+        .set(lessonProps.guided.alphabetSize, 1),
       keyboard,
       model,
-      words,
-      { unlockAllKeys: true },
+      ["yixinyiyi", "jingshenwenming"],
     );
     const idiomKeys = idiomOnlyLesson.update(focusIStats);
     const generated = idiomOnlyLesson.generate(idiomKeys, LCG(7));
@@ -975,85 +931,6 @@ describe("zh-qp guided lesson", () => {
     for (const word of drawn) {
       equal(word === "yixinyiyi" || word === "jingshenwenming", true);
     }
-  });
-
-  it("isolates zh-qp and zh-sp lockedFocusKey and drillFocusKey in localStorage", () => {
-    withMockLocalStorage((store) => {
-      const settings = new Settings().set(
-        lessonProps.guided.recoverKeys,
-        false,
-      );
-
-      const spKeyboard = loadKeyboard(Layout.ZH_SP);
-      const spModel = makeFullAlphabetZhModel(spKeyboard.layout.language);
-      const spLesson = new GuidedLesson(
-        settings,
-        spKeyboard,
-        spModel,
-        ["dage", "ykgo"],
-        { unlockAllKeys: true },
-      );
-
-      const qpKeyboard = loadKeyboard(Layout.ZH_QP);
-      const qpModel = makeFullAlphabetZhModel(qpKeyboard.layout.language);
-      const qpLesson = new GuidedLesson(
-        settings,
-        qpKeyboard,
-        qpModel,
-        ["zhongguo", "fangan"],
-        { unlockAllKeys: true },
-      );
-
-      const makeStats = (
-        letters: readonly Letter[],
-        weakChar: string,
-        layout: Layout,
-      ) =>
-        fakeKeyStatsMap(
-          settings,
-          letters.map((letter) => {
-            const isWeak = letter.codePoint === weakChar.codePointAt(0)!;
-            return [letter, isWeak ? 0.25 : 1.2, isWeak ? 0.25 : 1.2];
-          }),
-          layout,
-        );
-
-      // Lock 'b' in zh-sp -> writes keybr.zh.lockedFocusKey only.
-      const spKeys = spLesson.update(
-        makeStats(spLesson.letters, "b", spKeyboard.layout),
-      );
-      equal(spKeys.findFocusedKey()?.letter.codePoint, "b".codePointAt(0)!);
-      equal(store.get("keybr.zh.lockedFocusKey"), "b");
-      equal(store.get("keybr.zh-qp.lockedFocusKey"), undefined);
-
-      // Lock 'v' in zh-qp -> writes keybr.zh-qp.lockedFocusKey and does NOT inherit 'b' from zh-sp.
-      const qpKeys = qpLesson.update(
-        makeStats(qpLesson.letters, "v", qpKeyboard.layout),
-      );
-      equal(qpKeys.findFocusedKey()?.letter.codePoint, "v".codePointAt(0)!);
-      equal(store.get("keybr.zh-qp.lockedFocusKey"), "v");
-      equal(store.get("keybr.zh.lockedFocusKey"), "b");
-
-      // Drill override for zh-qp only affects zh-qp and leaves zh-sp drill override untouched.
-      store.set("keybr.zh.drillFocusKey", "f");
-      store.set("keybr.zh-qp.drillFocusKey", "p");
-
-      const qpDrilled = qpLesson.update(
-        makeStats(qpLesson.letters, "v", qpKeyboard.layout),
-      );
-      equal(qpDrilled.findFocusedKey()?.letter.codePoint, "p".codePointAt(0)!);
-      equal(store.get("keybr.zh-qp.drillFocusKey"), undefined);
-      equal(store.get("keybr.zh-qp.lockedFocusKey"), "p");
-      equal(store.get("keybr.zh.drillFocusKey"), "f");
-
-      const spDrilled = spLesson.update(
-        makeStats(spLesson.letters, "b", spKeyboard.layout),
-      );
-      equal(spDrilled.findFocusedKey()?.letter.codePoint, "f".codePointAt(0)!);
-      equal(store.get("keybr.zh.drillFocusKey"), undefined);
-      equal(store.get("keybr.zh.lockedFocusKey"), "f");
-      equal(store.get("keybr.zh-qp.lockedFocusKey"), "p");
-    });
   });
 
   it("applies recent-word cooldown window to avoid repetition on low-frequency keys like v", () => {
@@ -1075,13 +952,11 @@ describe("zh-qp guided lesson", () => {
       .set(lessonProps.idioms, 0)
       .set(lessonProps.punctuators, 0)
       .set(lessonProps.length, 0.5);
-    const lesson = new GuidedLesson(
-      settings,
-      keyboard,
-      model,
-      [...vWords, "zhongguo", "fangan"],
-      { unlockAllKeys: true },
-    );
+    const lesson = new GuidedLesson(settings, keyboard, model, [
+      ...vWords,
+      "zhongguo",
+      "fangan",
+    ]);
 
     const stats = fakeKeyStatsMap(
       settings,
@@ -1117,15 +992,7 @@ describe("zh-qp guided lesson", () => {
       { length: 20 },
       (_, i) => `lvword${String.fromCodePoint(0x61 + i)}`,
     );
-    const largeLesson = new GuidedLesson(
-      settings,
-      keyboard,
-      model,
-      largeVPool,
-      {
-        unlockAllKeys: true,
-      },
-    );
+    const largeLesson = new GuidedLesson(settings, keyboard, model, largeVPool);
     const largeKeys = largeLesson.update(stats);
     const frag1 = largeLesson
       .generate(largeKeys, LCG(99))
@@ -1153,9 +1020,7 @@ describe("zh-qp guided lesson", () => {
     ];
 
     const sHalf = new Settings().set(lessonProps.punctuators, 0.5);
-    const lHalf = new GuidedLesson(sHalf, keyboard, model, words, {
-      unlockAllKeys: true,
-    });
+    const lHalf = new GuidedLesson(sHalf, keyboard, model, words);
     const kHalf = lHalf.update(makeKeyStatsMap(lHalf.letters, []));
     const textHalf = lHalf.generate(kHalf, LCG(42));
     equal(/[,.]\s|\s[,.]/.test(textHalf), false);
@@ -1165,47 +1030,38 @@ describe("zh-qp guided lesson", () => {
 });
 
 describe("zh-sp-ms semicolon key integration", () => {
-  it("includes semicolon in letters, targets it as weakest key, and isolates localStorage", () => {
-    withMockLocalStorage((store) => {
-      const keyboard = loadKeyboard(Layout.ZH_SP_MS);
-      const model = makeFullAlphabetZhModel(keyboard.layout.language);
-      const words = ["jnx;", "mztm", "tiug", "dax;"];
-      const settings = new Settings().set(
-        lessonProps.guided.recoverKeys,
-        false,
-      );
-      const lesson = new GuidedLesson(settings, keyboard, model, words, {
-        unlockAllKeys: true,
-      });
+  it("includes semicolon in letters and targets it as weakest key", () => {
+    const keyboard = loadKeyboard(Layout.ZH_SP_MS);
+    const model = makeFullAlphabetZhModel(keyboard.layout.language);
+    const words = ["jnx;", "mztm", "tiug", "dax;"];
+    const settings = new Settings().set(lessonProps.guided.recoverKeys, false);
+    const lesson = new GuidedLesson(settings, keyboard, model, words);
 
-      const hasSemicolon = lesson.letters.some((l) => l.codePoint === 0x003b);
-      equal(hasSemicolon, true);
+    const hasSemicolon = lesson.letters.some((l) => l.codePoint === 0x003b);
+    equal(hasSemicolon, true);
 
-      const stats = fakeKeyStatsMap(
-        settings,
-        lesson.letters.map((letter) => {
-          const isSemi = letter.codePoint === 0x003b;
-          return [letter, isSemi ? 0.25 : 1.2, isSemi ? 0.25 : 1.2];
-        }),
-        keyboard.layout,
-      );
-      const keys = lesson.update(stats);
-      equal(keys.findFocusedKey()?.letter.codePoint, 0x003b);
-      equal(store.get("keybr.zh-sp-ms.lockedFocusKey"), ";");
-      equal(store.get("keybr.zh.lockedFocusKey"), undefined);
+    const stats = fakeKeyStatsMap(
+      settings,
+      lesson.letters.map((letter) => {
+        const isSemi = letter.codePoint === 0x003b;
+        return [letter, isSemi ? 0.25 : 1.2, isSemi ? 0.25 : 1.2];
+      }),
+      keyboard.layout,
+    );
+    const keys = lesson.update(stats);
+    equal(keys.findFocusedKey()?.letter.codePoint, 0x003b);
 
-      const generated = lesson.generate(keys, LCG(7));
-      const drawn = generated.split(/[ ,.]+/).filter(Boolean);
-      equal(drawn.length > 0, true);
-      equal(
-        drawn.every((w) => w.includes(";")),
-        true,
-      );
-    });
+    const generated = lesson.generate(keys, LCG(7));
+    const drawn = generated.split(/[ ,.]+/).filter(Boolean);
+    equal(drawn.length > 0, true);
+    equal(
+      drawn.every((w) => w.includes(";")),
+      true,
+    );
   });
 });
 
-describe("standalone progressive Chinese curriculum vs KeyTrace unlockAllKeys", () => {
+describe("progressive Chinese curriculum", () => {
   it("starts standalone zh-sp with 6 curriculum keys (iujdgs) and unlocks v as 7th", () => {
     const keyboard = loadKeyboard(Layout.ZH_SP);
     const model = makeFullAlphabetZhModel(keyboard.layout.language);
@@ -1427,46 +1283,31 @@ describe("standalone progressive Chinese curriculum vs KeyTrace unlockAllKeys", 
     );
   });
 
-  it("unlocks all EN keys cleanly in KeyTrace mode and supports drillKey override", () => {
-    withMockLocalStorage((store) => {
-      const keyboard = loadKeyboard(Layout.EN_US);
-      const model = new FakePhoneticModel(["uno", "due", "tre"]);
-      const settings = new Settings().set(lessonProps.guided.alphabetSize, 0);
-      const lesson = new GuidedLesson(settings, keyboard, model, [], {
-        unlockAllKeys: true,
-      });
+  it("starts EN with 6 keys even when KeyTrace stats exist and unlocks passed keys one by one", () => {
+    const keyboard = loadKeyboard(Layout.EN_US);
+    const model = new FakePhoneticModel(["uno", "due", "tre"]);
+    const settings = new Settings().set(lessonProps.guided.alphabetSize, 0);
+    const lesson = new GuidedLesson(settings, keyboard, model, []);
 
-      const stats = fakeKeyStatsMap(
-        settings,
-        lesson.letters.map((letter, idx) => [
-          letter,
-          idx === 8 ? 0.4 : 1.2,
-          1.5, // even though bestConfidence >= 1, live confidence < 1 must be targeted
-        ]),
-      );
+    // Keys 0..5 pass, key 6 is slow, keys 7..9 have no data yet -> stops at key 6.
+    const stats = fakeKeyStatsMap(
+      settings,
+      lesson.letters.map((letter, idx) =>
+        idx < 6
+          ? [letter, 1.2, 1.2]
+          : idx === 6
+            ? [letter, 0.4, 0.4]
+            : [letter, null, null],
+      ),
+    );
 
-      const keys1 = lesson.update(stats);
-      equal(keys1.findIncludedKeys().length, lesson.letters.length);
-      equal(keys1.findExcludedKeys().length, 0);
-      equal(
-        keys1.findIncludedKeys().every((k) => !k.isForced),
-        true,
-      );
-      equal(
-        keys1.findFocusedKey()?.letter.codePoint,
-        lesson.letters[8].codePoint,
-      );
-
-      // Drill override on EN key works in KeyTrace mode.
-      const drillChar = String.fromCodePoint(lesson.letters[2].codePoint);
-      store.set("keybr.en-us.drillFocusKey", drillChar);
-      const keys2 = lesson.update(stats);
-      equal(
-        keys2.findFocusedKey()?.letter.codePoint,
-        lesson.letters[2].codePoint,
-      );
-      equal(store.get("keybr.en-us.drillFocusKey"), undefined);
-    });
+    const keys1 = lesson.update(stats);
+    equal(keys1.findIncludedKeys().length, 7);
+    equal(keys1.findExcludedKeys().length, 3);
+    equal(
+      keys1.findFocusedKey()?.letter.codePoint,
+      lesson.letters[6].codePoint,
+    );
   });
 
   it("strips rare alphabetical tail in EN natural dictionary and falls back to pseudo words when few letters are unlocked", () => {
@@ -1500,9 +1341,7 @@ describe("standalone progressive Chinese curriculum vs KeyTrace unlockAllKeys", 
         (ch, idx) => new Letter(ch.codePointAt(0)!, 1 - idx * 0.01),
       ),
     );
-    const lesson = new GuidedLesson(new Settings(), keyboard, model, enWords, {
-      unlockAllKeys: true,
-    });
+    const lesson = new GuidedLesson(new Settings(), keyboard, model, enWords);
     const dictSet = new Set(lesson.dictionary);
     for (const rare of [
       "zonked",
@@ -1581,9 +1420,7 @@ describe("standalone progressive Chinese curriculum vs KeyTrace unlockAllKeys", 
     });
 
     const settings = new Settings().set(lessonProps.targetSpeed, 175);
-    const lesson = new GuidedLesson(settings, keyboard, model, wordList, {
-      unlockAllKeys: true,
-    });
+    const lesson = new GuidedLesson(settings, keyboard, model, wordList);
 
     // Without recent clean practice, 't' is focused and dominates word generation.
     const staleStats = makeKeyStatsMap(letters, [oldKt]);
@@ -1684,84 +1521,58 @@ describe("adaptive key weighting and error-aware focus", () => {
     );
   });
 
-  it("focuses high-error keys in unlockAllKeys mode while keeping progressive mode speed-only", () => {
-    withMockLocalStorage(() => {
-      const keyboard = loadKeyboard(Layout.EN_US);
-      const letters = FakePhoneticModel.letters;
-      const model = new FakePhoneticModel(["abc", "def", "ghi"]);
-      const faker = new ResultFaker({ letters });
-      const settings = new Settings().set(lessonProps.targetSpeed, 175);
+  it("enforces high-error guardrail on progressive unlocking and focuses high-error keys until clean", () => {
+    const keyboard = loadKeyboard(Layout.EN_US);
+    const letters = FakePhoneticModel.letters;
+    const model = new FakePhoneticModel(["abc", "def", "ghi"]);
+    const faker = new ResultFaker({ letters });
+    const settings = new Settings().set(lessonProps.targetSpeed, 175);
 
-      const result = faker.nextResult({
-        layout: Layout.EN_US,
-        textType: TextType.GENERATED,
-        timeStamp: 1_700_000_000_000,
-        histogram: new Histogram([
-          // 'a': fast and clean
-          { codePoint: 0x0061, hitCount: 30, missCount: 0, timeToType: 180 },
-          // 'b': high error rate (20%) but < 10 hits -> must NOT focus
-          { codePoint: 0x0062, hitCount: 5, missCount: 1, timeToType: 180 },
-          // 'c': fast (confidence > 1) AND >= 10 hits AND errorRate >= 0.08 -> MUST focus!
-          { codePoint: 0x0063, hitCount: 25, missCount: 5, timeToType: 180 },
-          // 'd': >= 10 hits, errorRate 4% (< 8%) -> must NOT focus
-          { codePoint: 0x0064, hitCount: 25, missCount: 1, timeToType: 180 },
-          ...letters.slice(4).map((letter) => ({
-            codePoint: letter.codePoint,
-            hitCount: 30,
-            missCount: 0,
-            timeToType: 180,
-          })),
-        ]),
-      });
-      const stats = makeKeyStatsMap(letters, [result]);
-
-      // In unlockAllKeys mode, 'c' is focused due to errorRate >= 0.08 & hits >= 10.
-      const keytraceLesson = new GuidedLesson(settings, keyboard, model, [], {
-        unlockAllKeys: true,
-      });
-      const keytraceKeys = keytraceLesson.update(stats);
-      equal(keytraceKeys.findFocusedKey()?.letter.codePoint, 0x0063);
-
-      // Sticky focus keeps 'c' locked while errorRate stays >= 0.08 even if 'd' becomes even worse.
-      const worseD = faker.nextResult({
-        layout: Layout.EN_US,
-        textType: TextType.GENERATED,
-        timeStamp: 1_700_000_060_000,
-        histogram: new Histogram([
-          { codePoint: 0x0064, hitCount: 20, missCount: 8, timeToType: 180 },
-        ]),
-      });
-      const stickyKeys = keytraceLesson.update(
-        makeKeyStatsMap(letters, [result, worseD]),
-      );
-      equal(stickyKeys.findFocusedKey()?.letter.codePoint, 0x0063);
-
-      // Once clean practice drops 'c' errorRate below 0.08, lock releases and switches to 'd'.
-      const cleanC = faker.nextResult({
-        layout: Layout.EN_US,
-        textType: TextType.GENERATED,
-        timeStamp: 1_700_000_120_000,
-        histogram: new Histogram([
-          { codePoint: 0x0063, hitCount: 60, missCount: 0, timeToType: 180 },
-        ]),
-      });
-      const switchedKeys = keytraceLesson.update(
-        makeKeyStatsMap(letters, [result, worseD, cleanC]),
-      );
-      equal(switchedKeys.findFocusedKey()?.letter.codePoint, 0x0064);
-
-      // In progressive mode (unlockAllKeys: false), all 10 keys have confidence >= 1,
-      // so progressive mode does NOT focus 'c' purely from error rate.
-      const progressiveLesson = new GuidedLesson(
-        settings,
-        keyboard,
-        model,
-        [],
-        { unlockAllKeys: false },
-      );
-      const progressiveKeys = progressiveLesson.update(stats);
-      equal(progressiveKeys.findFocusedKey(), null);
+    const result = faker.nextResult({
+      layout: Layout.EN_US,
+      textType: TextType.GENERATED,
+      timeStamp: 1_700_000_000_000,
+      histogram: new Histogram([
+        // 'a': fast and clean
+        { codePoint: 0x0061, hitCount: 30, missCount: 0, timeToType: 180 },
+        // 'b': high error rate (20%) but < 10 hits -> guardrail does NOT block
+        { codePoint: 0x0062, hitCount: 5, missCount: 1, timeToType: 180 },
+        // 'c': fast (confidence > 1) AND >= 10 hits AND errorRate >= 0.08 -> MUST focus & gate!
+        { codePoint: 0x0063, hitCount: 25, missCount: 5, timeToType: 180 },
+        // 'd': >= 10 hits, errorRate 4% (< 8%) -> clean
+        { codePoint: 0x0064, hitCount: 25, missCount: 1, timeToType: 180 },
+        ...letters.slice(4, 6).map((letter) => ({
+          codePoint: letter.codePoint,
+          hitCount: 30,
+          missCount: 0,
+          timeToType: 180,
+        })),
+      ]),
     });
+
+    const lesson = new GuidedLesson(settings, keyboard, model, []);
+    const gatedKeys = lesson.update(makeKeyStatsMap(letters, [result]));
+    // 'c' has >= 8% error rate so key #7 ('g') must stay locked and 'c' must be focused.
+    equal(gatedKeys.findIncludedKeys().length, 6);
+    equal(gatedKeys.findFocusedKey()?.letter.codePoint, 0x0063);
+
+    // Once clean practice drops 'c' errorRate below 0.08, key #7 ('g') unlocks.
+    const cleanC = faker.nextResult({
+      layout: Layout.EN_US,
+      textType: TextType.GENERATED,
+      timeStamp: 1_700_000_120_000,
+      histogram: new Histogram([
+        { codePoint: 0x0063, hitCount: 60, missCount: 0, timeToType: 180 },
+      ]),
+    });
+    const unlockedKeys = lesson.update(
+      makeKeyStatsMap(letters, [result, cleanC]),
+    );
+    equal(unlockedKeys.findIncludedKeys().length, 7);
+    equal(
+      unlockedKeys.findFocusedKey()?.letter.codePoint,
+      letters[6].codePoint,
+    );
   });
 
   it("biases English naturalWords toward weak keys when stats exist and uses cooldown", () => {
@@ -1826,15 +1637,7 @@ describe("adaptive key weighting and error-aware focus", () => {
         })),
       ),
     });
-    const neutralLesson = new GuidedLesson(
-      settings,
-      keyboard,
-      model,
-      wordList,
-      {
-        unlockAllKeys: true,
-      },
-    );
+    const neutralLesson = new GuidedLesson(settings, keyboard, model, wordList);
     const neutralKeys = neutralLesson.update(
       makeKeyStatsMap(letters, [neutralResult]),
       { persistFocus: false },
@@ -1860,9 +1663,7 @@ describe("adaptive key weighting and error-aware focus", () => {
         })),
       ),
     });
-    const weakLesson = new GuidedLesson(settings, keyboard, model, wordList, {
-      unlockAllKeys: true,
-    });
+    const weakLesson = new GuidedLesson(settings, keyboard, model, wordList);
     const weakKeys = weakLesson.update(
       makeKeyStatsMap(letters, [weakZResult]),
       {
@@ -1880,146 +1681,116 @@ describe("adaptive key weighting and error-aware focus", () => {
     );
   });
 
-  it("positions Shuangpin words toward weak final Q(iu) rather than initial Q(q) and supports drillRoleKey override", () => {
-    withMockLocalStorage((store) => {
-      const keyboard = loadKeyboard(Layout.ZH_SP);
-      const model = makeFullAlphabetZhModel(keyboard.layout.language);
-      // Initial Q words ("ququ", "qiaa", "qmqa") vs Final Q words ("jqjq", "lqxq", "dqnq")
-      // Notice neutral words have NO q at all.
-      const qInitWords = [
-        "quba",
-        "qiab",
-        "quma",
-        "qiba",
-        "quda",
-        "qida",
-        "qufa",
-        "qifa",
-      ];
-      const qFinWords = [
-        "jqba",
-        "lqma",
-        "xqda",
-        "dqfa",
-        "nqma",
-        "jqlq",
-        "xqd q".replace(" ", ""),
-        "dqba",
-      ];
-      const fillerWords = [
-        "baba",
-        "mama",
-        "dada",
-        "fafa",
-        "bama",
-        "mada",
-        "fada",
-        "bada",
-        "mafa",
-        "daba",
-        "bafa",
-        "maba",
-      ];
-      const wordList = [...fillerWords, ...qInitWords, ...qFinWords];
-      const settings = new Settings()
-        .set(lessonProps.punctuators, 0)
-        .set(lessonProps.idioms, 0)
-        .set(lessonProps.targetSpeed, 150) // 400ms target
-        .set(lessonProps.length, 1);
+  it("positions Shuangpin words toward weak final Q(iu) rather than initial Q(q) in progressive mode", () => {
+    const keyboard = loadKeyboard(Layout.ZH_SP);
+    const model = makeFullAlphabetZhModel(keyboard.layout.language);
+    const qInitWords = [
+      "quba",
+      "qiab",
+      "quma",
+      "qiba",
+      "quda",
+      "qida",
+      "qufa",
+      "qifa",
+    ];
+    const qFinWords = [
+      "jqba",
+      "lqma",
+      "xqda",
+      "dqfa",
+      "nqma",
+      "jqlq",
+      "xqd q".replace(" ", ""),
+      "dqba",
+    ];
+    const fillerWords = [
+      "baba",
+      "mama",
+      "dada",
+      "fafa",
+      "bama",
+      "mada",
+      "fada",
+      "bada",
+      "mafa",
+      "daba",
+      "bafa",
+      "maba",
+    ];
+    const wordList = [...fillerWords, ...qInitWords, ...qFinWords];
+    const settings = new Settings()
+      .set(lessonProps.punctuators, 0)
+      .set(lessonProps.idioms, 0)
+      .set(lessonProps.targetSpeed, 150) // 400ms target
+      .set(lessonProps.length, 1);
 
-      const qCp = "q".codePointAt(0)!;
-      const qInitCp = encodeShuangpinSlotCodePoint(qCp, "initial");
-      const qFinCp = encodeShuangpinSlotCodePoint(qCp, "final");
-      const allLetters = [
-        ...model.letters,
-        new Letter(qInitCp, 0.01),
-        new Letter(qFinCp, 0.01),
-      ];
-      const faker = new ResultFaker({ letters: allLetters });
-      // Physical Q looks mediocre overall, while role stats show Q initial is super fast (110ms)
-      // and Q final (iu) is very slow (700ms) with high misses!
-      const roleResult = faker.nextResult({
-        layout: Layout.ZH_SP,
-        textType: TextType.KEYTRACE,
-        histogram: new Histogram([
-          ...model.letters.map((l) => ({
-            codePoint: l.codePoint,
-            hitCount: 30,
-            missCount: 0,
-            timeToType: l.codePoint === qCp ? 320 : 180,
-          })),
-          { codePoint: qInitCp, hitCount: 30, missCount: 0, timeToType: 110 },
-          { codePoint: qFinCp, hitCount: 30, missCount: 6, timeToType: 700 },
-        ]),
-      });
-      const stats = makeKeyStatsMap(allLetters, [roleResult]);
-
-      // 1. Auto keytrace focus selects weakest role slot Q(final: iu) and exposes shuangpinRoleState
-      const lesson = new GuidedLesson(settings, keyboard, model, wordList, {
-        unlockAllKeys: true,
-      });
-      const lessonKeys = lesson.update(stats);
-      const roleState = lesson.shuangpinRoleState!;
-      equal(lessonKeys.findFocusedKey()?.letter.codePoint, qCp);
-      equal(roleState.focusedRole?.slotCodePoint, qFinCp);
-      equal(roleState.focusedRole?.role, "final");
-      equal(roleState.focusedRole?.soundLabel, "iu");
-      equal(roleState.focusedRole?.lessonKey.isFocused, true);
-      equal(roleState.initialLessonKeys.letters.length, 23);
-      equal(roleState.finalLessonKeys.letters.length, 26);
-      equal(roleState.finalLessonKeys.find(qFinCp)?.letter.label, "Q");
-      equal(roleState.finalLessonKeys.find(qFinCp)?.isFocused, true);
-      equal(roleState.initialLessonKeys.find(qInitCp)?.letter.label, "Q");
-      equal(roleState.initialLessonKeys.find(qInitCp)?.isFocused, false);
-      for (const letter of [
-        ...roleState.initialLessonKeys.letters,
-        ...roleState.finalLessonKeys.letters,
-      ]) {
-        equal(/^[A-Z]$/.test(letter.label), true);
-      }
-      for (let i = 0; i < lessonKeys.letters.length; i++) {
-        const decoded = decodeShuangpinSlotCodePoint(
-          roleState.finalLessonKeys.letters[i].codePoint,
-        );
-        equal(decoded?.asciiCodePoint, lessonKeys.letters[i].codePoint);
-      }
-
-      // Generated words ALL have Q at odd (final) index, never as bare initial word!
-      const generated = lesson.generate(lessonKeys, LCG(11));
-      const drawn = generated.split(/[ ,.]+/).filter(Boolean);
-      equal(drawn.length > 0, true);
-      for (const word of drawn) {
-        let hasOddQ = false;
-        for (let i = 1; i < word.length; i += 2) {
-          if (word[i] === "q") {
-            hasOddQ = true;
-          }
-        }
-        equal(hasOddQ, true, `Expected odd-index 'q' in word: ${word}`);
-      }
-
-      // 2. Explicit drillRoleKey override ("initial:q") switches drill strictly to initial Q words
-      const keys = getFocusStorageKeys("zh-sp");
-      store.set(keys.drillRoleKey, "initial:q");
-      store.set(keys.drillKey, "q");
-      const initKeys = lesson.update(stats);
-      equal(initKeys.findFocusedKey()?.letter.codePoint, qCp);
-      equal(lesson.shuangpinRoleState?.focusedRole?.role, "initial");
-      equal(lesson.shuangpinRoleState?.focusedRole?.isUserLocked, true);
-      equal(store.get(keys.lockedRoleKey), "initial:q");
-
-      const initGenerated = lesson.generate(initKeys, LCG(12));
-      const initDrawn = initGenerated.split(/[ ,.]+/).filter(Boolean);
-      equal(initDrawn.length > 0, true);
-      for (const word of initDrawn) {
-        let hasEvenQ = false;
-        for (let i = 0; i < word.length; i += 2) {
-          if (word[i] === "q") {
-            hasEvenQ = true;
-          }
-        }
-        equal(hasEvenQ, true, `Expected even-index 'q' in word: ${word}`);
-      }
+    const qCp = "q".codePointAt(0)!;
+    const qInitCp = encodeShuangpinSlotCodePoint(qCp, "initial");
+    const qFinCp = encodeShuangpinSlotCodePoint(qCp, "final");
+    const allLetters = [
+      ...model.letters,
+      new Letter(qInitCp, 0.01),
+      new Letter(qFinCp, 0.01),
+    ];
+    const faker = new ResultFaker({ letters: allLetters });
+    // Physical Q is slow/weak (with >= 2 samples) while other keys are fast -> progressive mode unlocks and focuses Q,
+    // and role stats show Q initial is super fast (110ms) while Q final (iu) is very slow (700ms) with high misses!
+    const roleResult = faker.nextResult({
+      layout: Layout.ZH_SP,
+      textType: TextType.KEYTRACE,
+      histogram: new Histogram([
+        ...model.letters.map((l) => ({
+          codePoint: l.codePoint,
+          hitCount: 30,
+          missCount: 0,
+          timeToType: l.codePoint === qCp ? 480 : 180,
+        })),
+        { codePoint: qInitCp, hitCount: 30, missCount: 0, timeToType: 110 },
+        { codePoint: qFinCp, hitCount: 30, missCount: 6, timeToType: 700 },
+      ]),
     });
+    const stats = makeKeyStatsMap(allLetters, [roleResult]);
+
+    const lesson = new GuidedLesson(settings, keyboard, model, wordList);
+    const lessonKeys = lesson.update(stats);
+    const roleState = lesson.shuangpinRoleState!;
+    equal(lessonKeys.findFocusedKey()?.letter.codePoint, qCp);
+    equal(roleState.focusedRole?.slotCodePoint, qFinCp);
+    equal(roleState.focusedRole?.role, "final");
+    equal(roleState.focusedRole?.soundLabel, "iu");
+    equal(roleState.focusedRole?.lessonKey.isFocused, true);
+    equal(roleState.initialLessonKeys.letters.length, 23);
+    equal(roleState.finalLessonKeys.letters.length, 26);
+    equal(roleState.finalLessonKeys.find(qFinCp)?.letter.label, "Q");
+    equal(roleState.finalLessonKeys.find(qFinCp)?.isFocused, true);
+    equal(roleState.initialLessonKeys.find(qInitCp)?.letter.label, "Q");
+    equal(roleState.initialLessonKeys.find(qInitCp)?.isFocused, false);
+    for (const letter of [
+      ...roleState.initialLessonKeys.letters,
+      ...roleState.finalLessonKeys.letters,
+    ]) {
+      equal(/^[A-Z]$/.test(letter.label), true);
+    }
+    for (let i = 0; i < lessonKeys.letters.length; i++) {
+      const decoded = decodeShuangpinSlotCodePoint(
+        roleState.finalLessonKeys.letters[i].codePoint,
+      );
+      equal(decoded?.asciiCodePoint, lessonKeys.letters[i].codePoint);
+    }
+
+    // Generated words ALL have Q at odd (final) index, never as bare initial word!
+    const generated = lesson.generate(lessonKeys, LCG(11));
+    const drawn = generated.split(/[ ,.]+/).filter(Boolean);
+    equal(drawn.length > 0, true);
+    for (const word of drawn) {
+      let hasOddQ = false;
+      for (let i = 1; i < word.length; i += 2) {
+        if (word[i] === "q") {
+          hasOddQ = true;
+        }
+      }
+      equal(hasOddQ, true, `Expected odd-index 'q' in word: ${word}`);
+    }
   });
 });

@@ -1522,7 +1522,7 @@ def select_keytrace_mode_setting(page: Page, mode: str) -> None:
     """Select KeytraceModeProp ('auto' | 'keytrace' | 'standalone') in Practice options."""
     patterns = {
         "auto": r"自动检测|Auto detect",
-        "keytrace": r"KeyTrace 联动全解锁|KeyTrace linked",
+        "keytrace": r"KeyTrace 联动（融入日常数据，逐键解锁）|KeyTrace linked",
         "standalone": r"独立网页课程|Standalone web course",
     }
     if mode not in patterns:

@@ -33,9 +33,7 @@ function makeProgress(layout = Layout.EN_US): Progress {
     .save(new Settings());
   const keyboard = loadKeyboard(layout);
   const model = new FakePhoneticModel(["abc", "def", "afe"]);
-  const lesson = new GuidedLesson(settings, keyboard, model, ["abc", "def"], {
-    unlockAllKeys: false,
-  });
+  const lesson = new GuidedLesson(settings, keyboard, model, ["abc", "def"]);
   return new Progress(settings, lesson);
 }
 
@@ -301,9 +299,7 @@ test("isolates summaryStats, top-speed/top-score, and text keyStatsMap across Te
   // 1. Text lesson: ignores CODE & NUMBERS in both summaryStats and keyStatsMap.
   const textProgress = new Progress(
     enSettings,
-    new GuidedLesson(enSettings, enKeyboard, model, ["abc", "def"], {
-      unlockAllKeys: false,
-    }),
+    new GuidedLesson(enSettings, enKeyboard, model, ["abc", "def"]),
   );
   const textEvents: LessonEvent[] = [];
   for (const r of [textResult, numbersResult, codeResult, zhResult]) {

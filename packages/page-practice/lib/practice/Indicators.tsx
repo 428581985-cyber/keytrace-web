@@ -49,7 +49,6 @@ export const Indicators = memo(function Indicators({
   const keytraceAvailable = Boolean(pageData?.keytraceAvailable);
   const keytraceMode = settings.get(lessonProps.keytraceMode);
   const showKeytracePill = keytraceAvailable && keytraceMode !== "standalone";
-  const isKeytraceMode = lesson instanceof GuidedLesson && lesson.unlockAllKeys;
   const shuangpinRoleState =
     lesson instanceof GuidedLesson ? lesson.shuangpinRoleState : null;
   const focusedKey = lessonKeys.findFocusedKey();
@@ -209,7 +208,6 @@ export const Indicators = memo(function Indicators({
         <CurrentKeyRow
           lessonKeys={lessonKeys}
           names={names}
-          allUnlockedMode={isKeytraceMode}
           focusedKeyOverride={focusedRole?.lessonKey ?? null}
           roleBadge={roleBadge}
         />
@@ -236,7 +234,6 @@ export const Indicators = memo(function Indicators({
               <KeyExtendedDetails
                 lessonKey={state.key}
                 keyStats={hoveredKeyStats}
-                allUnlockedMode={isKeytraceMode}
                 activeRole={hoveredDecoded?.role ?? null}
                 activeRoleSound={hoveredRoleSound}
               />

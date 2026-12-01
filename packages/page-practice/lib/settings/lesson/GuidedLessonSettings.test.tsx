@@ -25,16 +25,10 @@ class LangFakePhoneticModel extends FakePhoneticModel {
   }
 }
 
-function makeLesson(
-  settings: Settings,
-  layout: Layout,
-  unlockAllKeys = false,
-): GuidedLesson {
+function makeLesson(settings: Settings, layout: Layout): GuidedLesson {
   const keyboard = loadKeyboard(layout);
   const model = new LangFakePhoneticModel(layout.language);
-  return new GuidedLesson(settings, keyboard, model, ["ab", "cd", "ef"], {
-    unlockAllKeys,
-  });
+  return new GuidedLesson(settings, keyboard, model, ["ab", "cd", "ef"]);
 }
 
 test("standalone ZH shows scheme, target speed, font, fuzzy pinyin, and progressive unlock controls", async () => {
@@ -46,7 +40,7 @@ test("standalone ZH shows scheme, target speed, font, fuzzy pinyin, and progress
   function StatefulZhView() {
     const [settings, setSettings] = useState(latestSettings);
     const layout = KeyboardOptions.from(settings).layout;
-    const lesson = makeLesson(settings, layout, false);
+    const lesson = makeLesson(settings, layout);
     return (
       <FakeIntlProvider>
         <SettingsContext.Provider
@@ -89,16 +83,12 @@ test("standalone ZH shows scheme, target speed, font, fuzzy pinyin, and progress
   }
 });
 
-test("EN KeyTrace mode shows EN target speed and font, hides ZH controls and progressive unlock controls", async () => {
+test("EN KeyTrace mode shows EN target speed, font, practice mode selector, and progressive unlock controls", async () => {
   let latestSettings = new Settings();
 
   function StatefulView() {
     const [settings, setSettings] = useState(latestSettings);
-    const lesson = makeLesson(
-      settings,
-      Layout.EN_US,
-      settings.get(lessonProps.keytraceMode) !== "standalone",
-    );
+    const lesson = makeLesson(settings, Layout.EN_US);
     return (
       <FakeIntlProvider>
         <PageDataContext.Provider
@@ -122,22 +112,20 @@ test("EN KeyTrace mode shows EN target speed and font, hides ZH controls and pro
 
   const r = render(<StatefulView />);
   try {
-    // Initially auto + keytraceAvailable=true -> KeyTrace all-unlocked mode.
+    // Initially auto + keytraceAvailable=true -> progressive unlock controls remain visible.
     isNotNull(r.queryByText("Target typing speed (English):"));
     isNotNull(r.queryByText("Font:"));
     isNull(r.queryByText("Chinese input scheme:"));
     isNull(r.queryByText("Fuzzy pinyin"));
     isNotNull(r.queryByText("Practice mode:"));
     isNotNull(r.queryByText("Prefer natural words"));
-    isNull(r.queryByText("Unlock a next key only when:"));
-    isNull(r.queryByText("Sort letters in the order of keyboard keys"));
-    isNull(r.queryByText("Unlock more letters:"));
+    isNotNull(r.queryByText("Unlock a next key only when:"));
+    isNotNull(r.queryByText("Sort letters in the order of keyboard keys"));
+    isNotNull(r.queryByText("Unlock more letters:"));
 
-    // Switch mode selector (OptionList) to standalone -> progressive controls appear.
+    // Switch mode selector (OptionList) to standalone.
     fireEvent.click(r.getByText("Auto detect"));
-    fireEvent.click(
-      await r.findByText("Standalone web course (progressive unlock)"),
-    );
+    fireEvent.click(await r.findByText("Standalone web course"));
     equal(latestSettings.get(lessonProps.keytraceMode), "standalone");
 
     isNotNull(r.queryByText("Practice mode:"));
@@ -149,9 +137,9 @@ test("EN KeyTrace mode shows EN target speed and font, hides ZH controls and pro
   }
 });
 
-test("offline KeyTrace results trigger KeyTrace mode and expose mode selector even when keytraceAvailable is false", () => {
+test("offline KeyTrace results expose mode selector and progressive unlock controls even when keytraceAvailable is false", () => {
   const settings = new Settings();
-  const lesson = makeLesson(settings, Layout.EN_US, true);
+  const lesson = makeLesson(settings, Layout.EN_US);
   const faker = new ResultFaker();
   const ktResult = faker.nextResult({
     layout: Layout.EN_US,
@@ -176,8 +164,8 @@ test("offline KeyTrace results trigger KeyTrace mode and expose mode selector ev
 
   try {
     isNotNull(r.queryByText("Practice mode:"));
-    isNull(r.queryByText("Unlock a next key only when:"));
-    isNull(r.queryByText("Unlock more letters:"));
+    isNotNull(r.queryByText("Unlock a next key only when:"));
+    isNotNull(r.queryByText("Unlock more letters:"));
   } finally {
     r.unmount();
   }

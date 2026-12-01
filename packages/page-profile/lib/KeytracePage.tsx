@@ -1,21 +1,13 @@
 import {
   isZhLanguage,
   isZhShuangpinSchemeId,
-  KeyboardOptions,
   keyboardProps,
   Layout,
   resolveZhScheme,
-  setZhScheme,
-  switchPracticeLanguage,
   useFormattedNames,
   type ZhShuangpinSchemeId,
   type ZhSpRole,
 } from "@keybr/keyboard";
-import {
-  formatShuangpinRoleToken,
-  getFocusStorageKeys,
-  switchPracticeMode,
-} from "@keybr/lesson";
 import { useFormatter } from "@keybr/lesson-ui";
 import { Pages, Screen } from "@keybr/pages-shared";
 import { useResults } from "@keybr/result";
@@ -419,81 +411,6 @@ export function KeytracePage({
     }
   }, [onNavigateToPractice, locale]);
 
-  const handlePracticeKey = (
-    letter: string,
-    target: KeyTraceLayoutId | "symbols",
-  ) => {
-    if (target === "symbols") {
-      updateSettings(switchPracticeMode(settings, "code"));
-      navigateToPractice();
-      return;
-    }
-    const currentOptions = KeyboardOptions.from(settings);
-    let targetLayoutId: string = target;
-    if (target === "en-us") {
-      if (currentOptions.layout.id !== "en-us") {
-        updateSettings(switchPracticeLanguage(settings, "en"));
-      }
-    } else {
-      const targetLayout = Layout.ALL.get(target, activeZhLayout);
-      targetLayoutId = targetLayout.id;
-      let next = setZhScheme(settings, targetLayout);
-      if (!isZhLanguage(KeyboardOptions.from(next).language)) {
-        next = switchPracticeLanguage(next, "zh");
-      }
-      if (
-        next !== settings &&
-        (currentOptions.language.id !== targetLayout.language.id ||
-          currentOptions.layout.id !== targetLayout.id)
-      ) {
-        updateSettings(next);
-      }
-    }
-    const { lockedKey, drillKey, lockedRoleKey, drillRoleKey } =
-      getFocusStorageKeys(targetLayoutId);
-    try {
-      window.localStorage.setItem(lockedKey, letter.toLowerCase());
-      window.localStorage.setItem(drillKey, letter.toLowerCase());
-      window.localStorage.removeItem(lockedRoleKey);
-      window.localStorage.removeItem(drillRoleKey);
-    } catch {
-      // Ignore storage errors.
-    }
-    navigateToPractice();
-  };
-
-  const handlePracticeRole = (
-    roleKey: KeyTraceRoleWeakKey,
-    target: ZhShuangpinSchemeId,
-  ) => {
-    const currentOptions = KeyboardOptions.from(settings);
-    const targetLayout = Layout.ALL.get(target, activeZhLayout);
-    const targetLayoutId = targetLayout.id;
-    let next = setZhScheme(settings, targetLayout);
-    if (!isZhLanguage(KeyboardOptions.from(next).language)) {
-      next = switchPracticeLanguage(next, "zh");
-    }
-    if (
-      next !== settings &&
-      (currentOptions.language.id !== targetLayout.language.id ||
-        currentOptions.layout.id !== targetLayout.id)
-    ) {
-      updateSettings(next);
-    }
-    const { lockedKey, drillKey, lockedRoleKey, drillRoleKey } =
-      getFocusStorageKeys(targetLayoutId);
-    const token = formatShuangpinRoleToken(roleKey.key, roleKey.role);
-    try {
-      window.localStorage.setItem(lockedKey, roleKey.key.toLowerCase());
-      window.localStorage.setItem(drillKey, roleKey.key.toLowerCase());
-      window.localStorage.setItem(lockedRoleKey, token);
-      window.localStorage.setItem(drillRoleKey, token);
-    } catch {
-      // Ignore storage errors.
-    }
-    navigateToPractice();
-  };
-
   const isDisconnected = unavailable || data?.status.available === false;
 
   return (
@@ -633,8 +550,6 @@ export function KeytracePage({
                 activeZhSchemeName={formatZhSchemeName(activeZhLayout)}
                 formatZhSchemeName={formatZhSchemeName}
                 onTabChange={handleTabChange}
-                onPractice={handlePracticeKey}
-                onPracticeRole={handlePracticeRole}
                 isZhLocale={isZhLocale}
               />
 
@@ -836,8 +751,6 @@ function WeakKeysSection({
   activeZhSchemeName,
   formatZhSchemeName,
   onTabChange,
-  onPractice,
-  onPracticeRole,
   isZhLocale,
 }: {
   readonly weakKeys: KeyTraceDashboardData["weakKeys"];
@@ -847,22 +760,12 @@ function WeakKeysSection({
   readonly activeZhSchemeName: string;
   readonly formatZhSchemeName: (layout: Layout) => string;
   readonly onTabChange: (tab: WeakKeyLangTab) => void;
-  readonly onPractice: (
-    letter: string,
-    target: KeyTraceLayoutId | "symbols",
-  ) => void;
-  readonly onPracticeRole: (
-    roleKey: KeyTraceRoleWeakKey,
-    target: ZhShuangpinSchemeId,
-  ) => void;
   readonly isZhLocale: boolean;
 }): ReactNode {
   const [roleFilter, setRoleFilter] = useState<RoleFilterMode>("all");
   const t = (zh: string, en: string) => (isZhLocale ? zh : en);
   const activeLayoutId: KeyTraceLayoutId =
     keyTab === "en" ? "en-us" : activeZhLayoutId;
-  const drillTarget: KeyTraceLayoutId | "symbols" =
-    keyTab === "symbols" ? "symbols" : activeLayoutId;
   const spSchemeId = isZhShuangpinSchemeId(activeLayoutId)
     ? activeLayoutId
     : null;
@@ -1056,20 +959,6 @@ function WeakKeysSection({
                         {k.misses} / {k.hits} {t("键", "keys")}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      className={styles.drillButton}
-                      title={t(
-                        `专练双拼${k.role === "initial" ? "声母" : "韵母"} ${k.letter} (${k.soundLabel})`,
-                        `Drill ${k.role} ${k.letter} (${k.soundLabel})`,
-                      )}
-                      onClick={() => onPracticeRole(k, spSchemeId!)}
-                    >
-                      <Icon shape={mdiKeyboardOutline} />
-                      <span>
-                        {t(`专练 ${k.soundLabel}`, `Drill ${k.soundLabel}`)}
-                      </span>
-                    </button>
                   </div>
                   <div className={styles.keyCardBottom}>
                     <span>
@@ -1140,18 +1029,6 @@ function WeakKeysSection({
                       {k.misses} / {k.hits} {t("键", "keys")}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className={styles.drillButton}
-                    title={t(
-                      `跳转到练习页专注练习 ${k.letter} 键`,
-                      `Practice key ${k.letter}`,
-                    )}
-                    onClick={() => onPractice(k.letter, drillTarget)}
-                  >
-                    <Icon shape={mdiKeyboardOutline} />
-                    <span>{t("去练习", "Drill")}</span>
-                  </button>
                 </div>
                 <div className={styles.keyCardBottom}>
                   <span>

@@ -26,7 +26,7 @@ KeyTrace Web is a GNU AGPL-3.0 derivative of `aradzie/keybr.com` designed around
 - `packages/keybr-result/lib/keystats.ts`: 7-day time-decayed EMA (`computeTimeDecay`, `MutableKeyStats`).
 - `packages/keybr-result/lib/mastery.ts`: Multi-factor mastery (`computeKeyMastery`) and KeyTrace weighted error summarization.
 - `packages/keybr-lesson/lib/weights.ts`: Beta-Binomial Empirical-Bayes error shrinkage (`computeShrunkErrorRate`) and same-role Shuangpin weighting (`computeShuangpinRoleWeights`).
-- `packages/keybr-lesson/lib/guided.ts`: Cooldown sampling, alphabetical dictionary tail stripping, and drill focus locking.
+- `packages/keybr-lesson/lib/guided.ts`: Accuracy-gated 6-key progressive unlocking (unified across standalone and KeyTrace modes), cooldown sampling, and alphabetical dictionary tail stripping.
 - `packages/keybr-lesson/lib/code.ts` & `packages/keybr-code/lib/syntax.ts`: 13-language grammar synthesis and weak-symbol candidate re-ranking.
 - `packages/keybr-lesson/lib/numbers.ts`: Benford's Law digit generator isolated from KeyTrace telemetry.
 - `packages/server/lib/app/sync/keytrace-events.ts`: KeyTrace v7 JSONL ingestion, P-burst WPM/KSPC computation, `pinyin-pro` Hanzi-aligned role attribution, and Shift symbol mapping.

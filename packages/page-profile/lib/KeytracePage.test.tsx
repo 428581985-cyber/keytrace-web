@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { FakeIntlProvider } from "@keybr/intl";
 import { KeyboardOptions, Language, Layout } from "@keybr/keyboard";
-import { getFocusStorageKeys, lessonProps, LessonType } from "@keybr/lesson";
+import { lessonProps, LessonType } from "@keybr/lesson";
 import { FakeResultContext } from "@keybr/result";
 import { Settings, SettingsContext } from "@keybr/settings";
 import { fireEvent, render } from "@testing-library/react";
@@ -195,25 +195,15 @@ test("handlePracticeKey writes drill focus keys for both en-us and zh-sp layouts
   );
 
   try {
-    // FakeIntlProvider defaults to zh-hans -> drill 'V' for zh-sp.
-    const zhDrillBtn = await r.findByTitle("跳转到练习页专注练习 V 键");
-    isNotNull(r.queryByText(/均耗时 420 ms/));
+    isNotNull(await r.findByText(/均耗时 420 ms/));
     isNull(r.queryByText(/中位/));
-    fireEvent.click(zhDrillBtn);
-    const zhKeys = getFocusStorageKeys("zh-sp");
-    equal(window.localStorage.getItem(zhKeys.lockedKey), "v");
-    equal(window.localStorage.getItem(zhKeys.drillKey), "v");
-    equal(navigated, 1);
+    isNull(r.queryByTitle("跳转到练习页专注练习 V 键"));
+    isNull(r.queryByText("去练习"));
 
-    // Switch to English tab -> drill 'R' for en-us.
+    // Switch to English tab -> weak key card renders without drill button.
     fireEvent.click(r.getByText("英文"));
-    const enDrillBtn = await r.findByTitle("跳转到练习页专注练习 R 键");
-    fireEvent.click(enDrillBtn);
-    const enKeys = getFocusStorageKeys("en-us");
-    equal(window.localStorage.getItem(enKeys.lockedKey), "r");
-    equal(window.localStorage.getItem(enKeys.drillKey), "r");
-    equal(KeyboardOptions.from(latestSettings).layout, Layout.EN_US);
-    equal(navigated, 2);
+    isNull(r.queryByTitle("跳转到练习页专注练习 R 键"));
+    equal(navigated, 0);
   } finally {
     r.unmount();
     globalThis.fetch = prevFetch;
@@ -221,10 +211,8 @@ test("handlePracticeKey writes drill focus keys for both en-us and zh-sp layouts
   }
 });
 
-test("renders v6 net/burst speed, KSPC, symbol weak keys, impact strip, and symbol drill switches to code mode", async () => {
+test("renders v6 net/burst speed, KSPC, symbol weak keys, and impact strip without drill buttons", async () => {
   window.localStorage.clear();
-  const zhKeys = getFocusStorageKeys("zh-sp");
-  window.localStorage.setItem(zhKeys.lockedKey, "v");
   const prevFetch = globalThis.fetch;
   globalThis.fetch = async () =>
     ({
@@ -377,20 +365,13 @@ test("renders v6 net/burst speed, KSPC, symbol weak keys, impact strip, and symb
     isNotNull(r.getByText("抽样 2.4×"));
     isNull(r.queryByText(/中位/));
 
-    // Switch to Symbols tab and inspect symbol cards + impact strip.
+    // Switch to Symbols tab and inspect symbol cards + impact strip (no drill button).
     fireEvent.click(r.getByText("编程符号"));
     isNotNull(await r.findByText(/当前训练加权 Top：\{ \(3\.2×\)/));
     isNotNull(r.getByText("均耗时 410 ms"));
     isNotNull(r.getByText("抽样 3.2×"));
-
-    // Clicking Drill on a symbol switches to Code mode while preserving zh-sp & focus keys.
-    const symbolDrillBtn = await r.findByTitle("跳转到练习页专注练习 { 键");
-    fireEvent.click(symbolDrillBtn);
-    equal(latestSettings.get(lessonProps.type), LessonType.CODE);
-    equal(KeyboardOptions.from(latestSettings).language, Language.ZH_SP);
-    equal(KeyboardOptions.from(latestSettings).layout, Layout.ZH_SP);
-    equal(window.localStorage.getItem(zhKeys.lockedKey), "v");
-    equal(navigated, 1);
+    isNull(r.queryByTitle("跳转到练习页专注练习 { 键"));
+    equal(navigated, 0);
   } finally {
     r.unmount();
     globalThis.fetch = prevFetch;
@@ -493,10 +474,9 @@ test("auto-selects Symbols tab when only symbol weak keys exist and renders Engl
     isNotNull(r.getByText("Weight 2.6×"));
     isNull(r.queryByText(/Median/));
 
-    fireEvent.click(await r.findByTitle("Practice key ("));
-    equal(latestSettings.get(lessonProps.type), LessonType.CODE);
-    equal(KeyboardOptions.from(latestSettings).layout, Layout.ZH_SP);
-    equal(navigated, 1);
+    isNull(r.queryByTitle("Practice key ("));
+    isNull(r.queryByText("Drill"));
+    equal(navigated, 0);
   } finally {
     r.unmount();
     globalThis.fetch = prevFetch;
@@ -603,14 +583,8 @@ test("renders Shuangpin role filter tabs, role cards, and drills final role toke
     fireEvent.click(r.container.querySelector('[data-role-filter="final"]')!);
     isNotNull(r.container.querySelector('[data-role-card="final:q"]'));
     isNull(r.container.querySelector('[data-role-card="initial:c"]'));
-
-    fireEvent.click(r.getByText("专练 iu"));
-    const zhKeys = getFocusStorageKeys("zh-sp");
-    equal(window.localStorage.getItem(zhKeys.lockedKey), "q");
-    equal(window.localStorage.getItem(zhKeys.drillKey), "q");
-    equal(window.localStorage.getItem(zhKeys.lockedRoleKey), "final:q");
-    equal(window.localStorage.getItem(zhKeys.drillRoleKey), "final:q");
-    equal(navigated, 1);
+    isNull(r.queryByText("专练 iu"));
+    equal(navigated, 0);
   } finally {
     r.unmount();
     globalThis.fetch = prevFetch;

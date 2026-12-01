@@ -111,7 +111,13 @@ def t4_01_daily_zh_shuangpin_user_session_settings_to_profile(
         assert int(stats.get("字符") or stats.get("Characters") or "0") >= 20, f"Expected recorded characters in summary: {stats}"
         legend = read_mastery_legend(page)
         tiles = read_mastery_tiles(page)
-        assert not rgb_close(tiles[err_char.upper()]["bg"], legend["done"])
+        if err_char.upper() in tiles:
+            assert not rgb_close(tiles[err_char.upper()]["bg"], legend["done"])
+        else:
+            role_tile = page.locator(f'main figure [data-role-slot$=":{err_char.lower()}"]').first
+            expect(role_tile).to_be_visible(timeout=5000)
+            role_bg = role_tile.evaluate("el => window.getComputedStyle(el).backgroundColor")
+            assert not rgb_close(role_bg, legend["done"])
 
 
 def t4_02_bilingual_learner_font_and_layout_stability_across_views(
@@ -392,9 +398,9 @@ def t4_07_v01_keytrace_mode_isolation_and_independent_speeds_to_profile(
             page.goto(f"{target_url}/", wait_until="domcontentloaded")
             ensure_practice_language(page, "zh")
 
-            # Connected KeyTrace: 26/26 unlocked (0 locked, 0 forced) and nav/pill visible
+            # Connected KeyTrace under progressive curriculum: zh-sp starts at 6 keys (iujdgs), nav/pill visible
             ks0 = read_practice_key_set(page)
-            assert len(ks0["unlocked"]) == 26 and len(ks0["locked"]) == 0 and len(ks0["forced"]) == 0
+            assert ks0["unlocked"] == list("iujdgs") and len(ks0["locked"]) == 20 and len(ks0["forced"]) == 0
             expect(page.locator('nav a[href="/keytrace"]')).to_be_visible(timeout=10000)
             expect(page.locator('main a[href="/keytrace"]')).to_be_visible(timeout=10000)
 
@@ -448,12 +454,12 @@ def t4_07_v01_keytrace_mode_isolation_and_independent_speeds_to_profile(
             select_keytrace_mode_setting(page, "auto")
             save_settings(page)
 
-            # Both EN and ZH restore 26/26 unlocked immediately
+            # Both EN and ZH keep progressive curriculum cleanly with KeyTrace data re-enabled
             ks_en = read_practice_key_set(page)
-            assert len(ks_en["unlocked"]) == 26 and len(ks_en["locked"]) == 0 and len(ks_en["forced"]) == 0
+            assert len(ks_en["unlocked"]) >= 6 and len(ks_en["forced"]) == 0
             ensure_practice_language(page, "zh")
             ks_zh = read_practice_key_set(page)
-            assert len(ks_zh["unlocked"]) == 26 and len(ks_zh["locked"]) == 0 and len(ks_zh["forced"]) == 0
+            assert ks_zh["unlocked"] == list("iujdgs") and len(ks_zh["locked"]) == 20 and len(ks_zh["forced"]) == 0
 
             # Navigate to /profile and verify ResultGrouper grades 30 WPM green for ZH (20 WPM) and non-green for EN (45 WPM)
             page.goto(f"{target_url}/profile", wait_until="domcontentloaded")

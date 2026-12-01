@@ -46,7 +46,6 @@ export function LessonPreview({
     keytraceAvailable: pageData?.keytraceAvailable,
     hasKeyTraceData: hasKeyTraceResults(results),
   });
-  const isKeytraceMode = lesson instanceof GuidedLesson && lesson.unlockAllKeys;
   const shuangpinRoleState =
     lesson instanceof GuidedLesson ? lesson.shuangpinRoleState : null;
   const { lessonKeys, textInput } = useMemo(() => {
@@ -112,7 +111,6 @@ export function LessonPreview({
         {!isAsciiOnly && (
           <CurrentKeyRow
             lessonKeys={lessonKeys}
-            allUnlockedMode={isKeytraceMode}
             focusedKeyOverride={focusedRole?.lessonKey ?? null}
           />
         )}

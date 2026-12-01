@@ -85,11 +85,11 @@ export function GuidedLessonSettings({
           <TargetSpeedProp />
           <FontProp />
           {showKeytraceModeSelector && <KeytraceModeProp />}
-          {isStandalone && <RecoverKeysProp />}
-          {isStandalone && <KeyboardOrderProp />}
+          <RecoverKeysProp />
+          <KeyboardOrderProp />
           {!isZh && <NaturalWordsProp />}
           <RepeatWordsProp />
-          {isStandalone && <AlphabetSizeProp />}
+          <AlphabetSizeProp />
           <TextManglingProp showCapitals={!isZh} />
           {isZh && <ZhProp />}
           <LessonLengthProp />

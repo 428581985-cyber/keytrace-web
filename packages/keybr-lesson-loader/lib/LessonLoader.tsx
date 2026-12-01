@@ -23,22 +23,14 @@ import {
   loadZhPinyinEngine,
   NumbersLesson,
   resolveEffectiveKeyboardOptions,
-  resolvePracticeMode,
   WordListLesson,
 } from "@keybr/lesson";
-import { LoadingProgress, PageDataContext } from "@keybr/pages-shared";
+import { LoadingProgress } from "@keybr/pages-shared";
 import { type PhoneticModel } from "@keybr/phonetic-model";
 import { PhoneticModelLoader } from "@keybr/phonetic-model-loader";
-import { hasKeyTraceResults, ResultContext } from "@keybr/result";
 import { useSettings } from "@keybr/settings";
 import { getShuangpinWordList } from "@keybr/textinput";
-import {
-  type ReactNode,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 const wordListCache = new Map<Language, ReturnType<typeof loadWordList>>();
 const contentCache = new Map<
@@ -136,20 +128,6 @@ function useLoader(
         : keyboard,
     [lessonType, keyboard, settings],
   );
-  const pageData = useContext(PageDataContext);
-  const resultContext = useContext(ResultContext);
-  const keytraceAvailable = pageData?.keytraceAvailable ?? false;
-  const results = resultContext?.results;
-  const hasKeyTraceData = useMemo(
-    () => (results != null ? hasKeyTraceResults(results) : false),
-    [results],
-  );
-  const practiceMode = resolvePracticeMode({
-    settings,
-    keytraceAvailable,
-    hasKeyTraceData,
-  });
-  const unlockAllKeys = practiceMode === "keytrace";
   const [result, setResult] = useState<Lesson | null>(null);
 
   useEffect(() => {
@@ -168,11 +146,7 @@ function useLoader(
               ? getShuangpinWordList(layout.id)
               : await cachedLoadWordList(language);
           if (!didCancel) {
-            setResult(
-              new GuidedLesson(settings, keyboard, model, wordList, {
-                unlockAllKeys,
-              }),
-            );
+            setResult(new GuidedLesson(settings, keyboard, model, wordList));
           }
           break;
         }
@@ -238,7 +212,6 @@ function useLoader(
     effectiveKeyboard,
     model,
     isModelLoading,
-    unlockAllKeys,
   ]);
 
   return result;
