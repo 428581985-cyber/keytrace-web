@@ -108,7 +108,7 @@ flowchart LR
 
 ## Core Modes & Capabilities
 
-- **Chinese Practice (`中文练习`)**: Five built-in layouts — **Xiaohe (`zh-sp`)**, **Ziranma (`zh-sp-zrm`)**, **Microsoft (`zh-sp-ms`, with `;` -> `ing`)**, **Sogou (`zh-sp-sg`)**, and **Quanpin (`zh-qp`)** — with dual-line Hanzi + code rendering, fuzzy pinyin toggles, polyphone tolerance, 6-key progressive unlock across both standalone and KeyTrace-linked modes (accuracy-gated), and independent Chinese target speed (`25 WPM` default).
+- **Chinese Practice (`中文练习`)**: Five built-in layouts — **Xiaohe (`zh-sp`)**, **Ziranma (`zh-sp-zrm`)**, **Microsoft (`zh-sp-ms`, with `;` -> `ing`)**, **Sogou (`zh-sp-sg`)**, and **Quanpin (`zh-qp`)** — with dual-line Hanzi + code rendering, fuzzy pinyin toggles with paired contrast practice, polyphone tolerance, independent Initial/Final 6-key progressive unlock across both standalone and KeyTrace-linked modes, and independent Chinese target speed (`25 WPM` default).
 - **English Practice (`英文练习`)**: Frequency-sorted natural vocabulary with dictionary-tail filtering (`stripAlphabeticalTail`), progressive unlocking, and independent English target speed (`35 WPM` default).
 - **Code Practice (`代码练习`)**: Grammar-driven synthesis across **13 languages** (`Python`, `TypeScript`, `JavaScript`, `C/C++`, `C#`, `Go`, `Rust`, `Java`, `HTML`, `CSS`, `Shell`, `Regex`, `PHP`), pinned language & syntax toolbar inside `<TextArea>`, and weakness-weighted symbol selection.
 - **Numbers Practice (`数字练习`)**: Benford's Law leading-digit weighted numeric sequences (`3–6` digits) isolated from noisy daily KeyTrace logs.

@@ -167,12 +167,10 @@ function unlockLessonKeysTrack(
     alphabetSize,
     isZh,
     isKeyPassed,
-    hasHighErrorGate,
   }: {
     readonly alphabetSize: number;
     readonly isZh: boolean;
     readonly isKeyPassed: (key: LessonKey) => boolean;
-    readonly hasHighErrorGate: (key: LessonKey) => boolean;
   },
 ): void {
   const minSize = Math.min(6, orderedKeys.length);
@@ -199,11 +197,9 @@ function unlockLessonKeysTrack(
     }
 
     // 中文模糊音 consumeExtra 可能在未解锁键上产生单次击键样本；要求 >= 2 个样本
-    // 才能提前自动纳入，避免单次噪声打乱渐进解锁顺序；同时受错误率护栏约束。
+    // 才能提前自动纳入，避免单次噪声打乱渐进解锁顺序。
     const hasReliableBestConfidence =
-      (key.bestConfidence ?? 0) >= 1 &&
-      (!isZh || key.samples.length >= 2) &&
-      !hasHighErrorGate(key);
+      (key.bestConfidence ?? 0) >= 1 && (!isZh || key.samples.length >= 2);
     if (hasReliableBestConfidence) {
       targetKeys.include(key.letter);
       continue;
@@ -404,14 +400,9 @@ export class GuidedLesson extends Lesson {
       }
       return cached;
     };
-    const hasHighErrorGate = (key: LessonKey): boolean => {
-      const summary = getSummary(key);
-      return summary.totalHits >= 10 && summary.errorRate >= 0.08;
-    };
     const confidenceOf = (key: LessonKey): number =>
       recoverKeys ? (key.confidence ?? 0) : (key.bestConfidence ?? 0);
-    const isKeyPassed = (key: LessonKey): boolean =>
-      confidenceOf(key) >= 1 && !hasHighErrorGate(key);
+    const isKeyPassed = (key: LessonKey): boolean => confidenceOf(key) >= 1;
 
     // 统一回归 6 键起步渐进解锁课程结构（无论独立网页还是 KeyTrace 联动）：
     // 双拼模式下声母与韵母各自独立渐进解锁；其余模式按物理键渐进解锁。
@@ -430,7 +421,6 @@ export class GuidedLesson extends Lesson {
       alphabetSize,
       isZh,
       isKeyPassed,
-      hasHighErrorGate,
     });
 
     // 在当前已解锁键位中，按经验贝叶斯摩擦分选出最弱焦点键。
@@ -519,14 +509,10 @@ export class GuidedLesson extends Lesson {
       }
       return cached;
     };
-    const hasRoleHighErrorGate = (key: LessonKey): boolean => {
-      const summary = getRoleSummary(key);
-      return summary.totalHits >= 10 && summary.errorRate >= 0.08;
-    };
     const roleConfidenceOf = (key: LessonKey): number =>
       recoverKeys ? (key.confidence ?? 0) : (key.bestConfidence ?? 0);
     const isRolePassed = (key: LessonKey): boolean =>
-      roleConfidenceOf(key) >= 1 && !hasRoleHighErrorGate(key);
+      roleConfidenceOf(key) >= 1;
 
     const orderedInitialSlots: LessonKey[] = [];
     const orderedFinalSlots: LessonKey[] = [];
@@ -568,20 +554,15 @@ export class GuidedLesson extends Lesson {
       // 仅存在旧版物理键统计、尚无声韵角色统计时，先按物理键渐进解锁再镜像到声韵行。
       const getPhysSummary = (key: LessonKey): KeySampleSummary =>
         summarizeKeySamples(key);
-      const hasPhysHighErrorGate = (key: LessonKey): boolean => {
-        const s = getPhysSummary(key);
-        return s.totalHits >= 10 && s.errorRate >= 0.08;
-      };
       const physConfidenceOf = (key: LessonKey): number =>
         recoverKeys ? (key.confidence ?? 0) : (key.bestConfidence ?? 0);
       const isPhysPassed = (key: LessonKey): boolean =>
-        physConfidenceOf(key) >= 1 && !hasPhysHighErrorGate(key);
+        physConfidenceOf(key) >= 1;
 
       unlockLessonKeysTrack([...lessonKeys], lessonKeys, {
         alphabetSize,
         isZh: true,
         isKeyPassed: isPhysPassed,
-        hasHighErrorGate: hasPhysHighErrorGate,
       });
 
       const includedPhys = lessonKeys.findIncludedKeys();
@@ -657,13 +638,11 @@ export class GuidedLesson extends Lesson {
       alphabetSize,
       isZh: true,
       isKeyPassed: isRolePassed,
-      hasHighErrorGate: hasRoleHighErrorGate,
     });
     unlockLessonKeysTrack(orderedFinalSlots, roleLessonKeys, {
       alphabetSize,
       isZh: true,
       isKeyPassed: isRolePassed,
-      hasHighErrorGate: hasRoleHighErrorGate,
     });
 
     // 按课程顺序收集已解锁角色键，确保无样本初始状态优先聚焦首个课程键

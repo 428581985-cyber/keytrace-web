@@ -1521,25 +1521,23 @@ describe("adaptive key weighting and error-aware focus", () => {
     );
   });
 
-  it("enforces high-error guardrail on progressive unlocking and focuses high-error keys until clean", () => {
+  it("unlocks next key by target speed without hard error-rate gate while prioritizing high-error unpassed keys", () => {
     const keyboard = loadKeyboard(Layout.EN_US);
     const letters = FakePhoneticModel.letters;
     const model = new FakePhoneticModel(["abc", "def", "ghi"]);
     const faker = new ResultFaker({ letters });
     const settings = new Settings().set(lessonProps.targetSpeed, 175);
 
-    const result = faker.nextResult({
+    // All 6 base keys exceed target speed (180ms vs 343ms target), even though 'c' has 20% error rate ->
+    // key #7 ('g') unlocks immediately without being deadlocked by error rate.
+    const fastWithErrors = faker.nextResult({
       layout: Layout.EN_US,
       textType: TextType.GENERATED,
       timeStamp: 1_700_000_000_000,
       histogram: new Histogram([
-        // 'a': fast and clean
         { codePoint: 0x0061, hitCount: 30, missCount: 0, timeToType: 180 },
-        // 'b': high error rate (20%) but < 10 hits -> guardrail does NOT block
-        { codePoint: 0x0062, hitCount: 5, missCount: 1, timeToType: 180 },
-        // 'c': fast (confidence > 1) AND >= 10 hits AND errorRate >= 0.08 -> MUST focus & gate!
+        { codePoint: 0x0062, hitCount: 30, missCount: 0, timeToType: 180 },
         { codePoint: 0x0063, hitCount: 25, missCount: 5, timeToType: 180 },
-        // 'd': >= 10 hits, errorRate 4% (< 8%) -> clean
         { codePoint: 0x0064, hitCount: 25, missCount: 1, timeToType: 180 },
         ...letters.slice(4, 6).map((letter) => ({
           codePoint: letter.codePoint,
@@ -1551,28 +1549,37 @@ describe("adaptive key weighting and error-aware focus", () => {
     });
 
     const lesson = new GuidedLesson(settings, keyboard, model, []);
-    const gatedKeys = lesson.update(makeKeyStatsMap(letters, [result]));
-    // 'c' has >= 8% error rate so key #7 ('g') must stay locked and 'c' must be focused.
-    equal(gatedKeys.findIncludedKeys().length, 6);
-    equal(gatedKeys.findFocusedKey()?.letter.codePoint, 0x0063);
-
-    // Once clean practice drops 'c' errorRate below 0.08, key #7 ('g') unlocks.
-    const cleanC = faker.nextResult({
-      layout: Layout.EN_US,
-      textType: TextType.GENERATED,
-      timeStamp: 1_700_000_120_000,
-      histogram: new Histogram([
-        { codePoint: 0x0063, hitCount: 60, missCount: 0, timeToType: 180 },
-      ]),
-    });
     const unlockedKeys = lesson.update(
-      makeKeyStatsMap(letters, [result, cleanC]),
+      makeKeyStatsMap(letters, [fastWithErrors]),
     );
     equal(unlockedKeys.findIncludedKeys().length, 7);
     equal(
       unlockedKeys.findFocusedKey()?.letter.codePoint,
       letters[6].codePoint,
     );
+
+    // Among unpassed keys at equal slow speed (500ms), higher error rate ('c') is prioritized as focus.
+    const slowComparison = faker.nextResult({
+      layout: Layout.EN_US,
+      textType: TextType.GENERATED,
+      timeStamp: 1_700_000_120_000,
+      histogram: new Histogram([
+        { codePoint: 0x0061, hitCount: 30, missCount: 0, timeToType: 180 },
+        { codePoint: 0x0062, hitCount: 30, missCount: 0, timeToType: 500 },
+        { codePoint: 0x0063, hitCount: 30, missCount: 8, timeToType: 500 },
+        ...letters.slice(3, 6).map((letter) => ({
+          codePoint: letter.codePoint,
+          hitCount: 30,
+          missCount: 0,
+          timeToType: 180,
+        })),
+      ]),
+    });
+    const focusedErrorKey = lesson.update(
+      makeKeyStatsMap(letters, [slowComparison]),
+    );
+    equal(focusedErrorKey.findIncludedKeys().length, 6);
+    equal(focusedErrorKey.findFocusedKey()?.letter.codePoint, 0x0063);
   });
 
   it("biases English naturalWords toward weak keys when stats exist and uses cooldown", () => {
