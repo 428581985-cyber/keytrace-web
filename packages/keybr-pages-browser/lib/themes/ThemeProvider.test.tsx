@@ -125,6 +125,41 @@ test("writes prefs cookie with root Path=/ so theme persists across /en/* and / 
   }
 });
 
+test("populates missing data-color and data-font attributes on mount from prefs or defaults", () => {
+  delete document.documentElement.dataset["color"];
+  delete document.documentElement.dataset["font"];
+
+  const r1 = render(
+    <ThemeProvider>
+      <Switcher />
+    </ThemeProvider>,
+  );
+
+  try {
+    equal(document.documentElement.dataset["color"], "dark");
+    equal(document.documentElement.dataset["font"], "spectral");
+  } finally {
+    r1.unmount();
+  }
+
+  delete document.documentElement.dataset["color"];
+  delete document.documentElement.dataset["font"];
+  document.cookie = "prefs=; path=/; max-age=0";
+
+  const r2 = render(
+    <ThemeProvider>
+      <Switcher />
+    </ThemeProvider>,
+  );
+
+  try {
+    equal(document.documentElement.dataset["color"], "system");
+    equal(document.documentElement.dataset["font"], "open-sans");
+  } finally {
+    r2.unmount();
+  }
+});
+
 function Switcher() {
   const { switchColor, switchFont } = useTheme();
   return (

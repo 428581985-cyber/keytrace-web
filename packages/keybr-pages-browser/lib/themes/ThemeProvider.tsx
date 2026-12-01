@@ -25,6 +25,7 @@ export function ThemeProvider({ children }: { readonly children: ReactNode }) {
 
   useEffect(() => {
     prefsRef.current = prefs;
+    switchTheme(prefs);
   }, [prefs]);
 
   useEffect(() => {

@@ -19,7 +19,49 @@ async function exists(path) {
   }
 }
 
-function renderHtml({ locale, title, description, styles, scripts }) {
+const VALID_COLORS = [
+  "system",
+  "light",
+  "dark",
+  "gray",
+  "yellow",
+  "garden",
+  "coffee",
+  "chocolate",
+  "honey",
+  "custom",
+];
+
+const VALID_FONTS = [
+  "open-sans",
+  "roboto",
+  "rubik",
+  "shantell-sans",
+  "spectral",
+  "nunito",
+  "ubuntu",
+  "cormorant",
+  "sans-serif",
+  "serif",
+  "monospace",
+  "cursive",
+];
+
+const THEME_PREFS_INLINE_SCRIPT = [
+  "(function(){try{",
+  "var m=document.cookie.match(/(?:^|;\\s*)prefs=([^;]+)/);",
+  "if(!m)return;",
+  "var p=JSON.parse(decodeURIComponent(m[1]));",
+  "if(!p||typeof p!=='object')return;",
+  `var c=${JSON.stringify(VALID_COLORS)};`,
+  `var f=${JSON.stringify(VALID_FONTS)};`,
+  "var d=document.documentElement;",
+  "if(c.indexOf(p.color)!==-1)d.setAttribute('data-color',p.color);",
+  "if(f.indexOf(p.font)!==-1)d.setAttribute('data-font',p.font);",
+  "}catch(e){}})();",
+].join("");
+
+function renderHtml({ locale, title, description, styles, scripts, favicons }) {
   const pageData = {
     base: BASE_URL,
     locale,
@@ -40,19 +82,26 @@ function renderHtml({ locale, title, description, styles, scripts }) {
   const cssTags = styles
     .map((href) => `    <link rel="stylesheet" href="${href}" />`)
     .join("\n");
+  const faviconTags = favicons
+    .map(
+      ({ sizes, href }) =>
+        `    <link rel="icon" type="image/png" sizes="${sizes}" href="${href}" />`,
+    )
+    .join("\n");
   const jsTags = scripts
     .map((src) => `    <script defer src="${src}"></script>`)
     .join("\n");
 
   return `<!doctype html>
-<html lang="${locale}" dir="ltr" data-theme="dark" data-text="normal">
+<html lang="${locale}" dir="ltr" data-color="system" data-font="open-sans">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>
     <meta name="description" content="${description}" />
     <link rel="canonical" href="${locale === "en" ? `${BASE_URL}en/` : BASE_URL}" />
-${cssTags}
+    <script>${THEME_PREFS_INLINE_SCRIPT}</script>
+${cssTags}${faviconTags ? `\n${faviconTags}` : ""}
     <script id="page-data">var __PAGE_DATA__ = ${pageDataJson};</script>
 ${jsTags}
   </head>
@@ -78,6 +127,14 @@ async function main() {
   if (scripts.length === 0) {
     throw new Error("No browser JS assets found in manifest.json");
   }
+  const assetsMap = manifest.assets ?? {};
+  const favicons = [
+    ["16x16", "/assets/favicon-16x16.png"],
+    ["32x32", "/assets/favicon-32x32.png"],
+    ["96x96", "/assets/favicon-96x96.png"],
+  ]
+    .filter(([, key]) => typeof assetsMap[key] === "string")
+    .map(([sizes, key]) => ({ sizes, href: assetsMap[key] }));
 
   await rm(OUT_DIR, { recursive: true, force: true });
   await mkdir(join(OUT_DIR, "assets"), { recursive: true });
@@ -102,6 +159,7 @@ async function main() {
         "免登录即开即练：支持双拼声韵独立解锁、模糊音绑定对练、13 门编程语言代码与本福特数字练习，数据 100% 存在浏览器本地。",
       styles,
       scripts,
+      favicons,
     }),
     "utf8",
   );
@@ -115,6 +173,7 @@ async function main() {
         "Start practicing immediately with zero sign-up. Progress is stored locally in your browser; upgrade anytime to KeyTrace Desktop for real-world telemetry.",
       styles,
       scripts,
+      favicons,
     }),
     "utf8",
   );
