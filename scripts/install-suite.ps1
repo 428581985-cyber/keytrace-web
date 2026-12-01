@@ -171,7 +171,13 @@ try {
     New-Item -ItemType Directory -Path (Join-Path $InstallDir 'data') -Force | Out-Null
 
     Write-Host '[4/5] Checking runtime & linking config...'
-    $nodeOk = Ensure-NodeInstalled
+    $bundledNode = Join-Path $InstallDir 'runtime\node.exe'
+    if (Test-Path $bundledNode) {
+        Write-Host "[OK] Bundled portable Node.js runtime detected ($bundledNode)." -ForegroundColor Green
+        $nodeOk = $true
+    } else {
+        $nodeOk = Ensure-NodeInstalled
+    }
     if (-not $WebOnly) {
         Merge-KeyTraceConfig -PracticeUrl 'http://localhost:3000'
     }

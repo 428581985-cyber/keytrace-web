@@ -115,6 +115,7 @@ jobs:
           for required in \
             "web/index.js" \
             "keytrace/keytrace.exe" \
+            "runtime/node.exe" \
             "Start-KeyTrace-Suite.bat" \
             "Start-Web-Only.bat" \
             "LICENSE-KeyTrace-Web-AGPL3.txt" \
@@ -141,7 +142,7 @@ jobs:
           body: |
             ## Downloads
 
-            - **Windows All-in-One (`KeyTrace-Suite-${{ steps.meta.outputs.version }}-win-x64.zip`)**: Bundles **KeyTrace Web (AGPL-3.0)** + **KeyTrace Desktop Collector (MIT)**. Extract and run `Start-KeyTrace-Suite.bat` (or install in 1 command via `scripts/install-suite.ps1`).
+            - **Windows All-in-One (`KeyTrace-Suite-${{ steps.meta.outputs.version }}-win-x64.zip`)**: Zero-dependency portable bundle — includes **KeyTrace Web (AGPL-3.0)** + **KeyTrace Desktop Collector (MIT)** + **bundled portable Node.js 24 LTS**. Extract and double-click `Start-KeyTrace-Suite.bat` (no Node.js installation required!).
             - **Cross-Platform Standalone Web (`keytrace-web-${{ steps.meta.outputs.version }}-portable.zip`)**: Self-contained trainer (`./start.sh` on macOS/Linux, `keybr-server.bat` on Windows). Requires Node.js 24+ / 26 LTS.
 
             ```powershell

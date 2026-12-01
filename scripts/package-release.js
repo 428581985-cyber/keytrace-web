@@ -27,6 +27,7 @@ function parseArgs(argv) {
   let outDir = join(REPO_ROOT, "dist");
   let withSuite = false;
   let keytraceZip = "";
+  let nodeExe = "";
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -41,6 +42,9 @@ function parseArgs(argv) {
     } else if (arg === "--keytrace-zip" && i + 1 < argv.length) {
       keytraceZip = resolve(REPO_ROOT, argv[i + 1].trim());
       i += 1;
+    } else if (arg === "--node-exe" && i + 1 < argv.length) {
+      nodeExe = resolve(REPO_ROOT, argv[i + 1].trim());
+      i += 1;
     } else {
       throw new Error(`Unknown or incomplete argument: ${arg}`);
     }
@@ -50,7 +54,7 @@ function parseArgs(argv) {
     throw new Error(`Invalid version string: "${version}"`);
   }
 
-  return { version, outDir, withSuite, keytraceZip };
+  return { version, outDir, withSuite, keytraceZip, nodeExe };
 }
 
 async function exists(targetPath) {
@@ -181,6 +185,75 @@ async function fetchLatestKeytraceZip(workDir) {
   return zipPath;
 }
 
+async function fetchPortableWinNode(workDir) {
+  const indexRes = await fetch("https://nodejs.org/dist/index.json", {
+    headers: { "User-Agent": "keytrace-web-packager" },
+  });
+  if (!indexRes.ok) {
+    throw new Error(
+      `Failed to query nodejs.org release index: HTTP ${indexRes.status}`,
+    );
+  }
+  const releases = await indexRes.json();
+  const target = releases.find(
+    (entry) =>
+      typeof entry.version === "string" &&
+      entry.version.startsWith("v24.") &&
+      Array.isArray(entry.files) &&
+      entry.files.includes("win-x64-zip"),
+  );
+  if (!target) {
+    throw new Error("Could not find a Node.js v24 win-x64 zip release.");
+  }
+
+  const ver = target.version;
+  const archiveName = `node-${ver}-win-x64.zip`;
+  const baseUrl = `https://nodejs.org/dist/${ver}`;
+  const archivePath = join(workDir, archiveName);
+
+  console.log(`Downloading portable Node.js runtime (${archiveName})...`);
+  await downloadBinary(`${baseUrl}/${archiveName}`, archivePath);
+
+  const sumsRes = await fetch(`${baseUrl}/SHASUMS256.txt`, {
+    headers: { "User-Agent": "keytrace-web-packager" },
+  });
+  if (!sumsRes.ok) {
+    throw new Error(
+      `Failed to download Node.js SHASUMS256.txt: HTTP ${sumsRes.status}`,
+    );
+  }
+  const sumsText = await sumsRes.text();
+  const matchLine = sumsText
+    .split(/\r?\n/)
+    .find((line) => line.trim().endsWith(archiveName));
+  if (!matchLine) {
+    throw new Error(`SHA256 entry not found for ${archiveName}`);
+  }
+  const expected = matchLine.trim().split(/\s+/)[0].toLowerCase();
+  const actual = await sha256File(archivePath);
+  if (expected !== actual) {
+    throw new Error(
+      `SHA256 mismatch for ${archiveName}: expected ${expected}, got ${actual}`,
+    );
+  }
+  console.log(`Verified ${archiveName} SHA256: ${actual}`);
+
+  const extractDir = join(workDir, "node-extract");
+  await unzipArchive(archivePath, extractDir);
+  const innerDir = join(extractDir, `node-${ver}-win-x64`);
+  const nodeExePath = join(innerDir, "node.exe");
+  const licensePath = join(innerDir, "LICENSE");
+  if (!(await exists(nodeExePath))) {
+    throw new Error(`node.exe not found inside ${archiveName}`);
+  }
+
+  return {
+    version: ver,
+    nodeExePath,
+    licensePath: (await exists(licensePath)) ? licensePath : null,
+  };
+}
+
 function buildSuiteBatchLauncher() {
   // Pure ASCII only: cmd.exe parses .bat under OEM/ANSI codepages.
   return (
@@ -193,16 +266,22 @@ function buildSuiteBatchLauncher() {
       'for %%I in ("%~dp0.") do set "SUITE=%%~fI"',
       'cd /d "%SUITE%"',
       "",
+      'set "NODE_BIN="',
+      'if exist "%SUITE%\\runtime\\node.exe" set "NODE_BIN=%SUITE%\\runtime\\node.exe"',
+      "if defined NODE_BIN goto :node_ready",
+      "",
       "where node >nul 2>nul",
       "if errorlevel 1 goto :no_node",
+      'set "NODE_BIN=node"',
       "",
-      "node -e \"const [a,b]=process.versions.node.split('.').map(Number);if(Math.min(22005,a*1000+b)!==22005)process.exit(1)\"",
+      '"%NODE_BIN%" -e "const [a,b]=process.versions.node.split(\'.\').map(Number);if(Math.min(22005,a*1000+b)!==22005)process.exit(1)"',
       "if errorlevel 1 goto :old_node",
       "",
+      ":node_ready",
       'if not exist "%SUITE%\\data" mkdir "%SUITE%\\data"',
       "",
       'if not exist "%SUITE%\\keytrace\\keytrace.exe" goto :start_web',
-      "node -e \"const fs=require('fs'),p=require('path'),os=require('os');const dir=p.join(os.homedir(),'.keytrace');fs.mkdirSync(dir,{recursive:true});const f=p.join(dir,'config.json');let c={};try{const parsed=JSON.parse(fs.readFileSync(f,'utf8'));if(parsed)c=parsed}catch{}if(!c.webPracticeUrl){c.webPracticeUrl='http://localhost:3000';fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\n');}\"",
+      "\"%NODE_BIN%\" -e \"const fs=require('fs'),p=require('path'),os=require('os');const dir=p.join(os.homedir(),'.keytrace');fs.mkdirSync(dir,{recursive:true});const f=p.join(dir,'config.json');let c={};try{const parsed=JSON.parse(fs.readFileSync(f,'utf8'));if(parsed)c=parsed}catch{}if(!c.webPracticeUrl){c.webPracticeUrl='http://localhost:3000';fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\n');}\"",
       'tasklist /FI "IMAGENAME eq keytrace.exe" 2>nul | find /I "keytrace.exe" >nul',
       "if not errorlevel 1 goto :start_web",
       'start "" "%SUITE%\\keytrace\\keytrace.exe" run',
@@ -220,18 +299,18 @@ function buildSuiteBatchLauncher() {
       "title KeyTrace Suite",
       "",
       'start "" /min cmd /c "timeout /t 2 /nobreak >nul && start http://localhost:3000/"',
-      'node --experimental-sqlite "%SUITE%\\web\\index.js"',
+      '"%NODE_BIN%" --experimental-sqlite "%SUITE%\\web\\index.js"',
       "goto :eof",
       "",
       ":no_node",
-      "echo [Error] Node.js is not installed. Node.js 24+ or 26 LTS is required.",
+      "echo [Error] Bundled runtime\\node.exe is missing and system Node.js is not installed.",
       "echo Install with: winget install -e --id OpenJS.NodeJS.LTS",
       "pause",
       "exit /b 1",
       "",
       ":old_node",
       "echo [Error] Node.js ^>= 22.5 is required for built-in node:sqlite.",
-      "node -v",
+      '"%NODE_BIN%" -v',
       "pause",
       "exit /b 1",
     ].join("\r\n") + "\r\n"
@@ -249,12 +328,18 @@ function buildWebOnlyBatchLauncher() {
       'for %%I in ("%~dp0.") do set "SUITE=%%~fI"',
       'cd /d "%SUITE%"',
       "",
+      'set "NODE_BIN="',
+      'if exist "%SUITE%\\runtime\\node.exe" set "NODE_BIN=%SUITE%\\runtime\\node.exe"',
+      "if defined NODE_BIN goto :node_ready",
+      "",
       "where node >nul 2>nul",
       "if errorlevel 1 goto :no_node",
+      'set "NODE_BIN=node"',
       "",
-      "node -e \"const [a,b]=process.versions.node.split('.').map(Number);if(Math.min(22005,a*1000+b)!==22005)process.exit(1)\"",
+      '"%NODE_BIN%" -e "const [a,b]=process.versions.node.split(\'.\').map(Number);if(Math.min(22005,a*1000+b)!==22005)process.exit(1)"',
       "if errorlevel 1 goto :old_node",
       "",
+      ":node_ready",
       'if not exist "%SUITE%\\data" mkdir "%SUITE%\\data"',
       "",
       "set NODE_ENV=production",
@@ -270,17 +355,18 @@ function buildWebOnlyBatchLauncher() {
       "title KeyTrace Web Standalone",
       "",
       'start "" /min cmd /c "timeout /t 2 /nobreak >nul && start http://localhost:3000/"',
-      'node --experimental-sqlite "%SUITE%\\web\\index.js"',
+      '"%NODE_BIN%" --experimental-sqlite "%SUITE%\\web\\index.js"',
       "goto :eof",
       "",
       ":no_node",
-      "echo [Error] Node.js is not installed. Install: winget install -e --id OpenJS.NodeJS.LTS",
+      "echo [Error] Bundled runtime\\node.exe is missing and system Node.js is not installed.",
+      "echo Install with: winget install -e --id OpenJS.NodeJS.LTS",
       "pause",
       "exit /b 1",
       "",
       ":old_node",
       "echo [Error] Node.js ^>= 22.5 is required for built-in node:sqlite.",
-      "node -v",
+      '"%NODE_BIN%" -v',
       "pause",
       "exit /b 1",
     ].join("\r\n") + "\r\n"
@@ -295,7 +381,7 @@ async function copyDocIfPresent(srcName, destPath) {
 }
 
 async function main() {
-  const { version, outDir, withSuite, keytraceZip } = parseArgs(
+  const { version, outDir, withSuite, keytraceZip, nodeExe } = parseArgs(
     process.argv.slice(2),
   );
   const rootBundleDir = join(REPO_ROOT, "root");
@@ -342,13 +428,14 @@ async function main() {
     builtZips.push(portableName);
     console.log(`Packaged ${portableZip}`);
 
-    // 2. Windows All-in-One Suite (KeyTrace desktop collector + KeyTrace Web)
+    // 2. Windows All-in-One Suite (KeyTrace desktop collector + KeyTrace Web + portable Node.js)
     if (withSuite) {
       const suiteName = `KeyTrace-Suite-${version}-win-x64.zip`;
       const suiteStage = join(workDir, "suite");
       const ktExtract = join(workDir, "kt-extract");
       await mkdir(join(suiteStage, "web"), { recursive: true });
       await mkdir(join(suiteStage, "keytrace", "scripts"), { recursive: true });
+      await mkdir(join(suiteStage, "runtime"), { recursive: true });
 
       const ktArchive = keytraceZip || (await fetchLatestKeytraceZip(workDir));
       await unzipArchive(ktArchive, ktExtract);
@@ -374,6 +461,22 @@ async function main() {
           join(ktExtract, "LICENSE"),
           join(suiteStage, "LICENSE-KeyTrace-MIT.txt"),
         );
+      }
+
+      if (nodeExe) {
+        await copyFile(nodeExe, join(suiteStage, "runtime", "node.exe"));
+      } else {
+        const portableNode = await fetchPortableWinNode(workDir);
+        await copyFile(
+          portableNode.nodeExePath,
+          join(suiteStage, "runtime", "node.exe"),
+        );
+        if (portableNode.licensePath) {
+          await copyFile(
+            portableNode.licensePath,
+            join(suiteStage, "LICENSE-NodeJS.txt"),
+          );
+        }
       }
 
       await cp(rootBundleDir, join(suiteStage, "web"), { recursive: true });
