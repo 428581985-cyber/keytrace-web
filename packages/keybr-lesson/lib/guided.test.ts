@@ -1730,12 +1730,14 @@ describe("adaptive key weighting and error-aware focus", () => {
     const qFinCp = encodeShuangpinSlotCodePoint(qCp, "final");
     const allLetters = [
       ...model.letters,
-      new Letter(qInitCp, 0.01),
-      new Letter(qFinCp, 0.01),
+      ...model.letters.flatMap((l) => [
+        new Letter(encodeShuangpinSlotCodePoint(l.codePoint, "initial"), 0.01),
+        new Letter(encodeShuangpinSlotCodePoint(l.codePoint, "final"), 0.01),
+      ]),
     ];
     const faker = new ResultFaker({ letters: allLetters });
-    // Physical Q is slow/weak (with >= 2 samples) while other keys are fast -> progressive mode unlocks and focuses Q,
-    // and role stats show Q initial is super fast (110ms) while Q final (iu) is very slow (700ms) with high misses!
+    // Physical & role stats: all keys except Q final (iu) are fast and clean; Q initial is fast (110ms)
+    // while Q final (iu) is very slow (700ms) with high misses -> focuses Q final (iu).
     const roleResult = faker.nextResult({
       layout: Layout.ZH_SP,
       textType: TextType.KEYTRACE,
@@ -1746,8 +1748,25 @@ describe("adaptive key weighting and error-aware focus", () => {
           missCount: 0,
           timeToType: l.codePoint === qCp ? 480 : 180,
         })),
-        { codePoint: qInitCp, hitCount: 30, missCount: 0, timeToType: 110 },
-        { codePoint: qFinCp, hitCount: 30, missCount: 6, timeToType: 700 },
+        ...model.letters.flatMap((l) => {
+          const initCp = encodeShuangpinSlotCodePoint(l.codePoint, "initial");
+          const finCp = encodeShuangpinSlotCodePoint(l.codePoint, "final");
+          if (l.codePoint === qCp) {
+            return [
+              {
+                codePoint: initCp,
+                hitCount: 30,
+                missCount: 0,
+                timeToType: 110,
+              },
+              { codePoint: finCp, hitCount: 30, missCount: 6, timeToType: 700 },
+            ];
+          }
+          return [
+            { codePoint: initCp, hitCount: 30, missCount: 0, timeToType: 180 },
+            { codePoint: finCp, hitCount: 30, missCount: 0, timeToType: 180 },
+          ];
+        }),
       ]),
     });
     const stats = makeKeyStatsMap(allLetters, [roleResult]);
@@ -1791,6 +1810,107 @@ describe("adaptive key weighting and error-aware focus", () => {
         }
       }
       equal(hasOddQ, true, `Expected odd-index 'q' in word: ${word}`);
+    }
+  });
+
+  it("unlocks Shuangpin initial and final tracks independently and filters words by role track", () => {
+    const keyboard = loadKeyboard(Layout.ZH_SP);
+    const model = makeFullAlphabetZhModel(keyboard.layout.language);
+    // Words using initials from {i,u,j,d,g,s} and finals from {i,u,j,d,g,s,v,y,h},
+    // plus a word with un-unlocked initial 'v' and another with un-unlocked final 'l'.
+    const validWords = [
+      "gvsi",
+      "gyju",
+      "ghdi",
+      "jgsv",
+      "djsy",
+      "ugsh",
+      "giju",
+      "gsdi",
+      "guji",
+    ];
+    const blockedWords = ["vgvi", "jldi"];
+    const wordList = [...validWords, ...blockedWords];
+    const settings = new Settings()
+      .set(lessonProps.punctuators, 0)
+      .set(lessonProps.idioms, 0)
+      .set(lessonProps.targetSpeed, 150) // 400ms target
+      .set(lessonProps.length, 1);
+
+    const gCp = "g".codePointAt(0)!;
+    const gInitCp = encodeShuangpinSlotCodePoint(gCp, "initial");
+    const allLetters = [
+      ...model.letters,
+      ...model.letters.flatMap((l) => [
+        new Letter(encodeShuangpinSlotCodePoint(l.codePoint, "initial"), 0.01),
+        new Letter(encodeShuangpinSlotCodePoint(l.codePoint, "final"), 0.01),
+      ]),
+    ];
+    const faker = new ResultFaker({ letters: allLetters });
+    // First 8 finals (i,u,j,d,g,s,v,y) pass cleanly -> final track unlocks 9th ('h').
+    // Initial 'g' is slow (700ms) & high-error -> initial track stops at 6 ('iujdgs') and focuses initial 'g'.
+    const passedFinals = new Set([..."iujdgsvy"]);
+    const passedInitials = new Set([..."iujds"]);
+    const result = faker.nextResult({
+      layout: Layout.ZH_SP,
+      textType: TextType.GENERATED,
+      histogram: new Histogram([
+        ...model.letters.flatMap((l) => {
+          const ch = String.fromCodePoint(l.codePoint);
+          const initCp = encodeShuangpinSlotCodePoint(l.codePoint, "initial");
+          const finCp = encodeShuangpinSlotCodePoint(l.codePoint, "final");
+          const entries = [];
+          if (l.codePoint === gCp) {
+            entries.push({
+              codePoint: initCp,
+              hitCount: 30,
+              missCount: 6,
+              timeToType: 700,
+            });
+          } else if (passedInitials.has(ch)) {
+            entries.push({
+              codePoint: initCp,
+              hitCount: 30,
+              missCount: 0,
+              timeToType: 180,
+            });
+          }
+          if (passedFinals.has(ch)) {
+            entries.push({
+              codePoint: finCp,
+              hitCount: 30,
+              missCount: 0,
+              timeToType: 180,
+            });
+          }
+          return entries;
+        }),
+      ]),
+    });
+    const stats = makeKeyStatsMap(allLetters, [result]);
+    const lesson = new GuidedLesson(settings, keyboard, model, wordList);
+    const lessonKeys = lesson.update(stats);
+    const roleState = lesson.shuangpinRoleState!;
+
+    equal(roleState.initialLessonKeys.findIncludedKeys().length, 6);
+    equal(roleState.finalLessonKeys.findIncludedKeys().length, 9);
+    equal(roleState.focusedRole?.slotCodePoint, gInitCp);
+    equal(roleState.focusedRole?.role, "initial");
+
+    const generated = lesson.generate(lessonKeys, LCG(5));
+    const drawn = generated.split(/[ ,.]+/).filter(Boolean);
+    equal(drawn.length > 0, true);
+    for (const word of drawn) {
+      equal(
+        blockedWords.includes(word),
+        false,
+        `Unexpected blocked word: ${word}`,
+      );
+      equal(
+        word.includes("g"),
+        true,
+        `Expected focused initial 'g' in: ${word}`,
+      );
     }
   });
 });

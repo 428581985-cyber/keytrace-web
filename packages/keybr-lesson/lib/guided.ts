@@ -1,5 +1,6 @@
 import { type WordList } from "@keybr/content";
 import {
+  decodeShuangpinSlotCodePoint,
   encodeShuangpinSlotCodePoint,
   getShuangpinRoleSlots,
   getShuangpinRoleSoundLabel,
@@ -117,6 +118,88 @@ function wordMatchesShuangpinRole(
     }
   }
   return false;
+}
+
+function wordMatchesUnlockedShuangpinRoles(
+  word: string,
+  initialIncludedSet: ReadonlySet<number>,
+  finalIncludedSet: ReadonlySet<number>,
+  initialSlotAsciiSet: ReadonlySet<number>,
+): boolean {
+  if (word.length < 2 || word.length % 2 !== 0) {
+    return false;
+  }
+  for (let i = 0; i < word.length; i += 2) {
+    const initCp = word.charCodeAt(i);
+    const finCp = word.charCodeAt(i + 1);
+    if (initialSlotAsciiSet.has(initCp)) {
+      if (!initialIncludedSet.has(initCp)) {
+        return false;
+      }
+    } else if (!finalIncludedSet.has(initCp)) {
+      return false;
+    }
+    if (!finalIncludedSet.has(finCp)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function unlockLessonKeysTrack(
+  orderedKeys: readonly LessonKey[],
+  targetKeys: LessonKeys,
+  {
+    alphabetSize,
+    isZh,
+    isKeyPassed,
+    hasHighErrorGate,
+  }: {
+    readonly alphabetSize: number;
+    readonly isZh: boolean;
+    readonly isKeyPassed: (key: LessonKey) => boolean;
+    readonly hasHighErrorGate: (key: LessonKey) => boolean;
+  },
+): void {
+  const minSize = Math.min(6, orderedKeys.length);
+  const maxSize =
+    minSize + Math.round((orderedKeys.length - minSize) * alphabetSize);
+
+  for (const key of orderedKeys) {
+    const includedKeys: LessonKey[] = [];
+    for (const k of orderedKeys) {
+      const current = targetKeys.find(k.letter.codePoint);
+      if (current?.isIncluded) {
+        includedKeys.push(current);
+      }
+    }
+
+    if (includedKeys.length < minSize) {
+      targetKeys.include(key.letter);
+      continue;
+    }
+
+    if (includedKeys.length < maxSize) {
+      targetKeys.force(key.letter);
+      continue;
+    }
+
+    // 中文模糊音 consumeExtra 可能在未解锁键上产生单次击键样本；要求 >= 2 个样本
+    // 才能提前自动纳入，避免单次噪声打乱渐进解锁顺序；同时受错误率护栏约束。
+    const hasReliableBestConfidence =
+      (key.bestConfidence ?? 0) >= 1 &&
+      (!isZh || key.samples.length >= 2) &&
+      !hasHighErrorGate(key);
+    if (hasReliableBestConfidence) {
+      targetKeys.include(key.letter);
+      continue;
+    }
+
+    if (includedKeys.every(isKeyPassed)) {
+      targetKeys.include(key.letter);
+      continue;
+    }
+  }
 }
 
 /** 按权重抽样；权重和非法时退回均匀抽样 */
@@ -317,41 +400,24 @@ export class GuidedLesson extends Lesson {
       confidenceOf(key) >= 1 && !hasHighErrorGate(key);
 
     // 统一回归 6 键起步渐进解锁课程结构（无论独立网页还是 KeyTrace 联动）：
-    // 只有当前已解锁键全部达到目标速度且未触发高错误率护栏时，才解锁下一个键。
+    // 双拼模式下声母与韵母各自独立渐进解锁；其余模式按物理键渐进解锁。
     const alphabetSize = this.settings.get(lessonProps.guided.alphabetSize);
-    const minSize = 6;
-    const maxSize =
-      minSize + Math.round((letters.length - minSize) * alphabetSize);
-
-    for (const lessonKey of lessonKeys) {
-      const includedKeys = lessonKeys.findIncludedKeys();
-
-      if (includedKeys.length < minSize) {
-        lessonKeys.include(lessonKey.letter);
-        continue;
-      }
-
-      if (includedKeys.length < maxSize) {
-        lessonKeys.force(lessonKey.letter);
-        continue;
-      }
-
-      // 中文模糊音 consumeExtra 可能在未解锁键上产生单次击键样本；要求 >= 2 个样本
-      // 才能提前自动纳入，避免单次噪声打乱渐进解锁顺序；同时受错误率护栏约束。
-      const hasReliableBestConfidence =
-        (lessonKey.bestConfidence ?? 0) >= 1 &&
-        (!isZh || lessonKey.samples.length >= 2) &&
-        !hasHighErrorGate(lessonKey);
-      if (hasReliableBestConfidence) {
-        lessonKeys.include(lessonKey.letter);
-        continue;
-      }
-
-      if (includedKeys.every(isKeyPassed)) {
-        lessonKeys.include(lessonKey.letter);
-        continue;
-      }
+    if (
+      this.#updateShuangpinRoleState(keyStatsMap, lessonKeys, letters, target, {
+        recoverKeys,
+        alphabetSize,
+      })
+    ) {
+      this.#updateKeyWeights(lessonKeys);
+      return lessonKeys;
     }
+
+    unlockLessonKeysTrack([...lessonKeys], lessonKeys, {
+      alphabetSize,
+      isZh,
+      isKeyPassed,
+      hasHighErrorGate,
+    });
 
     // 在当前已解锁键位中，按经验贝叶斯摩擦分选出最弱焦点键。
     const includedKeys = lessonKeys.findIncludedKeys();
@@ -394,9 +460,6 @@ export class GuidedLesson extends Lesson {
 
     // 这一步只算权重，不改纳入/聚焦逻辑；权重只影响后面抽词时哪些词更容易出现。
     this.#updateKeyWeights(lessonKeys);
-    this.#updateShuangpinRoleState(keyStatsMap, lessonKeys, target, {
-      recoverKeys,
-    });
 
     return lessonKeys;
   }
@@ -404,18 +467,21 @@ export class GuidedLesson extends Lesson {
   #updateShuangpinRoleState(
     keyStatsMap: KeyStatsMap,
     lessonKeys: LessonKeys,
+    letters: readonly Letter[],
     target: ReturnType<GuidedLesson["createTarget"]>,
     {
       recoverKeys,
+      alphabetSize,
     }: {
       readonly recoverKeys: boolean;
+      readonly alphabetSize: number;
     },
-  ): void {
+  ): boolean {
     const schemeId = this.keyboard.layout.id;
     if (!isZhShuangpinSchemeId(schemeId)) {
       this.#shuangpinRoleState = null;
       this.#roleWeights = new Map();
-      return;
+      return false;
     }
 
     const slots = getShuangpinRoleSlots(schemeId);
@@ -430,20 +496,170 @@ export class GuidedLesson extends Lesson {
       ),
     );
 
+    const roleSummaries = new Map<number, KeySampleSummary>();
+    const getRoleSummary = (key: LessonKey): KeySampleSummary => {
+      let cached = roleSummaries.get(key.letter.codePoint);
+      if (cached == null) {
+        cached = summarizeKeySamples(key);
+        roleSummaries.set(key.letter.codePoint, cached);
+      }
+      return cached;
+    };
+    const hasRoleHighErrorGate = (key: LessonKey): boolean => {
+      const summary = getRoleSummary(key);
+      return summary.totalHits >= 10 && summary.errorRate >= 0.08;
+    };
+    const roleConfidenceOf = (key: LessonKey): number =>
+      recoverKeys ? (key.confidence ?? 0) : (key.bestConfidence ?? 0);
+    const isRolePassed = (key: LessonKey): boolean =>
+      roleConfidenceOf(key) >= 1 && !hasRoleHighErrorGate(key);
+
+    const orderedInitialSlots: LessonKey[] = [];
+    const orderedFinalSlots: LessonKey[] = [];
+    const seenInitial = new Set<number>();
+    const seenFinal = new Set<number>();
+    for (const letter of letters) {
+      const initCp = encodeShuangpinSlotCodePoint(letter.codePoint, "initial");
+      const initKey = roleLessonKeys.find(initCp);
+      if (initKey != null) {
+        orderedInitialSlots.push(initKey);
+        seenInitial.add(initCp);
+      }
+      const finCp = encodeShuangpinSlotCodePoint(letter.codePoint, "final");
+      const finKey = roleLessonKeys.find(finCp);
+      if (finKey != null) {
+        orderedFinalSlots.push(finKey);
+        seenFinal.add(finCp);
+      }
+    }
     for (const slotKey of roleLessonKeys) {
       const slot = slotMap.get(slotKey.letter.codePoint);
       if (slot == null) {
         continue;
       }
-      const phys = lessonKeys.find(slot.asciiCodePoint);
-      if (phys?.isForced) {
-        roleLessonKeys.force(slotKey.letter);
-      } else if (phys?.isIncluded) {
-        roleLessonKeys.include(slotKey.letter);
+      if (slot.role === "initial" && !seenInitial.has(slot.slotCodePoint)) {
+        orderedInitialSlots.push(slotKey);
+      } else if (slot.role === "final" && !seenFinal.has(slot.slotCodePoint)) {
+        orderedFinalSlots.push(slotKey);
       }
     }
 
-    const includedRoleKeys = roleLessonKeys.findIncludedKeys();
+    const roleHasData = (key: LessonKey): boolean =>
+      key.samples.length > 0 || key.timeToType != null;
+    const hasAnyRoleStats = [...roleLessonKeys].some(roleHasData);
+    const hasPhysicalStats = [...lessonKeys].some(roleHasData);
+    const usePhysicalFallback = hasPhysicalStats && !hasAnyRoleStats;
+
+    if (usePhysicalFallback) {
+      // 仅存在旧版物理键统计、尚无声韵角色统计时，先按物理键渐进解锁再镜像到声韵行。
+      const getPhysSummary = (key: LessonKey): KeySampleSummary =>
+        summarizeKeySamples(key);
+      const hasPhysHighErrorGate = (key: LessonKey): boolean => {
+        const s = getPhysSummary(key);
+        return s.totalHits >= 10 && s.errorRate >= 0.08;
+      };
+      const physConfidenceOf = (key: LessonKey): number =>
+        recoverKeys ? (key.confidence ?? 0) : (key.bestConfidence ?? 0);
+      const isPhysPassed = (key: LessonKey): boolean =>
+        physConfidenceOf(key) >= 1 && !hasPhysHighErrorGate(key);
+
+      unlockLessonKeysTrack([...lessonKeys], lessonKeys, {
+        alphabetSize,
+        isZh: true,
+        isKeyPassed: isPhysPassed,
+        hasHighErrorGate: hasPhysHighErrorGate,
+      });
+
+      const includedPhys = lessonKeys.findIncludedKeys();
+      const physTimes = includedPhys
+        .map((k) => k.timeToType)
+        .filter((t): t is number => t != null && t > 0);
+      const physMedian = computeMedian(physTimes);
+      const physFrictions = new Map<number, number>();
+      for (const key of includedPhys) {
+        const s = getPhysSummary(key);
+        const rel =
+          physMedian > 0 && key.timeToType != null && key.timeToType > 0
+            ? key.timeToType / physMedian
+            : 1;
+        physFrictions.set(
+          key.letter.codePoint,
+          computeKeyFrictionScore({
+            confidence: key.confidence,
+            relativeSlowness: rel,
+            errorRate: s.errorRate,
+            totalHits: s.totalHits,
+          }),
+        );
+      }
+      const weakestPhys = includedPhys
+        .filter((k) => !isPhysPassed(k))
+        .sort(
+          (a, b) =>
+            (physFrictions.get(b.letter.codePoint) ?? 0) -
+              (physFrictions.get(a.letter.codePoint) ?? 0) ||
+            physConfidenceOf(a) - physConfidenceOf(b),
+        );
+      if (weakestPhys.length > 0) {
+        lessonKeys.focus(weakestPhys[0].letter);
+      }
+
+      for (const slotKey of roleLessonKeys) {
+        const slot = slotMap.get(slotKey.letter.codePoint);
+        if (slot == null) {
+          continue;
+        }
+        const phys = lessonKeys.find(slot.asciiCodePoint);
+        if (phys?.isForced) {
+          roleLessonKeys.force(slotKey.letter);
+        } else if (phys?.isIncluded) {
+          roleLessonKeys.include(slotKey.letter);
+        }
+      }
+      const initialLessonKeys = new LessonKeys(
+        orderedInitialSlots.map(
+          (k) => roleLessonKeys.find(k.letter.codePoint) ?? k,
+        ),
+      );
+      const finalLessonKeys = new LessonKeys(
+        orderedFinalSlots.map(
+          (k) => roleLessonKeys.find(k.letter.codePoint) ?? k,
+        ),
+      );
+      this.#roleWeights = new Map();
+      this.#shuangpinRoleState = {
+        schemeId,
+        roleStatsMap,
+        roleLessonKeys,
+        initialLessonKeys,
+        finalLessonKeys,
+        focusedRole: null,
+      };
+      return true;
+    }
+
+    // 声母与韵母各自独立渐进解锁
+    unlockLessonKeysTrack(orderedInitialSlots, roleLessonKeys, {
+      alphabetSize,
+      isZh: true,
+      isKeyPassed: isRolePassed,
+      hasHighErrorGate: hasRoleHighErrorGate,
+    });
+    unlockLessonKeysTrack(orderedFinalSlots, roleLessonKeys, {
+      alphabetSize,
+      isZh: true,
+      isKeyPassed: isRolePassed,
+      hasHighErrorGate: hasRoleHighErrorGate,
+    });
+
+    // 按课程顺序收集已解锁角色键，确保无样本初始状态优先聚焦首个课程键
+    const includedRoleKeys: LessonKey[] = [];
+    for (const slot of [...orderedInitialSlots, ...orderedFinalSlots]) {
+      const current = roleLessonKeys.find(slot.letter.codePoint);
+      if (current?.isIncluded) {
+        includedRoleKeys.push(current);
+      }
+    }
     const initialTimes: number[] = [];
     const finalTimes: number[] = [];
     for (const key of includedRoleKeys) {
@@ -459,9 +675,6 @@ export class GuidedLesson extends Lesson {
     const initialMedian = computeMedian(initialTimes);
     const finalMedian = computeMedian(finalTimes);
 
-    const roleConfidenceOf = (key: LessonKey): number =>
-      recoverKeys ? (key.confidence ?? 0) : (key.bestConfidence ?? 0);
-
     const roleMetrics = new Map<
       number,
       { readonly summary: KeySampleSummary; readonly friction: number }
@@ -476,7 +689,7 @@ export class GuidedLesson extends Lesson {
         peerMedian > 0 && key.timeToType != null && key.timeToType > 0
           ? key.timeToType / peerMedian
           : 1;
-      const summary = summarizeKeySamples(key);
+      const summary = getRoleSummary(key);
       const friction = computeKeyFrictionScore({
         confidence: key.confidence,
         relativeSlowness,
@@ -486,8 +699,6 @@ export class GuidedLesson extends Lesson {
       roleMetrics.set(key.letter.codePoint, { summary, friction });
     }
 
-    const roleHasData = (key: LessonKey): boolean =>
-      key.samples.length > 0 || key.timeToType != null;
     const hasRoleStats = includedRoleKeys.some(roleHasData);
 
     const toFocus = (slotCodePoint: number): ShuangpinRoleFocus | null => {
@@ -507,26 +718,16 @@ export class GuidedLesson extends Lesson {
     };
 
     let focusedRole: ShuangpinRoleFocus | null = null;
-    const physFocused = lessonKeys.findFocusedKey();
-    if (physFocused != null && hasRoleStats) {
-      const candidates = includedRoleKeys
-        .filter((k) => {
-          const slot = slotMap.get(k.letter.codePoint);
-          return (
-            slot != null &&
-            slot.asciiCodePoint === physFocused.letter.codePoint &&
-            roleHasData(k)
-          );
-        })
-        .sort(
-          (a, b) =>
-            (roleMetrics.get(b.letter.codePoint)?.friction ?? 0) -
-              (roleMetrics.get(a.letter.codePoint)?.friction ?? 0) ||
-            roleConfidenceOf(a) - roleConfidenceOf(b),
-        );
-      if (candidates.length > 0) {
-        focusedRole = toFocus(candidates[0].letter.codePoint);
-      }
+    const weakestRoles = includedRoleKeys
+      .filter((k) => !isRolePassed(k))
+      .sort(
+        (a, b) =>
+          (roleMetrics.get(b.letter.codePoint)?.friction ?? 0) -
+            (roleMetrics.get(a.letter.codePoint)?.friction ?? 0) ||
+          roleConfidenceOf(a) - roleConfidenceOf(b),
+      );
+    if (weakestRoles.length > 0) {
+      focusedRole = toFocus(weakestRoles[0].letter.codePoint);
     }
 
     if (focusedRole != null) {
@@ -538,43 +739,37 @@ export class GuidedLesson extends Lesson {
       }
     }
 
-    const orderedInitialKeys: LessonKey[] = [];
-    const orderedFinalKeys: LessonKey[] = [];
-    const seenInitial = new Set<number>();
-    const seenFinal = new Set<number>();
+    const initialLessonKeys = new LessonKeys(
+      orderedInitialSlots.map(
+        (k) => roleLessonKeys.find(k.letter.codePoint) ?? k,
+      ),
+    );
+    const finalLessonKeys = new LessonKeys(
+      orderedFinalSlots.map(
+        (k) => roleLessonKeys.find(k.letter.codePoint) ?? k,
+      ),
+    );
+
+    // 同步物理 lessonKeys 的纳入状态与焦点，保持词表 fallback 与其他指标一致
     for (const physKey of lessonKeys) {
-      const initCp = encodeShuangpinSlotCodePoint(
-        physKey.letter.codePoint,
-        "initial",
+      const initKey = roleLessonKeys.find(
+        encodeShuangpinSlotCodePoint(physKey.letter.codePoint, "initial"),
       );
-      const initKey = roleLessonKeys.find(initCp);
-      if (initKey != null) {
-        orderedInitialKeys.push(initKey);
-        seenInitial.add(initCp);
-      }
-      const finCp = encodeShuangpinSlotCodePoint(
-        physKey.letter.codePoint,
-        "final",
+      const finKey = roleLessonKeys.find(
+        encodeShuangpinSlotCodePoint(physKey.letter.codePoint, "final"),
       );
-      const finKey = roleLessonKeys.find(finCp);
-      if (finKey != null) {
-        orderedFinalKeys.push(finKey);
-        seenFinal.add(finCp);
+      if (initKey?.isForced || finKey?.isForced) {
+        lessonKeys.force(physKey.letter);
+      } else if (initKey?.isIncluded || finKey?.isIncluded) {
+        lessonKeys.include(physKey.letter);
       }
     }
-    for (const slotKey of roleLessonKeys) {
-      const slot = slotMap.get(slotKey.letter.codePoint);
-      if (slot == null) {
-        continue;
-      }
-      if (slot.role === "initial" && !seenInitial.has(slot.slotCodePoint)) {
-        orderedInitialKeys.push(slotKey);
-      } else if (slot.role === "final" && !seenFinal.has(slot.slotCodePoint)) {
-        orderedFinalKeys.push(slotKey);
+    if (focusedRole != null) {
+      const physFocus = lessonKeys.find(focusedRole.asciiCodePoint);
+      if (physFocus?.isIncluded) {
+        lessonKeys.focus(physFocus.letter);
       }
     }
-    const initialLessonKeys = new LessonKeys(orderedInitialKeys);
-    const finalLessonKeys = new LessonKeys(orderedFinalKeys);
 
     const roleWeights = hasRoleStats
       ? computeShuangpinRoleWeights(roleLessonKeys)
@@ -594,6 +789,7 @@ export class GuidedLesson extends Lesson {
       finalLessonKeys,
       focusedRole,
     };
+    return true;
   }
 
   // 弱键加权：把每个键的「绝对慢、相对中位数慢」和「收缩后的错误率」折成一个抽样权重。
@@ -708,19 +904,65 @@ export class GuidedLesson extends Lesson {
   #makeWordGenerator(filter: Filter, rng: RNGStream) {
     const isZh = isZhLanguage(this.model.language);
     if (isZh) {
-      // 中文不走音素模型：直接从真实词表里抽包含当前聚焦键的词；
-      // 仅在普通词和成语都找不到包含聚焦键的词时才退回全词表，避免空池。
-      let commons = this.dictionary.find(filter, false);
-      let idioms = this.idioms.find(filter, false);
-      if (commons.length === 0 && idioms.length === 0) {
-        commons = this.dictionary.find(filter, true);
-        idioms = this.idioms.find(filter, true);
+      const roleState = this.#shuangpinRoleState;
+      let commons: WordList;
+      let idioms: WordList;
+      if (roleState != null) {
+        const initialIncludedSet = new Set<number>();
+        const initialSlotAsciiSet = new Set<number>();
+        for (const k of roleState.initialLessonKeys) {
+          const decoded = decodeShuangpinSlotCodePoint(k.letter.codePoint);
+          if (decoded == null) {
+            continue;
+          }
+          initialSlotAsciiSet.add(decoded.asciiCodePoint);
+          if (k.isIncluded) {
+            initialIncludedSet.add(decoded.asciiCodePoint);
+          }
+        }
+        const finalIncludedSet = new Set<number>();
+        for (const k of roleState.finalLessonKeys) {
+          if (!k.isIncluded) {
+            continue;
+          }
+          const decoded = decodeShuangpinSlotCodePoint(k.letter.codePoint);
+          if (decoded != null) {
+            finalIncludedSet.add(decoded.asciiCodePoint);
+          }
+        }
+        commons = [...this.dictionary].filter((word) =>
+          wordMatchesUnlockedShuangpinRoles(
+            word,
+            initialIncludedSet,
+            finalIncludedSet,
+            initialSlotAsciiSet,
+          ),
+        );
+        idioms = [...this.idioms].filter((word) =>
+          wordMatchesUnlockedShuangpinRoles(
+            word,
+            initialIncludedSet,
+            finalIncludedSet,
+            initialSlotAsciiSet,
+          ),
+        );
+        if (commons.length === 0 && idioms.length === 0) {
+          commons = this.dictionary.find(filter, true);
+          idioms = this.idioms.find(filter, true);
+        }
+      } else {
+        // 全拼等非双拼模式按物理键过滤；仅在普通词和成语都找不到时才退回全词表。
+        commons = this.dictionary.find(filter, false);
+        idioms = this.idioms.find(filter, false);
+        if (commons.length === 0 && idioms.length === 0) {
+          commons = this.dictionary.find(filter, true);
+          idioms = this.idioms.find(filter, true);
+        }
       }
-      const focusedRole = this.#shuangpinRoleState?.focusedRole;
-      if (
-        focusedRole != null &&
-        filter.focusedCodePoint === focusedRole.asciiCodePoint
-      ) {
+      const allowIdioms =
+        idioms.length > 0 && (idioms.length >= 6 || commons.length === 0);
+      const focusedRole = roleState?.focusedRole;
+      if (focusedRole != null) {
         const roleCommons = commons.filter((word) =>
           wordMatchesShuangpinRole(
             word,
@@ -735,16 +977,29 @@ export class GuidedLesson extends Lesson {
             focusedRole.role,
           ),
         );
-        const roleTotal = roleCommons.length + roleIdioms.length;
-        if (roleTotal >= 6) {
-          commons = roleCommons;
-          idioms = roleIdioms;
+        if (roleCommons.length + roleIdioms.length >= 6) {
+          if (roleCommons.length > 0) {
+            commons = roleCommons;
+          }
+          if (roleIdioms.length > 0) {
+            idioms = roleIdioms;
+          }
+        }
+      } else if (filter.focusedCodePoint != null) {
+        const focusCp = filter.focusedCodePoint;
+        const focusCommons = commons.filter((w) =>
+          w.includes(String.fromCodePoint(focusCp)),
+        );
+        const focusIdioms = idioms.filter((w) =>
+          w.includes(String.fromCodePoint(focusCp)),
+        );
+        if (focusCommons.length > 0 || focusIdioms.length > 0) {
+          commons = focusCommons;
+          idioms = focusIdioms;
         }
       }
-      const ratio = this.settings.get(lessonProps.idioms);
       // 渐进解锁初期成语池极小时（< 6 条）避免反复复读个别成语，等成语池充足后再按比例混入。
-      const allowIdioms =
-        idioms.length > 0 && (idioms.length >= 6 || commons.length === 0);
+      const ratio = this.settings.get(lessonProps.idioms);
       // 权重进来时算一次，之后每次抽词只做采样，不重复遍历词表
       const commonsWeights = this.#weightsFor(commons);
       const idiomsWeights = this.#weightsFor(idioms);
