@@ -305,7 +305,23 @@ describe("key labels & layout helpers", () => {
 
 test("keyboard.zhScheme persistence across EN <-> ZH switches and JSON round-trip", () => {
   const initial = new Settings();
-  equal(resolveZhScheme(initial), Layout.ZH_SP);
+  equal(resolveZhScheme(initial), Layout.ZH_QP);
+
+  // Fresh settings start in EN and switch to Full Pinyin when toggled to ZH.
+  equal(initial.get(keyboardProps.language), Language.EN);
+  equal(initial.get(keyboardProps.layout), Layout.EN_US);
+  const freshToZh = switchPracticeLanguage(initial, "zh");
+  equal(freshToZh.get(keyboardProps.language), Language.ZH_QP);
+  equal(freshToZh.get(keyboardProps.layout), Layout.ZH_QP);
+
+  // Xiaohe Shuangpin remains the default when selecting Shuangpin language.
+  equal(Layout.selectLayout(Language.ZH_SP), Layout.ZH_SP);
+
+  // Legacy zh-sp settings without explicit keyboard.zhScheme must inherit zh-sp.
+  const legacySp = initial
+    .set(keyboardProps.language, Language.ZH_SP)
+    .set(keyboardProps.layout, Layout.ZH_SP);
+  equal(resolveZhScheme(legacySp), Layout.ZH_SP);
 
   // Legacy zh-qp settings without explicit keyboard.zhScheme must inherit zh-qp.
   const legacyQp = initial

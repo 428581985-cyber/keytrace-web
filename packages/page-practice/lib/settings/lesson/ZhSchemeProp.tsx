@@ -20,6 +20,13 @@ export function ZhSchemeProp(): ReactNode {
 
   const schemeOptions = [
     {
+      value: Layout.ZH_QP.id,
+      name: formatMessage({
+        id: "settings.keyboard.scheme.quanpin",
+        defaultMessage: "Full Pinyin",
+      }),
+    },
+    {
       value: Layout.ZH_SP.id,
       name: formatMessage({
         id: "settings.keyboard.scheme.shuangpin",
@@ -45,13 +52,6 @@ export function ZhSchemeProp(): ReactNode {
       name: formatMessage({
         id: "settings.keyboard.scheme.sogou",
         defaultMessage: "Sogou Shuangpin",
-      }),
-    },
-    {
-      value: Layout.ZH_QP.id,
-      name: formatMessage({
-        id: "settings.keyboard.scheme.quanpin",
-        defaultMessage: "Full Pinyin",
       }),
     },
   ];

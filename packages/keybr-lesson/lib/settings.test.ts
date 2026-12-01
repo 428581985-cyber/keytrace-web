@@ -176,7 +176,7 @@ test("switchPracticeMode preserves ZH scheme and lastTextType across 4-way round
   equal(numbers.get(lessonProps.lastTextType), LessonType.GUIDED);
   equal(numbers.get(keyboardProps.language), Language.ZH_SP);
   equal(numbers.get(keyboardProps.layout), Layout.ZH_SP_MS);
-  equal(numbers.get(keyboardProps.zhScheme), Layout.ZH_SP);
+  equal(numbers.get(keyboardProps.zhScheme), Layout.ZH_QP);
 
   // NUMBERS -> CODE: keeps lastTextType as GUIDED.
   const code = switchPracticeMode(numbers, "code");

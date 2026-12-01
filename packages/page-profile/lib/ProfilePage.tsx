@@ -1,9 +1,4 @@
-import {
-  isZhLanguage,
-  KeyboardOptions,
-  Layout,
-  useKeyboard,
-} from "@keybr/keyboard";
+import { isZhLanguage, useKeyboard } from "@keybr/keyboard";
 import { lessonProps } from "@keybr/lesson";
 import { type NamedUser, Screen, usePageData } from "@keybr/pages-shared";
 import {
@@ -15,7 +10,7 @@ import {
   selectChartSeries,
   totalCharacters,
 } from "@keybr/result";
-import { Settings, useSettings } from "@keybr/settings";
+import { useSettings } from "@keybr/settings";
 import { ExplainerBoundary } from "@keybr/widget";
 import { AccuracyStreaksSection } from "./profile/AccuracyStreaksSection.tsx";
 import { CalendarSection } from "./profile/CalendarSection.tsx";
@@ -34,18 +29,6 @@ import { ResultGrouper } from "./profile/ResultGrouper.tsx";
 import { ShareProfileLink } from "./profile/ShareProfileLink.tsx";
 import { SpeedChartSection } from "./profile/SpeedChartSection.tsx";
 import { AllTimeSummary, TodaySummary } from "./profile/Summary.tsx";
-
-if (typeof window !== "undefined") {
-  const layout = Layout.findLayout(window.navigator.language);
-  if (layout != null) {
-    Settings.addDefaults(
-      KeyboardOptions.default()
-        .withLanguage(layout.language)
-        .withLayout(layout)
-        .save(new Settings()),
-    );
-  }
-}
 
 export function ProfilePage() {
   return (
@@ -106,10 +89,7 @@ function Content({ keyStatsMap }: { keyStatsMap: KeyStatsMap }) {
       {/* 每个键的掌握深度，独立一块，比逐键点开看速度图直观 */}
       <MasterySection keyStatsMap={keyStatsMap} />
 
-      <SpeedChartSection
-        results={chartSeries.results}
-        showComplexity={!isZh}
-      />
+      <SpeedChartSection results={chartSeries.results} showComplexity={!isZh} />
 
       <KeySpeedChartSection
         keyStatsMap={chartKeyStatsMap}

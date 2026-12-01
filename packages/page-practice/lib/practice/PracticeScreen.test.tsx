@@ -700,3 +700,40 @@ test("Code mode first-entry CodeLanguagePicker persists syntaxChosen, renders AS
     r2.unmount();
   }
 });
+
+test("fresh settings default to EN and switch to Full Pinyin on ZH toggle", async () => {
+  PhoneticModelLoader.loader = FakePhoneticModel.loader;
+
+  let latestSettings = new Settings();
+
+  const r = render(
+    <FakeIntlProvider>
+      <TestSettingsProvider
+        initialSettings={latestSettings}
+        onChange={(next) => {
+          latestSettings = next;
+        }}
+      >
+        <FakeResultContext initialResults={[]}>
+          <PracticeScreen />
+        </FakeResultContext>
+      </TestSettingsProvider>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    const enButton = await r.findByText("EN");
+    const zhButton = await r.findByText("ZH");
+    equal(enButton.getAttribute("aria-pressed"), "true");
+    equal(zhButton.getAttribute("aria-pressed"), "false");
+    equal(KeyboardOptions.from(latestSettings).language, Language.EN);
+    equal(KeyboardOptions.from(latestSettings).layout, Layout.EN_US);
+
+    fireEvent.click(zhButton);
+    equal(KeyboardOptions.from(latestSettings).language, Language.ZH_QP);
+    equal(KeyboardOptions.from(latestSettings).layout, Layout.ZH_QP);
+    equal(latestSettings.get(keyboardProps.zhScheme), Layout.ZH_QP);
+  } finally {
+    r.unmount();
+  }
+});

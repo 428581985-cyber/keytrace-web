@@ -6,7 +6,7 @@ import {
   xitemProp,
 } from "@keybr/settings";
 import { Geometry, ZoneMod } from "./geometry.ts";
-import { isZhLanguage, isZhQuanpin, Language } from "./language.ts";
+import { isZhLanguage, Language } from "./language.ts";
 import { isZhLayout, Layout, ZH_SCHEME_LAYOUTS } from "./layout.ts";
 import { nullMod } from "./mod.ts";
 
@@ -31,7 +31,7 @@ export enum Emulation {
 export const keyboardProps = {
   language: itemProp("keyboard.language", Language.ALL, Language.EN),
   layout: xitemProp("keyboard.layout", Layout.ALL, Layout.EN_US),
-  zhScheme: xitemProp("keyboard.zhScheme", ZH_SCHEME_LAYOUTS, Layout.ZH_SP),
+  zhScheme: xitemProp("keyboard.zhScheme", ZH_SCHEME_LAYOUTS, Layout.ZH_QP),
   geometry: itemProp("keyboard.geometry", Geometry.ALL, Geometry.ANSI_101),
   zones: itemProp("keyboard.zones", ZoneMod.ALL, ZoneMod.STANDARD),
   emulation: enumProp("keyboard.emulation", Emulation, Emulation.Forward),
@@ -181,11 +181,7 @@ export class KeyboardOptions {
 
 export function resolveZhScheme(settings: Settings): Layout {
   const current = KeyboardOptions.from(settings);
-  const fallback = isZhLayout(current.layout)
-    ? current.layout
-    : isZhQuanpin(current.language)
-      ? Layout.ZH_QP
-      : Layout.ZH_SP;
+  const fallback = isZhLayout(current.layout) ? current.layout : Layout.ZH_QP;
   return settings.get(keyboardProps.zhScheme, fallback);
 }
 
@@ -212,8 +208,11 @@ export function switchPracticeLanguage(
     .save(next);
 }
 
-export function setZhScheme(settings: Settings, schemeLayout: Layout): Settings {
-  const targetLayout = ZH_SCHEME_LAYOUTS.get(schemeLayout.id, Layout.ZH_SP);
+export function setZhScheme(
+  settings: Settings,
+  schemeLayout: Layout,
+): Settings {
+  const targetLayout = ZH_SCHEME_LAYOUTS.get(schemeLayout.id, Layout.ZH_QP);
   const next = settings.set(keyboardProps.zhScheme, targetLayout);
   const current = KeyboardOptions.from(next);
   if (isZhLanguage(current.language) || isZhLayout(current.layout)) {
