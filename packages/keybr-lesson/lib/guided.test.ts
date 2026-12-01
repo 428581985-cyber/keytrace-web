@@ -20,7 +20,7 @@ import {
   TextType,
 } from "@keybr/result";
 import { Settings } from "@keybr/settings";
-import { Histogram } from "@keybr/textinput";
+import { Histogram, textInputProps } from "@keybr/textinput";
 import { deepEqual, equal, isTrue } from "rich-assert";
 import { fakeKeyStatsMap, printLessonKeys } from "./fakes.ts";
 import { GuidedLesson, stripAlphabeticalTail } from "./guided.ts";
@@ -1887,7 +1887,7 @@ describe("adaptive key weighting and error-aware focus", () => {
         }),
       ]),
     });
-    const stats = makeKeyStatsMap(allLetters, [result]);
+    const stats = makeKeyStatsMap(allLetters, [result, result]);
     const lesson = new GuidedLesson(settings, keyboard, model, wordList);
     const lessonKeys = lesson.update(stats);
     const roleState = lesson.shuangpinRoleState!;
@@ -1912,5 +1912,95 @@ describe("adaptive key weighting and error-aware focus", () => {
         `Expected focused initial 'g' in: ${word}`,
       );
     }
+  });
+
+  it("binds paired fuzzy-pinyin key (en <-> eng) into the same lesson when fuzzy is enabled", () => {
+    const keyboard = loadKeyboard(Layout.ZH_SP);
+    const model = makeFullAlphabetZhModel(keyboard.layout.language);
+    // All initials & finals up to 'f' are unlocked; 'g' (final eng) is weak,
+    // and fuzzy enEng is enabled -> binds 'f' (final en) into the same lesson.
+    const gWords = ["jgdi", "ugsi", "dgji"];
+    const fWords = ["jfdi", "ufsi", "dfji"];
+    const unrelated = ["jidi", "judi", "diji", "siji"];
+    const wordList = [...gWords, ...fWords, ...unrelated];
+    const settings = new Settings()
+      .set(lessonProps.punctuators, 0)
+      .set(lessonProps.idioms, 0)
+      .set(lessonProps.targetSpeed, 150)
+      .set(lessonProps.length, 1)
+      .set(textInputProps.fuzzy.enEng, true);
+
+    const gCp = "g".codePointAt(0)!;
+    const fCp = "f".codePointAt(0)!;
+    const gFinCp = encodeShuangpinSlotCodePoint(gCp, "final");
+    const fFinCp = encodeShuangpinSlotCodePoint(fCp, "final");
+    const allLetters = [
+      ...model.letters,
+      ...model.letters.flatMap((l) => [
+        new Letter(encodeShuangpinSlotCodePoint(l.codePoint, "initial"), 0.01),
+        new Letter(encodeShuangpinSlotCodePoint(l.codePoint, "final"), 0.01),
+      ]),
+    ];
+    const faker = new ResultFaker({ letters: allLetters });
+    const passed = new Set([..."iujdsvyhlzcbxmkfr"]);
+    const result = faker.nextResult({
+      layout: Layout.ZH_SP,
+      textType: TextType.GENERATED,
+      histogram: new Histogram([
+        ...model.letters.flatMap((l) => {
+          const ch = String.fromCodePoint(l.codePoint);
+          const initCp = encodeShuangpinSlotCodePoint(l.codePoint, "initial");
+          const finCp = encodeShuangpinSlotCodePoint(l.codePoint, "final");
+          const entries = [
+            {
+              codePoint: initCp,
+              hitCount: 30,
+              missCount: 0,
+              timeToType: 180,
+            },
+          ];
+          if (l.codePoint === gCp) {
+            entries.push({
+              codePoint: finCp,
+              hitCount: 30,
+              missCount: 6,
+              timeToType: 700,
+            });
+          } else if (l.codePoint === fCp || passed.has(ch)) {
+            entries.push({
+              codePoint: finCp,
+              hitCount: 30,
+              missCount: 0,
+              timeToType: 180,
+            });
+          }
+          return entries;
+        }),
+      ]),
+    });
+    const stats = makeKeyStatsMap(allLetters, [result, result]);
+    const lesson = new GuidedLesson(settings, keyboard, model, wordList);
+    const lessonKeys = lesson.update(stats);
+    const roleState = lesson.shuangpinRoleState!;
+
+    equal(roleState.focusedRole?.slotCodePoint, gFinCp);
+    equal(roleState.focusedRole?.fuzzyPartner?.slotCodePoint, fFinCp);
+    equal(roleState.focusedRole?.fuzzyPartner?.pairLabel, "en ↔ eng");
+
+    const generated = lesson.generate(lessonKeys, LCG(3));
+    const drawn = generated.split(/[ ,.]+/).filter(Boolean);
+    equal(drawn.length > 0, true);
+    equal(
+      drawn.some((w) => gWords.includes(w)),
+      true,
+    );
+    equal(
+      drawn.some((w) => fWords.includes(w)),
+      true,
+    );
+    equal(
+      drawn.every((w) => gWords.includes(w) || fWords.includes(w)),
+      true,
+    );
   });
 });

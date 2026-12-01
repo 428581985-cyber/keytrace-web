@@ -61,15 +61,28 @@ export const Indicators = memo(function Indicators({
       : null;
   const roleBadge =
     focusedRole != null ? (
-      <span
-        className={styles.roleBadge}
-        data-shuangpin-role={focusedRole.role}
-        data-shuangpin-sound={focusedRole.soundLabel}
-      >
-        {locale.startsWith("zh")
-          ? `${focusedRole.role === "initial" ? "声母" : "韵母"} · ${focusedRole.soundLabel}`
-          : `${focusedRole.role === "initial" ? "Init" : "Fin"} · ${focusedRole.soundLabel}`}
-      </span>
+      <>
+        <span
+          className={styles.roleBadge}
+          data-shuangpin-role={focusedRole.role}
+          data-shuangpin-sound={focusedRole.soundLabel}
+        >
+          {locale.startsWith("zh")
+            ? `${focusedRole.role === "initial" ? "声母" : "韵母"} · ${focusedRole.soundLabel}`
+            : `${focusedRole.role === "initial" ? "Init" : "Fin"} · ${focusedRole.soundLabel}`}
+        </span>
+        {focusedRole.fuzzyPartner != null && (
+          <span
+            className={styles.roleBadge}
+            data-shuangpin-fuzzy-partner={focusedRole.fuzzyPartner.key}
+            title={focusedRole.fuzzyPartner.pairLabel}
+          >
+            {isZh
+              ? `模糊音绑定 ↔ ${focusedRole.fuzzyPartner.key.toUpperCase()} (${focusedRole.fuzzyPartner.soundLabel})`
+              : `Fuzzy pair ↔ ${focusedRole.fuzzyPartner.key.toUpperCase()} (${focusedRole.fuzzyPartner.soundLabel})`}
+          </span>
+        )}
+      </>
     ) : null;
 
   type State = Readonly<

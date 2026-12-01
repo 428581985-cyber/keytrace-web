@@ -211,3 +211,78 @@ export function resolveShuangpinCharRole(
     ? "final"
     : null;
 }
+
+export type ShuangpinFuzzyPartner = {
+  readonly asciiCodePoint: CodePoint;
+  readonly role: ZhSpRole;
+  readonly pairLabel: string;
+};
+
+/**
+ * Resolves the paired fuzzy-pinyin key (e.g. `en ↔ eng`, `sh ↔ s`) for a
+ * Shuangpin initial or final slot when that fuzzy rule is enabled.
+ */
+export function getShuangpinFuzzyPartner(
+  schemeId: ZhShuangpinSchemeId,
+  asciiCodePoint: CodePoint,
+  role: ZhSpRole,
+  fuzzy?: FuzzyPinyinSettings,
+): ShuangpinFuzzyPartner | null {
+  if (fuzzy == null) {
+    return null;
+  }
+  const scheme = getShuangpinScheme(schemeId) ?? ZH_SHUANGPIN_SCHEMES["zh-sp"];
+  const pairs: readonly (readonly [boolean, CodePoint, CodePoint, string])[] =
+    role === "initial"
+      ? [
+          [Boolean(fuzzy.zhZ), cpOf(scheme.initials.zh), CP_Z, "zh ↔ z"],
+          [Boolean(fuzzy.chC), cpOf(scheme.initials.ch), CP_C, "ch ↔ c"],
+          [Boolean(fuzzy.shS), cpOf(scheme.initials.sh), CP_S, "sh ↔ s"],
+          [Boolean(fuzzy.lN), CP_L, CP_N, "l ↔ n"],
+        ]
+      : [
+          [
+            Boolean(fuzzy.enEng),
+            cpOf(scheme.finals.en),
+            cpOf(scheme.finals.eng),
+            "en ↔ eng",
+          ],
+          [
+            Boolean(fuzzy.anAng),
+            cpOf(scheme.finals.an),
+            cpOf(scheme.finals.ang),
+            "an ↔ ang",
+          ],
+          [
+            Boolean(fuzzy.inIng),
+            cpOf(scheme.finals.in),
+            cpOf(scheme.finals.ing),
+            "in ↔ ing",
+          ],
+          [
+            Boolean(fuzzy.ianIang),
+            cpOf(scheme.finals.ian),
+            cpOf(scheme.finals.iang),
+            "ian ↔ iang",
+          ],
+          [
+            Boolean(fuzzy.uanUang),
+            cpOf(scheme.finals.uan),
+            cpOf(scheme.finals.uang),
+            "uan ↔ uang",
+          ],
+        ];
+
+  for (const [enabled, first, second, pairLabel] of pairs) {
+    if (!enabled) {
+      continue;
+    }
+    if (asciiCodePoint === first) {
+      return { asciiCodePoint: second, role, pairLabel };
+    }
+    if (asciiCodePoint === second) {
+      return { asciiCodePoint: first, role, pairLabel };
+    }
+  }
+  return null;
+}

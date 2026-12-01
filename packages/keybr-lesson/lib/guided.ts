@@ -22,7 +22,11 @@ import {
   summarizeKeySamples,
 } from "@keybr/result";
 import { type Settings } from "@keybr/settings";
-import { isQuanpinIdiom } from "@keybr/textinput";
+import {
+  getShuangpinFuzzyPartner,
+  isQuanpinIdiom,
+  textInputProps,
+} from "@keybr/textinput";
 import { Dictionary, filterWordList } from "./dictionary.ts";
 import { LessonKey, LessonKeys } from "./key.ts";
 import { Lesson } from "./lesson.ts";
@@ -44,6 +48,15 @@ import { orderZhLetters } from "./zh-curriculum.ts";
 
 export type GuidedLessonOptions = Record<string, never>;
 
+export type ShuangpinFuzzyPartnerFocus = {
+  readonly slotCodePoint: number;
+  readonly asciiCodePoint: number;
+  readonly key: string;
+  readonly role: ZhSpRole;
+  readonly soundLabel: string;
+  readonly pairLabel: string;
+};
+
 export type ShuangpinRoleFocus = {
   readonly slotCodePoint: number;
   readonly asciiCodePoint: number;
@@ -51,6 +64,7 @@ export type ShuangpinRoleFocus = {
   readonly role: ZhSpRole;
   readonly soundLabel: string;
   readonly lessonKey: LessonKey;
+  readonly fuzzyPartner?: ShuangpinFuzzyPartnerFocus | null;
 };
 
 export type ShuangpinRoleState = {
@@ -771,6 +785,47 @@ export class GuidedLesson extends Lesson {
       }
     }
 
+    if (focusedRole != null) {
+      const fuzzy = {
+        enEng: this.settings.get(textInputProps.fuzzy.enEng),
+        anAng: this.settings.get(textInputProps.fuzzy.anAng),
+        inIng: this.settings.get(textInputProps.fuzzy.inIng),
+        ianIang: this.settings.get(textInputProps.fuzzy.ianIang),
+        uanUang: this.settings.get(textInputProps.fuzzy.uanUang),
+        zhZ: this.settings.get(textInputProps.fuzzy.zhZ),
+        chC: this.settings.get(textInputProps.fuzzy.chC),
+        shS: this.settings.get(textInputProps.fuzzy.shS),
+        lN: this.settings.get(textInputProps.fuzzy.lN),
+      };
+      const partner = getShuangpinFuzzyPartner(
+        schemeId,
+        focusedRole.asciiCodePoint,
+        focusedRole.role,
+        fuzzy,
+      );
+      if (partner != null) {
+        const partnerSlotCp = encodeShuangpinSlotCodePoint(
+          partner.asciiCodePoint,
+          partner.role,
+        );
+        const partnerSlot = slotMap.get(partnerSlotCp);
+        const partnerKey = roleLessonKeys.find(partnerSlotCp);
+        if (partnerSlot != null && partnerKey?.isIncluded) {
+          focusedRole = {
+            ...focusedRole,
+            fuzzyPartner: {
+              slotCodePoint: partnerSlotCp,
+              asciiCodePoint: partner.asciiCodePoint,
+              key: partnerSlot.key,
+              role: partner.role,
+              soundLabel: partnerSlot.soundLabel,
+              pairLabel: partner.pairLabel,
+            },
+          };
+        }
+      }
+    }
+
     const roleWeights = hasRoleStats
       ? computeShuangpinRoleWeights(roleLessonKeys)
       : new Map<number, number>();
@@ -778,6 +833,13 @@ export class GuidedLesson extends Lesson {
       const currentW = roleWeights.get(focusedRole.slotCodePoint) ?? 1;
       if (currentW < 4) {
         roleWeights.set(focusedRole.slotCodePoint, 4);
+      }
+      if (focusedRole.fuzzyPartner != null) {
+        const partnerW =
+          roleWeights.get(focusedRole.fuzzyPartner.slotCodePoint) ?? 1;
+        if (partnerW < 3) {
+          roleWeights.set(focusedRole.fuzzyPartner.slotCodePoint, 3);
+        }
       }
     }
     this.#roleWeights = roleWeights;
@@ -963,20 +1025,21 @@ export class GuidedLesson extends Lesson {
         idioms.length > 0 && (idioms.length >= 6 || commons.length === 0);
       const focusedRole = roleState?.focusedRole;
       if (focusedRole != null) {
-        const roleCommons = commons.filter((word) =>
+        const partner = focusedRole.fuzzyPartner;
+        const matchesFocusedOrPartner = (word: string): boolean =>
           wordMatchesShuangpinRole(
             word,
             focusedRole.asciiCodePoint,
             focusedRole.role,
-          ),
-        );
-        const roleIdioms = idioms.filter((word) =>
-          wordMatchesShuangpinRole(
-            word,
-            focusedRole.asciiCodePoint,
-            focusedRole.role,
-          ),
-        );
+          ) ||
+          (partner != null &&
+            wordMatchesShuangpinRole(
+              word,
+              partner.asciiCodePoint,
+              partner.role,
+            ));
+        const roleCommons = commons.filter(matchesFocusedOrPartner);
+        const roleIdioms = idioms.filter(matchesFocusedOrPartner);
         if (roleCommons.length + roleIdioms.length >= 6) {
           if (roleCommons.length > 0) {
             commons = roleCommons;
