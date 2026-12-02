@@ -335,6 +335,8 @@ export class GuidedLesson extends Lesson {
   #keyWeights = new Map<number, number>();
   #roleWeights = new Map<number, number>();
   #shuangpinRoleState: ShuangpinRoleState | null = null;
+  #stickyFocusCodePoint: number | null = null;
+  #stickyRoleSlotCodePoint: number | null = null;
   #recentZhWords: string[] = [];
   #recentEnWords: string[] = [];
 
@@ -379,8 +381,9 @@ export class GuidedLesson extends Lesson {
 
   override update(
     keyStatsMap: KeyStatsMap,
-    _options?: { readonly persistFocus?: boolean },
+    options?: { readonly persistFocus?: boolean },
   ) {
+    const persistFocus = options?.persistFocus ?? true;
     const isZh = isZhLanguage(this.model.language);
     const recoverKeys = this.settings.get(lessonProps.guided.recoverKeys);
 
@@ -411,6 +414,7 @@ export class GuidedLesson extends Lesson {
       this.#updateShuangpinRoleState(keyStatsMap, lessonKeys, letters, target, {
         recoverKeys,
         alphabetSize,
+        persistFocus,
       })
     ) {
       this.#updateKeyWeights(lessonKeys);
@@ -458,8 +462,20 @@ export class GuidedLesson extends Lesson {
             (keyFrictions.get(a.letter.codePoint) ?? 0) ||
           confidenceOf(a) - confidenceOf(b),
       );
-    if (weakestKeys.length > 0) {
-      lessonKeys.focus(weakestKeys[0].letter);
+    const stickyKey =
+      persistFocus && this.#stickyFocusCodePoint != null
+        ? (weakestKeys.find(
+            (k) => k.letter.codePoint === this.#stickyFocusCodePoint,
+          ) ?? null)
+        : null;
+    const nextFocusKey = stickyKey ?? weakestKeys[0] ?? null;
+    if (nextFocusKey != null) {
+      lessonKeys.focus(nextFocusKey.letter);
+      if (persistFocus) {
+        this.#stickyFocusCodePoint = nextFocusKey.letter.codePoint;
+      }
+    } else if (persistFocus) {
+      this.#stickyFocusCodePoint = null;
     }
 
     // 这一步只算权重，不改纳入/聚焦逻辑；权重只影响后面抽词时哪些词更容易出现。
@@ -476,9 +492,11 @@ export class GuidedLesson extends Lesson {
     {
       recoverKeys,
       alphabetSize,
+      persistFocus,
     }: {
       readonly recoverKeys: boolean;
       readonly alphabetSize: number;
+      readonly persistFocus: boolean;
     },
   ): boolean {
     const schemeId = this.keyboard.layout.id;
@@ -595,8 +613,20 @@ export class GuidedLesson extends Lesson {
               (physFrictions.get(a.letter.codePoint) ?? 0) ||
             physConfidenceOf(a) - physConfidenceOf(b),
         );
-      if (weakestPhys.length > 0) {
-        lessonKeys.focus(weakestPhys[0].letter);
+      const stickyPhys =
+        persistFocus && this.#stickyFocusCodePoint != null
+          ? (weakestPhys.find(
+              (k) => k.letter.codePoint === this.#stickyFocusCodePoint,
+            ) ?? null)
+          : null;
+      const nextPhys = stickyPhys ?? weakestPhys[0] ?? null;
+      if (nextPhys != null) {
+        lessonKeys.focus(nextPhys.letter);
+        if (persistFocus) {
+          this.#stickyFocusCodePoint = nextPhys.letter.codePoint;
+        }
+      } else if (persistFocus) {
+        this.#stickyFocusCodePoint = null;
       }
 
       for (const slotKey of roleLessonKeys) {
@@ -719,8 +749,20 @@ export class GuidedLesson extends Lesson {
             (roleMetrics.get(a.letter.codePoint)?.friction ?? 0) ||
           roleConfidenceOf(a) - roleConfidenceOf(b),
       );
-    if (weakestRoles.length > 0) {
-      focusedRole = toFocus(weakestRoles[0].letter.codePoint);
+    const stickyRoleKey =
+      persistFocus && this.#stickyRoleSlotCodePoint != null
+        ? (weakestRoles.find(
+            (k) => k.letter.codePoint === this.#stickyRoleSlotCodePoint,
+          ) ?? null)
+        : null;
+    const nextFocusRoleKey = stickyRoleKey ?? weakestRoles[0] ?? null;
+    if (nextFocusRoleKey != null) {
+      focusedRole = toFocus(nextFocusRoleKey.letter.codePoint);
+      if (persistFocus) {
+        this.#stickyRoleSlotCodePoint = nextFocusRoleKey.letter.codePoint;
+      }
+    } else if (persistFocus) {
+      this.#stickyRoleSlotCodePoint = null;
     }
 
     if (focusedRole != null) {

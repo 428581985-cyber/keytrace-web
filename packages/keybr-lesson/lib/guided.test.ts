@@ -2010,4 +2010,111 @@ describe("adaptive key weighting and error-aware focus", () => {
       true,
     );
   });
+
+  it("keeps physical focus sticky until current key reaches target confidence (>= 1)", () => {
+    const settings = new Settings();
+    const keyboard = loadKeyboard(Layout.EN_US);
+    const model = new FakePhoneticModel([
+      "uno",
+      "due",
+      "tre",
+      "qua",
+      "cin",
+      "sei",
+    ]);
+    const lesson = new GuidedLesson(settings, keyboard, model, []);
+    const letters = lesson.letters;
+    const uCp = "e".codePointAt(0)!;
+    const nCp = "a".codePointAt(0)!;
+
+    const makeStats = (uConf: number, nConf: number) =>
+      fakeKeyStatsMap(
+        settings,
+        letters.map((l) => {
+          const c =
+            l.codePoint === uCp ? uConf : l.codePoint === nCp ? nConf : 0.8;
+          return [l, c, c];
+        }),
+      );
+
+    // Round 1: 'u' is weakest (confidence 0.3 vs 0.6) -> focuses 'u'
+    equal(
+      lesson.update(makeStats(0.3, 0.6)).findFocusedKey()?.letter.codePoint,
+      uCp,
+    );
+
+    // Round 2: 'u' improves slightly (0.7, still < 1.0), 'n' drops to 0.2 -> MUST stay on 'u'
+    equal(
+      lesson.update(makeStats(0.7, 0.2)).findFocusedKey()?.letter.codePoint,
+      uCp,
+    );
+
+    // Round 3: 'u' reaches target confidence (1.0) -> now switches to 'n'
+    equal(
+      lesson.update(makeStats(1.0, 0.2)).findFocusedKey()?.letter.codePoint,
+      nCp,
+    );
+  });
+
+  it("keeps Shuangpin role focus sticky until current role reaches target confidence (>= 1)", () => {
+    const keyboard = loadKeyboard(Layout.ZH_SP);
+    const settings = new Settings();
+    const model = makeFullAlphabetZhModel(keyboard.layout.language);
+    const allLetters = [...model.letters];
+    const wordList = ["di", "du", "gi", "gu", "si", "su", "ji", "ju"];
+    const faker = new ResultFaker({ letters: allLetters });
+
+    const dCp = "d".codePointAt(0)!;
+    const gCp = "g".codePointAt(0)!;
+    const dInitCp = encodeShuangpinSlotCodePoint(dCp, "initial");
+    const gInitCp = encodeShuangpinSlotCodePoint(gCp, "initial");
+
+    const buildStats = (dTime: number, gTime: number) => {
+      const result = faker.nextResult({
+        layout: Layout.ZH_SP,
+        textType: TextType.GENERATED,
+        histogram: new Histogram([
+          ...allLetters.flatMap((l) => {
+            const ch = String.fromCodePoint(l.codePoint);
+            if (!"iujdgs".includes(ch)) {
+              return [];
+            }
+            const initCp = encodeShuangpinSlotCodePoint(l.codePoint, "initial");
+            const finCp = encodeShuangpinSlotCodePoint(l.codePoint, "final");
+            const initTime =
+              l.codePoint === dCp ? dTime : l.codePoint === gCp ? gTime : 180;
+            return [
+              {
+                codePoint: initCp,
+                hitCount: 30,
+                missCount: 0,
+                timeToType: initTime,
+              },
+              {
+                codePoint: finCp,
+                hitCount: 30,
+                missCount: 0,
+                timeToType: 180,
+              },
+            ];
+          }),
+        ]),
+      });
+      return makeKeyStatsMap(allLetters, [result, result]);
+    };
+
+    const lesson = new GuidedLesson(settings, keyboard, model, wordList);
+
+    // Round 1: initial 'd' is weakest -> focuses initial 'd'
+    lesson.update(buildStats(700, 480));
+    equal(lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, dInitCp);
+
+    // Round 2: initial 'd' improves slightly (still < target), initial 'g' is slower -> MUST stay on initial 'd'
+    lesson.update(buildStats(480, 750));
+    equal(lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, dInitCp);
+
+    // Round 3: initial 'd' passes target (180ms) -> switches to initial 'g'
+    lesson.update(buildStats(180, 750));
+    equal(lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, gInitCp);
+  });
 });
