@@ -463,7 +463,7 @@ export class GuidedLesson extends Lesson {
           confidenceOf(a) - confidenceOf(b),
       );
     const stickyKey =
-      persistFocus && this.#stickyFocusCodePoint != null
+      this.#stickyFocusCodePoint != null
         ? (weakestKeys.find(
             (k) => k.letter.codePoint === this.#stickyFocusCodePoint,
           ) ?? null)
@@ -614,7 +614,7 @@ export class GuidedLesson extends Lesson {
             physConfidenceOf(a) - physConfidenceOf(b),
         );
       const stickyPhys =
-        persistFocus && this.#stickyFocusCodePoint != null
+        this.#stickyFocusCodePoint != null
           ? (weakestPhys.find(
               (k) => k.letter.codePoint === this.#stickyFocusCodePoint,
             ) ?? null)
@@ -750,7 +750,7 @@ export class GuidedLesson extends Lesson {
           roleConfidenceOf(a) - roleConfidenceOf(b),
       );
     const stickyRoleKey =
-      persistFocus && this.#stickyRoleSlotCodePoint != null
+      this.#stickyRoleSlotCodePoint != null
         ? (weakestRoles.find(
             (k) => k.letter.codePoint === this.#stickyRoleSlotCodePoint,
           ) ?? null)
