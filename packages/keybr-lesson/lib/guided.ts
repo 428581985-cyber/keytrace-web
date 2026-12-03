@@ -212,6 +212,30 @@ function unlockLessonKeysTrack(
   }
 }
 
+/**
+ * 与原版 keybr 对齐的焦点键排序：
+ * 1) 刚解锁/尚未练习过（无样本，timeToType == null）的键/音素永远最先练；
+ * 2) 其次按 confidenceOf 升序（离目标速度最远优先）；
+ * 3) 置信度接近（差值 < 0.05，如同速下比错误率）时由经验贝叶斯摩擦分打破平局。
+ */
+function compareFocusPriority(
+  a: LessonKey,
+  b: LessonKey,
+  confidenceOf: (key: LessonKey) => number,
+  frictionOf: (key: LessonKey) => number,
+): number {
+  const aUnpracticed = a.timeToType == null ? 0 : 1;
+  const bUnpracticed = b.timeToType == null ? 0 : 1;
+  if (aUnpracticed !== bUnpracticed) {
+    return aUnpracticed - bUnpracticed;
+  }
+  const confDiff = confidenceOf(a) - confidenceOf(b);
+  if (Math.abs(confDiff) >= 0.05) {
+    return confDiff;
+  }
+  return frictionOf(b) - frictionOf(a) || confDiff;
+}
+
 /** 按权重抽样；权重和非法时退回均匀抽样 */
 function sampleWeighted<T>(
   items: readonly T[],
@@ -446,7 +470,7 @@ export class GuidedLesson extends Lesson {
       keyFrictions.set(
         key.letter.codePoint,
         computeKeyFrictionScore({
-          confidence: key.confidence,
+          confidence: confidenceOf(key),
           relativeSlowness,
           errorRate: summary.errorRate,
           totalHits: summary.totalHits,
@@ -456,11 +480,13 @@ export class GuidedLesson extends Lesson {
 
     const weakestKeys = includedKeys
       .filter((key) => !isKeyPassed(key))
-      .sort(
-        (a, b) =>
-          (keyFrictions.get(b.letter.codePoint) ?? 0) -
-            (keyFrictions.get(a.letter.codePoint) ?? 0) ||
-          confidenceOf(a) - confidenceOf(b),
+      .sort((a, b) =>
+        compareFocusPriority(
+          a,
+          b,
+          confidenceOf,
+          (k) => keyFrictions.get(k.letter.codePoint) ?? 0,
+        ),
       );
     const stickyKey =
       this.#stickyFocusCodePoint != null
@@ -598,7 +624,7 @@ export class GuidedLesson extends Lesson {
         physFrictions.set(
           key.letter.codePoint,
           computeKeyFrictionScore({
-            confidence: key.confidence,
+            confidence: physConfidenceOf(key),
             relativeSlowness: rel,
             errorRate: s.errorRate,
             totalHits: s.totalHits,
@@ -607,11 +633,13 @@ export class GuidedLesson extends Lesson {
       }
       const weakestPhys = includedPhys
         .filter((k) => !isPhysPassed(k))
-        .sort(
-          (a, b) =>
-            (physFrictions.get(b.letter.codePoint) ?? 0) -
-              (physFrictions.get(a.letter.codePoint) ?? 0) ||
-            physConfidenceOf(a) - physConfidenceOf(b),
+        .sort((a, b) =>
+          compareFocusPriority(
+            a,
+            b,
+            physConfidenceOf,
+            (k) => physFrictions.get(k.letter.codePoint) ?? 0,
+          ),
         );
       const stickyPhys =
         this.#stickyFocusCodePoint != null
@@ -675,12 +703,27 @@ export class GuidedLesson extends Lesson {
       isKeyPassed: isRolePassed,
     });
 
-    // 按课程顺序收集已解锁角色键，确保无样本初始状态优先聚焦首个课程键
+    // 按课程顺序交替收集已解锁声母/韵母角色键（init[0], fin[0], init[1], fin[1], ...），
+    // 确保同阶段未练音素均衡推进，且无样本初始状态仍优先聚焦首个声母课程键。
     const includedRoleKeys: LessonKey[] = [];
-    for (const slot of [...orderedInitialSlots, ...orderedFinalSlots]) {
-      const current = roleLessonKeys.find(slot.letter.codePoint);
-      if (current?.isIncluded) {
-        includedRoleKeys.push(current);
+    const maxTrackLen = Math.max(
+      orderedInitialSlots.length,
+      orderedFinalSlots.length,
+    );
+    for (let i = 0; i < maxTrackLen; i++) {
+      const initSlot = orderedInitialSlots[i];
+      if (initSlot != null) {
+        const current = roleLessonKeys.find(initSlot.letter.codePoint);
+        if (current?.isIncluded) {
+          includedRoleKeys.push(current);
+        }
+      }
+      const finSlot = orderedFinalSlots[i];
+      if (finSlot != null) {
+        const current = roleLessonKeys.find(finSlot.letter.codePoint);
+        if (current?.isIncluded) {
+          includedRoleKeys.push(current);
+        }
       }
     }
     const initialTimes: number[] = [];
@@ -714,7 +757,7 @@ export class GuidedLesson extends Lesson {
           : 1;
       const summary = getRoleSummary(key);
       const friction = computeKeyFrictionScore({
-        confidence: key.confidence,
+        confidence: roleConfidenceOf(key),
         relativeSlowness,
         errorRate: summary.errorRate,
         totalHits: summary.totalHits,
@@ -743,11 +786,13 @@ export class GuidedLesson extends Lesson {
     let focusedRole: ShuangpinRoleFocus | null = null;
     const weakestRoles = includedRoleKeys
       .filter((k) => !isRolePassed(k))
-      .sort(
-        (a, b) =>
-          (roleMetrics.get(b.letter.codePoint)?.friction ?? 0) -
-            (roleMetrics.get(a.letter.codePoint)?.friction ?? 0) ||
-          roleConfidenceOf(a) - roleConfidenceOf(b),
+      .sort((a, b) =>
+        compareFocusPriority(
+          a,
+          b,
+          roleConfidenceOf,
+          (k) => roleMetrics.get(k.letter.codePoint)?.friction ?? 0,
+        ),
       );
     const stickyRoleKey =
       this.#stickyRoleSlotCodePoint != null
@@ -1042,8 +1087,6 @@ export class GuidedLesson extends Lesson {
           idioms = this.idioms.find(filter, true);
         }
       }
-      const allowIdioms =
-        idioms.length > 0 && (idioms.length >= 6 || commons.length === 0);
       const focusedRole = roleState?.focusedRole;
       if (focusedRole != null) {
         const partner = focusedRole.fuzzyPartner;
@@ -1061,13 +1104,9 @@ export class GuidedLesson extends Lesson {
             ));
         const roleCommons = commons.filter(matchesFocusedOrPartner);
         const roleIdioms = idioms.filter(matchesFocusedOrPartner);
-        if (roleCommons.length + roleIdioms.length >= 6) {
-          if (roleCommons.length > 0) {
-            commons = roleCommons;
-          }
-          if (roleIdioms.length > 0) {
-            idioms = roleIdioms;
-          }
+        if (roleCommons.length > 0 || roleIdioms.length > 0) {
+          commons = roleCommons;
+          idioms = roleIdioms;
         }
       } else if (filter.focusedCodePoint != null) {
         const focusCp = filter.focusedCodePoint;
@@ -1083,6 +1122,8 @@ export class GuidedLesson extends Lesson {
         }
       }
       // 渐进解锁初期成语池极小时（< 6 条）避免反复复读个别成语，等成语池充足后再按比例混入。
+      const allowIdioms =
+        idioms.length > 0 && (idioms.length >= 6 || commons.length === 0);
       const ratio = this.settings.get(lessonProps.idioms);
       // 权重进来时算一次，之后每次抽词只做采样，不重复遍历词表
       const commonsWeights = this.#weightsFor(commons);

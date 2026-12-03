@@ -1258,7 +1258,7 @@ describe("progressive Chinese curriculum", () => {
     );
 
     const sixIdioms = [
-      "gssijiuu",
+      "igsujiuu",
       "ugijdjui",
       "iguiuiji",
       "ijugjiiu",
@@ -1845,7 +1845,9 @@ describe("adaptive key weighting and error-aware focus", () => {
       .set(lessonProps.length, 1);
 
     const gCp = "g".codePointAt(0)!;
+    const hCp = "h".codePointAt(0)!;
     const gInitCp = encodeShuangpinSlotCodePoint(gCp, "initial");
+    const hFinCp = encodeShuangpinSlotCodePoint(hCp, "final");
     const allLetters = [
       ...model.letters,
       ...model.letters.flatMap((l) => [
@@ -1854,46 +1856,49 @@ describe("adaptive key weighting and error-aware focus", () => {
       ]),
     ];
     const faker = new ResultFaker({ letters: allLetters });
-    // First 8 finals (i,u,j,d,g,s,v,y) pass cleanly -> final track unlocks 9th ('h').
-    // Initial 'g' is slow (700ms) & high-error -> initial track stops at 6 ('iujdgs') and focuses initial 'g'.
+    // First 8 finals (i,u,j,d,g,s,v,y) pass cleanly -> final track unlocks 9th ('h', unpracticed).
+    // Initial 'g' is slow (700ms) -> initial track stops at 6 ('iujdgs').
+    // Like classic keybr, newly unlocked unpracticed final 'h' is focused FIRST ahead of practiced initial 'g'.
     const passedFinals = new Set([..."iujdgsvy"]);
     const passedInitials = new Set([..."iujds"]);
-    const result = faker.nextResult({
-      layout: Layout.ZH_SP,
-      textType: TextType.GENERATED,
-      histogram: new Histogram([
-        ...model.letters.flatMap((l) => {
-          const ch = String.fromCodePoint(l.codePoint);
-          const initCp = encodeShuangpinSlotCodePoint(l.codePoint, "initial");
-          const finCp = encodeShuangpinSlotCodePoint(l.codePoint, "final");
-          const entries = [];
-          if (l.codePoint === gCp) {
-            entries.push({
-              codePoint: initCp,
-              hitCount: 30,
-              missCount: 6,
-              timeToType: 700,
-            });
-          } else if (passedInitials.has(ch)) {
-            entries.push({
-              codePoint: initCp,
-              hitCount: 30,
-              missCount: 0,
-              timeToType: 180,
-            });
-          }
-          if (passedFinals.has(ch)) {
-            entries.push({
-              codePoint: finCp,
-              hitCount: 30,
-              missCount: 0,
-              timeToType: 180,
-            });
-          }
-          return entries;
-        }),
-      ]),
-    });
+    const makeTrackResult = (hFinalPassed: boolean) =>
+      faker.nextResult({
+        layout: Layout.ZH_SP,
+        textType: TextType.GENERATED,
+        histogram: new Histogram([
+          ...model.letters.flatMap((l) => {
+            const ch = String.fromCodePoint(l.codePoint);
+            const initCp = encodeShuangpinSlotCodePoint(l.codePoint, "initial");
+            const finCp = encodeShuangpinSlotCodePoint(l.codePoint, "final");
+            const entries = [];
+            if (l.codePoint === gCp) {
+              entries.push({
+                codePoint: initCp,
+                hitCount: 30,
+                missCount: 6,
+                timeToType: 700,
+              });
+            } else if (passedInitials.has(ch)) {
+              entries.push({
+                codePoint: initCp,
+                hitCount: 30,
+                missCount: 0,
+                timeToType: 180,
+              });
+            }
+            if (passedFinals.has(ch) || (hFinalPassed && l.codePoint === hCp)) {
+              entries.push({
+                codePoint: finCp,
+                hitCount: 30,
+                missCount: 0,
+                timeToType: 180,
+              });
+            }
+            return entries;
+          }),
+        ]),
+      });
+    const result = makeTrackResult(false);
     const stats = makeKeyStatsMap(allLetters, [result, result]);
     const lesson = new GuidedLesson(settings, keyboard, model, wordList);
     const lessonKeys = lesson.update(stats);
@@ -1901,8 +1906,8 @@ describe("adaptive key weighting and error-aware focus", () => {
 
     equal(roleState.initialLessonKeys.findIncludedKeys().length, 6);
     equal(roleState.finalLessonKeys.findIncludedKeys().length, 9);
-    equal(roleState.focusedRole?.slotCodePoint, gInitCp);
-    equal(roleState.focusedRole?.role, "initial");
+    equal(roleState.focusedRole?.slotCodePoint, hFinCp);
+    equal(roleState.focusedRole?.role, "final");
 
     const generated = lesson.generate(lessonKeys, LCG(5));
     const drawn = generated.split(/[ ,.]+/).filter(Boolean);
@@ -1914,11 +1919,73 @@ describe("adaptive key weighting and error-aware focus", () => {
         `Unexpected blocked word: ${word}`,
       );
       equal(
-        word.includes("g"),
+        word.includes("h"),
         true,
-        `Expected focused initial 'g' in: ${word}`,
+        `Expected newly unlocked final 'h' in: ${word}`,
       );
     }
+
+    // Once newly unlocked final 'h' passes (and unlocks 10th final 'l'), if final 'l' also passes,
+    // focus falls back to the slow initial 'g'.
+    const passedResult = makeTrackResult(true);
+    const afterHLesson = new GuidedLesson(
+      settings.set(lessonProps.guided.alphabetSize, 0),
+      keyboard,
+      model,
+      wordList,
+    );
+    const afterHStats = makeKeyStatsMap(allLetters, [
+      passedResult,
+      passedResult,
+    ]);
+    afterHLesson.update(afterHStats);
+    // Final 'l' is now newly unlocked (10th) -> focused ahead of initial 'g'.
+    const lFinCp = encodeShuangpinSlotCodePoint("l".codePointAt(0)!, "final");
+    equal(afterHLesson.shuangpinRoleState?.focusedRole?.slotCodePoint, lFinCp);
+    equal(
+      afterHLesson.shuangpinRoleState?.initialLessonKeys.findIncludedKeys()
+        .length,
+      6,
+    );
+    equal(
+      afterHLesson.shuangpinRoleState?.finalLessonKeys.findIncludedKeys()
+        .length,
+      10,
+    );
+    // And when initial 'g' is the only unpassed role (no unpracticed final unlocked), it focuses initial 'g'.
+    const onlySlowGStats = makeKeyStatsMap(allLetters, [
+      faker.nextResult({
+        layout: Layout.ZH_SP,
+        textType: TextType.GENERATED,
+        histogram: new Histogram([
+          ...model.letters.flatMap((l) => {
+            const ch = String.fromCodePoint(l.codePoint);
+            if (!"iujdgs".includes(ch)) {
+              return [];
+            }
+            const initCp = encodeShuangpinSlotCodePoint(l.codePoint, "initial");
+            const finCp = encodeShuangpinSlotCodePoint(l.codePoint, "final");
+            return [
+              {
+                codePoint: initCp,
+                hitCount: 30,
+                missCount: l.codePoint === gCp ? 6 : 0,
+                timeToType: l.codePoint === gCp ? 700 : 180,
+              },
+              {
+                codePoint: finCp,
+                hitCount: 30,
+                missCount: 0,
+                timeToType: l.codePoint === gCp ? 600 : 180,
+              },
+            ];
+          }),
+        ]),
+      }),
+    ]);
+    const slowGLesson = new GuidedLesson(settings, keyboard, model, wordList);
+    slowGLesson.update(onlySlowGStats);
+    equal(slowGLesson.shuangpinRoleState?.focusedRole?.slotCodePoint, gInitCp);
   });
 
   it("binds paired fuzzy-pinyin key (en <-> eng) into the same lesson when fuzzy is enabled", () => {
@@ -2083,6 +2150,8 @@ describe("adaptive key weighting and error-aware focus", () => {
             const finCp = encodeShuangpinSlotCodePoint(l.codePoint, "final");
             const initTime =
               l.codePoint === dCp ? dTime : l.codePoint === gCp ? gTime : 180;
+            // 保留韵母 's' 未达标（600ms < zhTarget 480ms），避免韵母轨道提前解锁新音素 'v' 抢占本用例的粘性锁验证
+            const finTime = ch === "s" ? 600 : 180;
             return [
               {
                 codePoint: initCp,
@@ -2094,7 +2163,7 @@ describe("adaptive key weighting and error-aware focus", () => {
                 codePoint: finCp,
                 hitCount: 30,
                 missCount: 0,
-                timeToType: 180,
+                timeToType: finTime,
               },
             ];
           }),
@@ -2116,5 +2185,148 @@ describe("adaptive key weighting and error-aware focus", () => {
     // Round 3: initial 'd' passes target (180ms) -> switches to initial 'g'
     lesson.update(buildStats(180, 750));
     equal(lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, gInitCp);
+  });
+
+  it("keeps strict Shuangpin focus even with < 6 matching words and zero idioms", () => {
+    const keyboard = loadKeyboard(Layout.ZH_SP);
+    const model = makeFullAlphabetZhModel(keyboard.layout.language);
+    // Only 2 common words match newly unlocked final 'h'; 0 idioms match 'h';
+    // >= 6 unrelated 8-letter idioms exist on unlocked {i,u,j,d,g,s}.
+    const focusCommons = ["ghdi", "ugsh"];
+    const unrelatedCommons = ["jiig", "djsj", "gsji", "dugu"];
+    const unrelatedIdioms = [
+      "jiduijug",
+      "ugsidjgi",
+      "gsjidugu",
+      "diugsjij",
+      "sujigddu",
+      "igudjsgi",
+    ];
+    const wordList = [...focusCommons, ...unrelatedCommons, ...unrelatedIdioms];
+    const settings = new Settings()
+      .set(lessonProps.punctuators, 0)
+      .set(lessonProps.idioms, 1)
+      .set(lessonProps.targetSpeed, 150)
+      .set(lessonProps.length, 1);
+
+    const hCp = "h".codePointAt(0)!;
+    const hFinCp = encodeShuangpinSlotCodePoint(hCp, "final");
+    const allLetters = [
+      ...model.letters,
+      ...model.letters.flatMap((l) => [
+        new Letter(encodeShuangpinSlotCodePoint(l.codePoint, "initial"), 0.01),
+        new Letter(encodeShuangpinSlotCodePoint(l.codePoint, "final"), 0.01),
+      ]),
+    ];
+    const faker = new ResultFaker({ letters: allLetters });
+    const passedFinals = new Set([..."iujdgsvy"]);
+    const passedInitials = new Set([..."iujds"]);
+    const result = faker.nextResult({
+      layout: Layout.ZH_SP,
+      textType: TextType.GENERATED,
+      histogram: new Histogram([
+        ...model.letters.flatMap((l) => {
+          const ch = String.fromCodePoint(l.codePoint);
+          const initCp = encodeShuangpinSlotCodePoint(l.codePoint, "initial");
+          const finCp = encodeShuangpinSlotCodePoint(l.codePoint, "final");
+          const entries = [];
+          if (ch === "g") {
+            entries.push({
+              codePoint: initCp,
+              hitCount: 30,
+              missCount: 2,
+              timeToType: 700,
+            });
+          } else if (passedInitials.has(ch)) {
+            entries.push({
+              codePoint: initCp,
+              hitCount: 30,
+              missCount: 0,
+              timeToType: 180,
+            });
+          }
+          if (passedFinals.has(ch)) {
+            entries.push({
+              codePoint: finCp,
+              hitCount: 30,
+              missCount: 0,
+              timeToType: 180,
+            });
+          }
+          return entries;
+        }),
+      ]),
+    });
+    const stats = makeKeyStatsMap(allLetters, [result, result]);
+    const lesson = new GuidedLesson(settings, keyboard, model, wordList);
+    const lessonKeys = lesson.update(stats);
+
+    equal(lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, hFinCp);
+    const generated = lesson.generate(lessonKeys, LCG(7));
+    const drawn = generated.split(/[ ,.]+/).filter(Boolean);
+    equal(drawn.length > 0, true);
+    for (const word of drawn) {
+      equal(
+        focusCommons.includes(word),
+        true,
+        `Expected only focused final 'h' words (no unrelated idiom leak), got: ${word}`,
+      );
+    }
+  });
+
+  it("prioritizes Stage-1 unpracticed final over Stage-2 unpracticed initial in interleaved order", () => {
+    const keyboard = loadKeyboard(Layout.ZH_SP);
+    const model = makeFullAlphabetZhModel(keyboard.layout.language);
+    const settings = new Settings().set(lessonProps.targetSpeed, 150);
+    const allLetters = [
+      ...model.letters,
+      ...model.letters.flatMap((l) => [
+        new Letter(encodeShuangpinSlotCodePoint(l.codePoint, "initial"), 0.01),
+        new Letter(encodeShuangpinSlotCodePoint(l.codePoint, "final"), 0.01),
+      ]),
+    ];
+    const faker = new ResultFaker({ letters: allLetters });
+    // Stage-1 initials (i,u,j,d,g,s) all pass -> unlocks 7th initial 'v' (index 6, unpracticed).
+    // Stage-1 finals (i,u,j,d,g) pass, while Stage-1 final 's' (index 5) is still unpracticed.
+    const passedInitials = new Set([..."iujdgs"]);
+    const passedFinals = new Set([..."iujdg"]);
+    const result = faker.nextResult({
+      layout: Layout.ZH_SP,
+      textType: TextType.GENERATED,
+      histogram: new Histogram([
+        ...model.letters.flatMap((l) => {
+          const ch = String.fromCodePoint(l.codePoint);
+          const initCp = encodeShuangpinSlotCodePoint(l.codePoint, "initial");
+          const finCp = encodeShuangpinSlotCodePoint(l.codePoint, "final");
+          const entries = [];
+          if (passedInitials.has(ch)) {
+            entries.push({
+              codePoint: initCp,
+              hitCount: 30,
+              missCount: 0,
+              timeToType: 180,
+            });
+          }
+          if (passedFinals.has(ch)) {
+            entries.push({
+              codePoint: finCp,
+              hitCount: 30,
+              missCount: 0,
+              timeToType: 180,
+            });
+          }
+          return entries;
+        }),
+      ]),
+    });
+    const stats = makeKeyStatsMap(allLetters, [result, result]);
+    const lesson = new GuidedLesson(settings, keyboard, model, [
+      "jisu",
+      "jisi",
+    ]);
+    lesson.update(stats);
+
+    const sFinCp = encodeShuangpinSlotCodePoint("s".codePointAt(0)!, "final");
+    equal(lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, sFinCp);
   });
 });
