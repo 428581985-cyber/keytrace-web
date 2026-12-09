@@ -553,10 +553,6 @@ export class GuidedLesson extends Lesson {
       }
       return cached;
     };
-    const roleConfidenceOf = (key: LessonKey): number =>
-      recoverKeys ? (key.confidence ?? 0) : (key.bestConfidence ?? 0);
-    const isRolePassed = (key: LessonKey): boolean =>
-      roleConfidenceOf(key) >= 1;
 
     const orderedInitialSlots: LessonKey[] = [];
     const orderedFinalSlots: LessonKey[] = [];
@@ -691,21 +687,17 @@ export class GuidedLesson extends Lesson {
       return true;
     }
 
-    // 声母与韵母各自独立渐进解锁
-    unlockLessonKeysTrack(orderedInitialSlots, roleLessonKeys, {
-      alphabetSize,
-      isZh: true,
-      isKeyPassed: isRolePassed,
-    });
-    unlockLessonKeysTrack(orderedFinalSlots, roleLessonKeys, {
-      alphabetSize,
-      isZh: true,
-      isKeyPassed: isRolePassed,
-    });
+    const hasReliableEverPassed = (key: LessonKey): boolean => {
+      if ((key.bestConfidence ?? 0) < 1) {
+        return false;
+      }
+      const summary = getRoleSummary(key);
+      return key.samples.length >= 2 || summary.totalHits >= 2;
+    };
 
-    // 按课程顺序交替收集已解锁声母/韵母角色键（init[0], fin[0], init[1], fin[1], ...），
-    // 确保同阶段未练音素均衡推进，且无样本初始状态仍优先聚焦首个声母课程键。
-    const includedRoleKeys: LessonKey[] = [];
+    // 按课程顺序交替排列全部声母/韵母槽位（init[0], fin[0], init[1], fin[1], ...），
+    // 作为同速/无样本时的稳定排序基准。
+    const allOrderedSlots: LessonKey[] = [];
     const maxTrackLen = Math.max(
       orderedInitialSlots.length,
       orderedFinalSlots.length,
@@ -713,17 +705,112 @@ export class GuidedLesson extends Lesson {
     for (let i = 0; i < maxTrackLen; i++) {
       const initSlot = orderedInitialSlots[i];
       if (initSlot != null) {
-        const current = roleLessonKeys.find(initSlot.letter.codePoint);
-        if (current?.isIncluded) {
-          includedRoleKeys.push(current);
-        }
+        allOrderedSlots.push(initSlot);
       }
       const finSlot = orderedFinalSlots[i];
       if (finSlot != null) {
-        const current = roleLessonKeys.find(finSlot.letter.codePoint);
-        if (current?.isIncluded) {
-          includedRoleKeys.push(current);
+        allOrderedSlots.push(finSlot);
+      }
+    }
+
+    // 1) 超过目标速度（含日常 KeyTrace 与网页练习汇总）的音素直接永久解锁，后续变慢也不回退。
+    for (const slot of allOrderedSlots) {
+      if (hasReliableEverPassed(slot)) {
+        roleLessonKeys.include(slot.letter);
+      }
+    }
+
+    // 2) 每条轨道至少保底 minSize=6 键（避免初学零样本时词池为空），并尊重 alphabetSize 手动解锁滑块。
+    const fillTrackFloor = (track: readonly LessonKey[]): void => {
+      const minSize = Math.min(6, track.length);
+      const maxSize =
+        minSize + Math.round((track.length - minSize) * alphabetSize);
+      let includedCount = 0;
+      for (const k of track) {
+        if (roleLessonKeys.find(k.letter.codePoint)?.isIncluded) {
+          includedCount += 1;
         }
+      }
+      for (const k of track) {
+        if (includedCount >= maxSize) {
+          break;
+        }
+        const current = roleLessonKeys.find(k.letter.codePoint);
+        if (current?.isIncluded) {
+          continue;
+        }
+        if (includedCount < minSize) {
+          roleLessonKeys.include(k.letter);
+        } else {
+          roleLessonKeys.force(k.letter);
+        }
+        includedCount += 1;
+      }
+    };
+    fillTrackFloor(orderedInitialSlots);
+    fillTrackFloor(orderedFinalSlots);
+
+    const compareSlowestFirst = (a: LessonKey, b: LessonKey): number => {
+      const aMeasured = a.timeToType != null && a.timeToType > 0;
+      const bMeasured = b.timeToType != null && b.timeToType > 0;
+      if (aMeasured !== bMeasured) {
+        return aMeasured ? -1 : 1;
+      }
+      if (aMeasured && bMeasured) {
+        const diff = b.timeToType! - a.timeToType!;
+        if (diff !== 0) {
+          return diff;
+        }
+      }
+      return 0;
+    };
+
+    // 3) 未超过目标速度（从未达标）的音素中，挑最慢的 1 个解锁并聚焦直到达标。
+    const unpassedSlots = allOrderedSlots.filter(
+      (k) => !hasReliableEverPassed(k),
+    );
+    const includedUnpassedSlots = unpassedSlots.filter(
+      (k) => roleLessonKeys.find(k.letter.codePoint)?.isIncluded,
+    );
+    const lockedUnpassedSlots = unpassedSlots.filter(
+      (k) => !roleLessonKeys.find(k.letter.codePoint)?.isIncluded,
+    );
+
+    let nextFocusRoleKey: LessonKey | null = null;
+    if (includedUnpassedSlots.length > 0) {
+      const stickyUnpassed =
+        this.#stickyRoleSlotCodePoint != null
+          ? (includedUnpassedSlots.find(
+              (k) => k.letter.codePoint === this.#stickyRoleSlotCodePoint,
+            ) ?? null)
+          : null;
+      const sortedUnpassed = [...includedUnpassedSlots].sort(
+        compareSlowestFirst,
+      );
+      nextFocusRoleKey = stickyUnpassed ?? sortedUnpassed[0] ?? null;
+    } else if (lockedUnpassedSlots.length > 0) {
+      const stickyLocked =
+        this.#stickyRoleSlotCodePoint != null
+          ? (lockedUnpassedSlots.find(
+              (k) => k.letter.codePoint === this.#stickyRoleSlotCodePoint,
+            ) ?? null)
+          : null;
+      const sortedLocked = [...lockedUnpassedSlots].sort(compareSlowestFirst);
+      const chosenToUnlock = stickyLocked ?? sortedLocked[0] ?? null;
+      if (chosenToUnlock != null) {
+        roleLessonKeys.include(chosenToUnlock.letter);
+        nextFocusRoleKey =
+          roleLessonKeys.find(chosenToUnlock.letter.codePoint) ??
+          chosenToUnlock;
+      }
+    }
+
+    // 收集所有已解锁角色键（保持交替顺序），并计算声母/韵母各自的中位数耗时。
+    const includedRoleKeys: LessonKey[] = [];
+    for (const slot of allOrderedSlots) {
+      const current = roleLessonKeys.find(slot.letter.codePoint);
+      if (current?.isIncluded) {
+        includedRoleKeys.push(current);
       }
     }
     const initialTimes: number[] = [];
@@ -741,28 +828,45 @@ export class GuidedLesson extends Lesson {
     const initialMedian = computeMedian(initialTimes);
     const finalMedian = computeMedian(finalTimes);
 
-    const roleMetrics = new Map<
-      number,
-      { readonly summary: KeySampleSummary; readonly friction: number }
-    >();
-    for (const key of includedRoleKeys) {
-      const slot = slotMap.get(key.letter.codePoint);
-      if (slot == null) {
-        continue;
+    // 4) 全部解锁后：
+    //    - 若有当前速度低于目标速度的音素，挑最慢的练直到重新超过目标速度；
+    //    - 若全部都超过目标速度，挑最慢的练直到追平对应声母或韵母的中位数。
+    if (nextFocusRoleKey == null) {
+      const belowTargetRoles = includedRoleKeys.filter(
+        (k) => (k.confidence ?? 0) < 1,
+      );
+      if (belowTargetRoles.length > 0) {
+        const stickyBelow =
+          this.#stickyRoleSlotCodePoint != null
+            ? (belowTargetRoles.find(
+                (k) => k.letter.codePoint === this.#stickyRoleSlotCodePoint,
+              ) ?? null)
+            : null;
+        const sortedBelow = [...belowTargetRoles].sort(compareSlowestFirst);
+        nextFocusRoleKey = stickyBelow ?? sortedBelow[0] ?? null;
+      } else {
+        const slowerThanMedianRoles = includedRoleKeys.filter((k) => {
+          const slot = slotMap.get(k.letter.codePoint);
+          if (slot == null || k.timeToType == null || !(k.timeToType > 0)) {
+            return false;
+          }
+          const peerMedian =
+            slot.role === "initial" ? initialMedian : finalMedian;
+          return peerMedian > 0 && k.timeToType > peerMedian + 1e-6;
+        });
+        if (slowerThanMedianRoles.length > 0) {
+          const stickyAboveMedian =
+            this.#stickyRoleSlotCodePoint != null
+              ? (slowerThanMedianRoles.find(
+                  (k) => k.letter.codePoint === this.#stickyRoleSlotCodePoint,
+                ) ?? null)
+              : null;
+          const sortedAboveMedian = [...slowerThanMedianRoles].sort(
+            (a, b) => (b.timeToType ?? 0) - (a.timeToType ?? 0),
+          );
+          nextFocusRoleKey = stickyAboveMedian ?? sortedAboveMedian[0] ?? null;
+        }
       }
-      const peerMedian = slot.role === "initial" ? initialMedian : finalMedian;
-      const relativeSlowness =
-        peerMedian > 0 && key.timeToType != null && key.timeToType > 0
-          ? key.timeToType / peerMedian
-          : 1;
-      const summary = getRoleSummary(key);
-      const friction = computeKeyFrictionScore({
-        confidence: roleConfidenceOf(key),
-        relativeSlowness,
-        errorRate: summary.errorRate,
-        totalHits: summary.totalHits,
-      });
-      roleMetrics.set(key.letter.codePoint, { summary, friction });
     }
 
     const hasRoleStats = includedRoleKeys.some(roleHasData);
@@ -784,23 +888,6 @@ export class GuidedLesson extends Lesson {
     };
 
     let focusedRole: ShuangpinRoleFocus | null = null;
-    const weakestRoles = includedRoleKeys
-      .filter((k) => !isRolePassed(k))
-      .sort((a, b) =>
-        compareFocusPriority(
-          a,
-          b,
-          roleConfidenceOf,
-          (k) => roleMetrics.get(k.letter.codePoint)?.friction ?? 0,
-        ),
-      );
-    const stickyRoleKey =
-      this.#stickyRoleSlotCodePoint != null
-        ? (weakestRoles.find(
-            (k) => k.letter.codePoint === this.#stickyRoleSlotCodePoint,
-          ) ?? null)
-        : null;
-    const nextFocusRoleKey = stickyRoleKey ?? weakestRoles[0] ?? null;
     if (nextFocusRoleKey != null) {
       focusedRole = toFocus(nextFocusRoleKey.letter.codePoint);
       if (persistFocus) {
@@ -1102,8 +1189,12 @@ export class GuidedLesson extends Lesson {
               partner.asciiCodePoint,
               partner.role,
             ));
-        const roleCommons = commons.filter(matchesFocusedOrPartner);
-        const roleIdioms = idioms.filter(matchesFocusedOrPartner);
+        let roleCommons = commons.filter(matchesFocusedOrPartner);
+        let roleIdioms = idioms.filter(matchesFocusedOrPartner);
+        if (roleCommons.length === 0 && roleIdioms.length === 0) {
+          roleCommons = [...this.dictionary].filter(matchesFocusedOrPartner);
+          roleIdioms = [...this.idioms].filter(matchesFocusedOrPartner);
+        }
         if (roleCommons.length > 0 || roleIdioms.length > 0) {
           commons = roleCommons;
           idioms = roleIdioms;
