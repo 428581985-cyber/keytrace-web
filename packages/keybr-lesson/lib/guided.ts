@@ -236,6 +236,47 @@ function compareFocusPriority(
   return frictionOf(b) - frictionOf(a) || confDiff;
 }
 
+function readPersistedCodePoint(storageKey: string): number | null {
+  try {
+    const storage = (
+      globalThis as {
+        localStorage?: { getItem?: (key: string) => string | null };
+      }
+    ).localStorage;
+    const raw = storage?.getItem?.(storageKey);
+    if (raw == null || raw === "") {
+      return null;
+    }
+    const parsed = Number.parseInt(raw, 10);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedCodePoint(
+  storageKey: string,
+  codePoint: number | null,
+): void {
+  try {
+    const storage = (
+      globalThis as {
+        localStorage?: {
+          setItem?: (key: string, value: string) => void;
+          removeItem?: (key: string) => void;
+        };
+      }
+    ).localStorage;
+    if (codePoint == null) {
+      storage?.removeItem?.(storageKey);
+    } else {
+      storage?.setItem?.(storageKey, String(codePoint));
+    }
+  } catch {
+    // Ignore storage access errors (private mode / SSR / restricted iframe).
+  }
+}
+
 /** 按权重抽样；权重和非法时退回均匀抽样 */
 function sampleWeighted<T>(
   items: readonly T[],
@@ -359,6 +400,8 @@ export class GuidedLesson extends Lesson {
   #keyWeights = new Map<number, number>();
   #roleWeights = new Map<number, number>();
   #shuangpinRoleState: ShuangpinRoleState | null = null;
+  readonly #stickyFocusStorageKey: string;
+  readonly #stickyRoleFocusStorageKey: string;
   #stickyFocusCodePoint: number | null = null;
   #stickyRoleSlotCodePoint: number | null = null;
   #recentZhWords: string[] = [];
@@ -372,6 +415,14 @@ export class GuidedLesson extends Lesson {
     _options?: GuidedLessonOptions,
   ) {
     super(settings, keyboard, model);
+    this.#stickyFocusStorageKey = `keybr.stickyFocus.${keyboard.layout.id}`;
+    this.#stickyRoleFocusStorageKey = `keybr.stickyRoleFocus.${keyboard.layout.id}`;
+    this.#stickyFocusCodePoint = readPersistedCodePoint(
+      this.#stickyFocusStorageKey,
+    );
+    this.#stickyRoleSlotCodePoint = readPersistedCodePoint(
+      this.#stickyRoleFocusStorageKey,
+    );
     this.#letters = getLayoutLetters(keyboard.layout, this.model.letters);
     // 上游英文词表 words-en.json 末尾 8436..9999 塞了 1564 个字母序冷僻补齐词；
     // 非中文课剔除该冷僻尾并取前 5000 常用词，词不够 15 个时再由原生音素模型补足假词。
@@ -401,6 +452,16 @@ export class GuidedLesson extends Lesson {
 
   override get letters() {
     return this.#letters;
+  }
+
+  #setStickyFocus(codePoint: number | null): void {
+    this.#stickyFocusCodePoint = codePoint;
+    writePersistedCodePoint(this.#stickyFocusStorageKey, codePoint);
+  }
+
+  #setStickyRoleFocus(codePoint: number | null): void {
+    this.#stickyRoleSlotCodePoint = codePoint;
+    writePersistedCodePoint(this.#stickyRoleFocusStorageKey, codePoint);
   }
 
   override update(
@@ -488,8 +549,11 @@ export class GuidedLesson extends Lesson {
           (k) => keyFrictions.get(k.letter.codePoint) ?? 0,
         ),
       );
+    const hasAnyPhysStats = includedKeys.some(
+      (k) => k.samples.length > 0 || k.timeToType != null,
+    );
     const stickyKey =
-      this.#stickyFocusCodePoint != null
+      hasAnyPhysStats && this.#stickyFocusCodePoint != null
         ? (weakestKeys.find(
             (k) => k.letter.codePoint === this.#stickyFocusCodePoint,
           ) ?? null)
@@ -498,10 +562,12 @@ export class GuidedLesson extends Lesson {
     if (nextFocusKey != null) {
       lessonKeys.focus(nextFocusKey.letter);
       if (persistFocus) {
-        this.#stickyFocusCodePoint = nextFocusKey.letter.codePoint;
+        this.#setStickyFocus(
+          hasAnyPhysStats ? nextFocusKey.letter.codePoint : null,
+        );
       }
     } else if (persistFocus) {
-      this.#stickyFocusCodePoint = null;
+      this.#setStickyFocus(null);
     }
 
     // 这一步只算权重，不改纳入/聚焦逻辑；权重只影响后面抽词时哪些词更容易出现。
@@ -647,10 +713,10 @@ export class GuidedLesson extends Lesson {
       if (nextPhys != null) {
         lessonKeys.focus(nextPhys.letter);
         if (persistFocus) {
-          this.#stickyFocusCodePoint = nextPhys.letter.codePoint;
+          this.#setStickyFocus(nextPhys.letter.codePoint);
         }
       } else if (persistFocus) {
-        this.#stickyFocusCodePoint = null;
+        this.#setStickyFocus(null);
       }
 
       for (const slotKey of roleLessonKeys) {
@@ -776,12 +842,15 @@ export class GuidedLesson extends Lesson {
       (k) => !roleLessonKeys.find(k.letter.codePoint)?.isIncluded,
     );
 
+    const activeStickyRoleCp = hasAnyRoleStats
+      ? this.#stickyRoleSlotCodePoint
+      : null;
     let nextFocusRoleKey: LessonKey | null = null;
     if (includedUnpassedSlots.length > 0) {
       const stickyUnpassed =
-        this.#stickyRoleSlotCodePoint != null
+        activeStickyRoleCp != null
           ? (includedUnpassedSlots.find(
-              (k) => k.letter.codePoint === this.#stickyRoleSlotCodePoint,
+              (k) => k.letter.codePoint === activeStickyRoleCp,
             ) ?? null)
           : null;
       const sortedUnpassed = [...includedUnpassedSlots].sort(
@@ -790,9 +859,9 @@ export class GuidedLesson extends Lesson {
       nextFocusRoleKey = stickyUnpassed ?? sortedUnpassed[0] ?? null;
     } else if (lockedUnpassedSlots.length > 0) {
       const stickyLocked =
-        this.#stickyRoleSlotCodePoint != null
+        activeStickyRoleCp != null
           ? (lockedUnpassedSlots.find(
-              (k) => k.letter.codePoint === this.#stickyRoleSlotCodePoint,
+              (k) => k.letter.codePoint === activeStickyRoleCp,
             ) ?? null)
           : null;
       const sortedLocked = [...lockedUnpassedSlots].sort(compareSlowestFirst);
@@ -837,9 +906,9 @@ export class GuidedLesson extends Lesson {
       );
       if (belowTargetRoles.length > 0) {
         const stickyBelow =
-          this.#stickyRoleSlotCodePoint != null
+          activeStickyRoleCp != null
             ? (belowTargetRoles.find(
-                (k) => k.letter.codePoint === this.#stickyRoleSlotCodePoint,
+                (k) => k.letter.codePoint === activeStickyRoleCp,
               ) ?? null)
             : null;
         const sortedBelow = [...belowTargetRoles].sort(compareSlowestFirst);
@@ -856,9 +925,9 @@ export class GuidedLesson extends Lesson {
         });
         if (slowerThanMedianRoles.length > 0) {
           const stickyAboveMedian =
-            this.#stickyRoleSlotCodePoint != null
+            activeStickyRoleCp != null
               ? (slowerThanMedianRoles.find(
-                  (k) => k.letter.codePoint === this.#stickyRoleSlotCodePoint,
+                  (k) => k.letter.codePoint === activeStickyRoleCp,
                 ) ?? null)
               : null;
           const sortedAboveMedian = [...slowerThanMedianRoles].sort(
@@ -891,10 +960,12 @@ export class GuidedLesson extends Lesson {
     if (nextFocusRoleKey != null) {
       focusedRole = toFocus(nextFocusRoleKey.letter.codePoint);
       if (persistFocus) {
-        this.#stickyRoleSlotCodePoint = nextFocusRoleKey.letter.codePoint;
+        this.#setStickyRoleFocus(
+          hasAnyRoleStats ? nextFocusRoleKey.letter.codePoint : null,
+        );
       }
     } else if (persistFocus) {
-      this.#stickyRoleSlotCodePoint = null;
+      this.#setStickyRoleFocus(null);
     }
 
     if (focusedRole != null) {

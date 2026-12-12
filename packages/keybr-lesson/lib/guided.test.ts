@@ -2428,4 +2428,105 @@ describe("adaptive key weighting and error-aware focus", () => {
     phase3Lesson.update(makeKeyStatsMap(allLetters, [rPAtMedian]));
     equal(phase3Lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, tFinCp);
   });
+
+  it("persists Shuangpin sticky role focus in localStorage across GuidedLesson recreations", () => {
+    const store = new Map<string, string>();
+    const prevDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "localStorage",
+    );
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+      },
+    });
+    try {
+      const keyboard = loadKeyboard(Layout.ZH_SP);
+      const model = makeFullAlphabetZhModel(keyboard.layout.language);
+      const settings = new Settings();
+      const allLetters = [
+        ...model.letters,
+        ...model.letters.flatMap((l) => [
+          new Letter(
+            encodeShuangpinSlotCodePoint(l.codePoint, "initial"),
+            0.01,
+          ),
+          new Letter(encodeShuangpinSlotCodePoint(l.codePoint, "final"), 0.01),
+        ]),
+      ];
+      const faker = new ResultFaker({ letters: allLetters });
+      const cInitCp = encodeShuangpinSlotCodePoint(
+        "c".codePointAt(0)!,
+        "initial",
+      );
+      const pInitCp = encodeShuangpinSlotCodePoint(
+        "p".codePointAt(0)!,
+        "initial",
+      );
+      const makeResult = (cTime: number, pTime: number) =>
+        faker.nextResult({
+          layout: Layout.ZH_SP,
+          textType: TextType.KEYTRACE,
+          histogram: new Histogram(
+            allLetters
+              .filter((l) => l.codePoint >= 0xe100)
+              .map((l) => ({
+                codePoint: l.codePoint,
+                hitCount: 20,
+                missCount: 0,
+                timeToType:
+                  l.codePoint === cInitCp
+                    ? cTime
+                    : l.codePoint === pInitCp
+                      ? pTime
+                      : 200,
+              })),
+          ),
+        });
+
+      // Session 1: initial 'c' (900ms) is slowest -> unlocked & focused, persisted to localStorage.
+      const lesson1 = new GuidedLesson(settings, keyboard, model, [
+        "ciji",
+        "piji",
+      ]);
+      lesson1.update(makeKeyStatsMap(allLetters, [makeResult(900, 800)]));
+      equal(lesson1.shuangpinRoleState?.focusedRole?.slotCodePoint, cInitCp);
+      equal(store.get("keybr.stickyRoleFocus.zh-sp"), String(cInitCp));
+
+      // Session 2 (page reload / settings toggle): 'c' improved partway to 680ms (still < target 480ms),
+      // while 'p' is slower at 800ms -> new GuidedLesson instance MUST keep 'c' unlocked & focused!
+      const lesson2 = new GuidedLesson(settings, keyboard, model, [
+        "ciji",
+        "piji",
+      ]);
+      lesson2.update(makeKeyStatsMap(allLetters, [makeResult(680, 800)]));
+      equal(
+        lesson2.shuangpinRoleState?.initialLessonKeys.find(cInitCp)?.isIncluded,
+        true,
+      );
+      equal(lesson2.shuangpinRoleState?.focusedRole?.slotCodePoint, cInitCp);
+
+      // Once 'c' passes target (200ms <= 480ms), 'c' stays permanently unlocked and focus moves to 'p'.
+      lesson2.update(makeKeyStatsMap(allLetters, [makeResult(200, 800)]));
+      equal(
+        lesson2.shuangpinRoleState?.initialLessonKeys.find(cInitCp)?.isIncluded,
+        true,
+      );
+      equal(lesson2.shuangpinRoleState?.focusedRole?.slotCodePoint, pInitCp);
+      equal(store.get("keybr.stickyRoleFocus.zh-sp"), String(pInitCp));
+    } finally {
+      if (prevDescriptor != null) {
+        Object.defineProperty(globalThis, "localStorage", prevDescriptor);
+      } else {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+    }
+  });
 });
