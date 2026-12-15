@@ -3,6 +3,8 @@ import {
   isZhLanguage,
   isZhLayout,
   isZhQuanpin,
+  Language,
+  Layout,
   type ZhInputScheme,
 } from "@keybr/keyboard";
 import { type LineList, type TextDisplaySettings } from "@keybr/textinput";
@@ -134,6 +136,10 @@ export function TextArea({
     (settings.layout != null
       ? isZhLayout(settings.layout)
       : isZhLanguage(settings.language));
+  const bypassIme =
+    isZh ||
+    settings.layout === Layout.EN_US ||
+    (settings.layout == null && settings.language === Language.EN);
   const zhScheme: ZhInputScheme =
     scheme ??
     (settings.layout != null ? getZhSchemeFromLayout(settings.layout) : null) ??
@@ -142,7 +148,7 @@ export function TextArea({
     <div ref={ref} className={styles.root} onClick={handleClick}>
       <TextEvents
         focusRef={innerRef}
-        bypassIme={isZh}
+        bypassIme={bypassIme}
         onFocus={handleFocus}
         onBlur={handleBlur}
         onKeyDown={onKeyDown}

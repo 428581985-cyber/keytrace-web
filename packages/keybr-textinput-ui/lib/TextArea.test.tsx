@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { Language, Layout } from "@keybr/keyboard";
 import { textDisplaySettings, toLine } from "@keybr/textinput";
 import { render } from "@testing-library/react";
 import { IntlProvider } from "react-intl";
@@ -113,5 +114,45 @@ test("Enter focuses TextArea from body without hijacking focused buttons", () =>
     equal(inputEl != null && document.activeElement === inputEl, true);
   } finally {
     r.unmount();
+  }
+});
+
+test("bypasses OS IME for EN_US while keeping textarea for non-US layouts", () => {
+  const enRender = render(
+    <IntlProvider locale="en">
+      <TextArea
+        settings={{
+          ...textDisplaySettings,
+          language: Language.EN,
+          layout: Layout.EN_US,
+        }}
+        lines={{ text: "abc", lines: [toLine("abc")] }}
+      />
+    </IntlProvider>,
+  );
+  try {
+    equal(enRender.container.querySelector('[role="textbox"]') != null, true);
+    equal(enRender.container.querySelector("textarea"), null);
+  } finally {
+    enRender.unmount();
+  }
+
+  const deRender = render(
+    <IntlProvider locale="en">
+      <TextArea
+        settings={{
+          ...textDisplaySettings,
+          language: Language.DE,
+          layout: Layout.DE_DE,
+        }}
+        lines={{ text: "abc", lines: [toLine("abc")] }}
+      />
+    </IntlProvider>,
+  );
+  try {
+    equal(deRender.container.querySelector("textarea") != null, true);
+    equal(deRender.container.querySelector('[role="textbox"]'), null);
+  } finally {
+    deRender.unmount();
   }
 });

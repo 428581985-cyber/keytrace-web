@@ -317,6 +317,80 @@ test("bypassIme maps QWERTY physical keys and ignores shortcuts", () => {
   handler.setInput(null);
 });
 
+test("bypassIme handles CapsLock XOR Shift and Numpad keys", () => {
+  const target = tracingListener();
+  const handler = new InputHandler();
+  handler.setBypassIme(true);
+  handler.setCallbacks(target);
+
+  const div = document.createElement("div");
+  div.tabIndex = 0;
+  handler.setInput(div);
+
+  const withCaps = (ev: KeyboardEvent) => {
+    const prev = ev.getModifierState?.bind(ev);
+    Object.defineProperty(ev, "getModifierState", {
+      value: (key: string) => key === "CapsLock" || Boolean(prev?.(key)),
+    });
+    return ev;
+  };
+
+  const capsA = withCaps(fakeEvent({ timeStamp: 100, type: "keydown", code: "KeyA", key: "Process" }));
+  const capsShiftA = withCaps(
+    fakeEvent({
+      timeStamp: 200,
+      type: "keydown",
+      code: "KeyA",
+      key: "Process",
+      modifiers: ["Shift"],
+    }),
+  );
+  const capsDigit1 = withCaps(
+    fakeEvent({
+      timeStamp: 300,
+      type: "keydown",
+      code: "Digit1",
+      key: "Process",
+    }),
+  );
+  const numpad5 = fakeEvent({
+    timeStamp: 400,
+    type: "keydown",
+    code: "Numpad5",
+    key: "Process",
+  });
+  const numpadArrow = fakeEvent({
+    timeStamp: 500,
+    type: "keydown",
+    code: "Numpad4",
+    key: "ArrowLeft",
+  });
+
+  for (const ev of [capsA, capsShiftA, capsDigit1, numpad5, numpadArrow]) {
+    handler.handleKeyboard(ev);
+  }
+
+  isTrue(capsA.defaultPrevented);
+  isTrue(capsShiftA.defaultPrevented);
+  isTrue(capsDigit1.defaultPrevented);
+  isTrue(numpad5.defaultPrevented);
+  isFalse(numpadArrow.defaultPrevented);
+
+  deepEqual(target.trace, [
+    "100,keydown,KeyA,Process",
+    "100,appendChar,A,100",
+    "200,keydown,KeyA,Process",
+    "200,appendChar,a,100",
+    "300,keydown,Digit1,Process",
+    "300,appendChar,1,100",
+    "400,keydown,Numpad5,Process",
+    "400,appendChar,5,100",
+    "500,keydown,Numpad4,ArrowLeft",
+  ]);
+
+  handler.setInput(null);
+});
+
 function replay(handler: InputHandler, ...events: FakeEventInit[]) {
   for (const event of events) {
     switch (event.type) {

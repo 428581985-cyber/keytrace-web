@@ -39,12 +39,48 @@ for (let i = 0; i < 10; i++) {
   ]);
 }
 
-function mapUsQwertyCode(code: string, shift: boolean): CodePoint {
+const NUMPAD_CODES = new Map<string, CodePoint>([
+  ["NumpadDecimal", 0x002e],
+  ["NumpadAdd", 0x002b],
+  ["NumpadSubtract", 0x002d],
+  ["NumpadMultiply", 0x002a],
+  ["NumpadDivide", 0x002f],
+]);
+
+for (let i = 0; i < 10; i++) {
+  NUMPAD_CODES.set(`Numpad${i}`, 0x0030 + i);
+}
+
+const NUMPAD_NAV_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "Insert",
+  "Delete",
+  "Clear",
+]);
+
+function mapUsQwertyCode(
+  code: string,
+  shift: boolean,
+  capsLock = false,
+  key = "",
+): CodePoint {
   const pair = US_QWERTY_CODES.get(code);
-  if (pair == null) {
-    return 0x0000;
+  if (pair != null) {
+    const useUpper = code.startsWith("Key") ? shift !== capsLock : shift;
+    return useUpper ? pair[1] : pair[0];
   }
-  return shift ? pair[1] : pair[0];
+  const numpad = NUMPAD_CODES.get(code);
+  if (numpad != null && !NUMPAD_NAV_KEYS.has(key)) {
+    return numpad;
+  }
+  return 0x0000;
 }
 
 export type Callbacks = {
@@ -200,6 +236,8 @@ export class InputHandler implements Focusable {
       const codePoint = mapUsQwertyCode(
         event.code,
         mapped.modifiers.includes("Shift"),
+        Boolean(event.getModifierState?.("CapsLock")),
+        event.key,
       );
       if (codePoint > 0x0000) {
         event.preventDefault();
