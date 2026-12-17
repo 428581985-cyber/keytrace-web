@@ -4,7 +4,9 @@ rem close it and the site stops. ASCII only: cmd parses .bat as GBK.
 for %%I in ("%~dp0.") do set "REPO=%%~fI"
 cd /d "%REPO%"
 set NODE_ENV=production
-set APP_URL=http://localhost:3000/
+if not defined SERVER_PORT set SERVER_PORT=18300
+if not defined SERVER_PORT_WS set SERVER_PORT_WS=18301
+set APP_URL=http://localhost:%SERVER_PORT%/
 set COOKIE_SECURE=false
 set COOKIE_DOMAIN=localhost
 set DATABASE_CLIENT=sqlite
