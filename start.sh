@@ -14,8 +14,8 @@ for arg in "$@"; do
       cat <<'EOF'
 Usage: ./start.sh [--standalone]
 
-Starts the self-contained KeyTrace Web server on http://localhost:3000
-using local SQLite storage in ./data.
+Starts the self-contained KeyTrace Web server on http://localhost:18300
+using local SQLite storage in ./data (override with SERVER_PORT).
 
 Options:
   --standalone   Disable KeyTrace directory detection (KEYTRACE_ENABLED=false).
@@ -51,7 +51,9 @@ fi
 mkdir -p "$ROOT_DIR/data"
 
 export NODE_ENV="${NODE_ENV:-production}"
-export APP_URL="${APP_URL:-http://localhost:3000/}"
+export SERVER_PORT="${SERVER_PORT:-18300}"
+export SERVER_PORT_WS="${SERVER_PORT_WS:-18301}"
+export APP_URL="${APP_URL:-http://localhost:${SERVER_PORT}/}"
 export COOKIE_SECURE="${COOKIE_SECURE:-false}"
 export COOKIE_DOMAIN="${COOKIE_DOMAIN:-localhost}"
 export DATABASE_CLIENT="${DATABASE_CLIENT:-sqlite}"

@@ -48,7 +48,7 @@ irm https://raw.githubusercontent.com/428581985-cyber/keytrace-web/main/scripts/
 - **Docker Compose 一键部署**：
   ```bash
   docker compose up -d
-  # 浏览器访问 http://localhost:3000/
+  # 浏览器访问 http://localhost:18300/
   ```
 - **便携免编译包**：在 [Releases](https://github.com/428581985-cyber/keytrace-web/releases) 下载 `keytrace-web-<version>-portable.zip`，解压后执行 `./start.sh --standalone`（macOS / Linux）或 `keybr-server.bat`（Windows）。
 

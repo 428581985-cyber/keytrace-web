@@ -48,7 +48,7 @@ Use pure web practice (6-key progressive unlock curriculum for Chinese/English, 
 - **Docker Compose (zero host setup)**:
   ```bash
   docker compose up -d
-  # Open http://localhost:3000/
+  # Open http://localhost:18300/
   ```
 - **Portable Release Archive**: Download `keytrace-web-<version>-portable.zip` from [Releases](https://github.com/428581985-cyber/keytrace-web/releases), then run `./start.sh --standalone` (macOS/Linux) or `keybr-server.bat` (Windows).
 

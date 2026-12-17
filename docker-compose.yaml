@@ -4,10 +4,10 @@ services:
       context: .
       dockerfile: ./Dockerfile
     ports:
-      - "3000:3000"
+      - "18300:3000"
     environment:
       NODE_ENV: production
-      APP_URL: http://localhost:3000/
+      APP_URL: http://localhost:18300/
       COOKIE_DOMAIN: localhost
       COOKIE_SECURE: "false"
       DATABASE_CLIENT: sqlite

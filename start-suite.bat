@@ -22,10 +22,13 @@ if not defined KT_EXE if exist "%REPO%\..\keytrace\src\KeyTrace\bin\Release\net8
 if not defined KT_EXE if exist "%REPO%\..\keytrace\src\KeyTrace\bin\Release\net8.0-windows\keytrace.exe" set "KT_EXE=%REPO%\..\keytrace\src\KeyTrace\bin\Release\net8.0-windows\keytrace.exe"
 if not defined KT_EXE if exist "%LOCALAPPDATA%\KeyTrace\keytrace.exe" set "KT_EXE=%LOCALAPPDATA%\KeyTrace\keytrace.exe"
 
+if not defined SERVER_PORT set "SERVER_PORT=18300"
+if not defined SERVER_PORT_WS set "SERVER_PORT_WS=18301"
+
 if not defined KT_EXE goto :no_kt
 
 echo [KeyTrace] Found desktop collector: %KT_EXE%
-node -e "const fs=require('fs'),p=require('path'),os=require('os');const dir=p.join(os.homedir(),'.keytrace');fs.mkdirSync(dir,{recursive:true});const f=p.join(dir,'config.json');let c={};try{const parsed=JSON.parse(fs.readFileSync(f,'utf8'));if(parsed)c=parsed}catch{}if(!c.webPracticeUrl){c.webPracticeUrl='http://localhost:3000';fs.writeFileSync(f,JSON.stringify(c,null,2)+'\n');console.log('[KeyTrace] Linked webPracticeUrl -> http://localhost:3000');}"
+node -e "const fs=require('fs'),p=require('path'),os=require('os');const dir=p.join(os.homedir(),'.keytrace');fs.mkdirSync(dir,{recursive:true});const f=p.join(dir,'config.json');const url='http://localhost:'+process.env.SERVER_PORT;let c={};try{const parsed=JSON.parse(fs.readFileSync(f,'utf8'));if(parsed)c=parsed}catch{}if(!c.webPracticeUrl||c.webPracticeUrl==='http://localhost:3000'){c.webPracticeUrl=url;fs.writeFileSync(f,JSON.stringify(c,null,2)+'\n');console.log('[KeyTrace] Linked webPracticeUrl -> '+url);}"
 tasklist /FI "IMAGENAME eq keytrace.exe" 2>nul | find /I "keytrace.exe" >nul
 if not errorlevel 1 goto :kt_running
 echo [KeyTrace] Starting background tray collector...
@@ -41,8 +44,8 @@ echo [KeyTrace] keytrace.exe not found locally; starting in Web-only auto mode.
 echo [Tip] Use scripts\install-suite.ps1 or GitHub Releases KeyTrace-Suite zip for 1-click desktop + web bundle.
 
 :start_web
-echo [Web] Opening http://localhost:3000/ shortly...
-start "" /min cmd /c "timeout /t 2 /nobreak >nul && start http://localhost:3000/"
+echo [Web] Opening http://localhost:%SERVER_PORT%/ shortly...
+start "" /min cmd /c "timeout /t 2 /nobreak >nul && start http://localhost:%SERVER_PORT%/"
 call "%REPO%\keybr-server.bat"
 goto :eof
 

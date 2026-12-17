@@ -99,7 +99,7 @@ function Merge-KeyTraceConfig([string]$PracticeUrl) {
     if (-not $cfg.Contains('captureText')) { $cfg['captureText'] = $true }
     if (-not $cfg.Contains('imeOverride')) { $cfg['imeOverride'] = $null }
     if (-not $cfg.Contains('extraExclusions')) { $cfg['extraExclusions'] = @() }
-    if ([string]::IsNullOrWhiteSpace([string]$cfg['webPracticeUrl'])) {
+    if ([string]::IsNullOrWhiteSpace([string]$cfg['webPracticeUrl']) -or [string]$cfg['webPracticeUrl'] -eq 'http://localhost:3000') {
         $cfg['webPracticeUrl'] = $PracticeUrl
     }
 
@@ -179,7 +179,7 @@ try {
         $nodeOk = Ensure-NodeInstalled
     }
     if (-not $WebOnly) {
-        Merge-KeyTraceConfig -PracticeUrl 'http://localhost:3000'
+        Merge-KeyTraceConfig -PracticeUrl 'http://localhost:18300'
     }
 
     $launcherName = if ($WebOnly) { 'keybr-server.bat' } else { 'Start-KeyTrace-Suite.bat' }
