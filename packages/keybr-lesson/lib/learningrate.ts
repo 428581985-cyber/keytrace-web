@@ -5,9 +5,85 @@ import {
   r2,
   Vector,
 } from "@keybr/math";
-import { type KeySample, timeToSpeed } from "@keybr/result";
+import {
+  computeKeyStatsPriorMass,
+  type KeySample,
+  timeToSpeed,
+} from "@keybr/result";
 import { findSession } from "./learningsession.ts";
 import { type Target } from "./target.ts";
+
+export function estimateRemainingLessons(
+  samples: readonly KeySample[],
+  targetTimeToType: number,
+  {
+    currentTimeToType,
+    fastWarmup = false,
+    target,
+  }: {
+    readonly currentTimeToType: number | null;
+    readonly fastWarmup?: boolean;
+    readonly target?: Target;
+  },
+): number | null {
+  if (
+    currentTimeToType == null ||
+    !Number.isFinite(currentTimeToType) ||
+    !(currentTimeToType > 0) ||
+    !Number.isFinite(targetTimeToType) ||
+    !(targetTimeToType > 0)
+  ) {
+    return null;
+  }
+  if (currentTimeToType <= targetTimeToType) {
+    return null;
+  }
+  if (samples.length < 2) {
+    return null;
+  }
+  const recentTimes = samples
+    .slice(-3)
+    .map((s) => s.timeToType)
+    .filter((t) => Number.isFinite(t) && t > 0)
+    .sort((a, b) => a - b);
+  if (recentTimes.length === 0) {
+    return null;
+  }
+  const mid = Math.floor(recentTimes.length / 2);
+  const recentMeanTime =
+    recentTimes.length % 2 === 1
+      ? recentTimes[mid]
+      : (recentTimes[mid - 1] + recentTimes[mid]) / 2;
+  if (recentMeanTime > 0 && recentMeanTime < targetTimeToType) {
+    let sim = currentTimeToType;
+    for (let k = 1; k <= 50; k++) {
+      const priorMass = computeKeyStatsPriorMass(
+        samples.length + k - 1,
+        fastWarmup,
+      );
+      const alpha = 1 / (1 + priorMass);
+      sim = alpha * recentMeanTime + (1 - alpha) * sim;
+      if (sim <= targetTimeToType) {
+        return k;
+      }
+    }
+    return null;
+  }
+  if (target != null) {
+    const lr = LearningRate.from(samples, target);
+    if (
+      lr != null &&
+      Number.isFinite(lr.learningRate) &&
+      lr.learningRate > 0 &&
+      Number.isFinite(lr.remainingLessons) &&
+      lr.remainingLessons >= 1 &&
+      lr.remainingLessons <= 50
+    ) {
+      return Math.ceil(lr.remainingLessons);
+    }
+  }
+  return null;
+}
 
 export class LearningRate {
   static from(

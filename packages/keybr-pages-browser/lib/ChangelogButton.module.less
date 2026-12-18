@@ -1,0 +1,131 @@
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  inline-size: 100%;
+  block-size: 2rem;
+  padding-inline: 1rem;
+  padding-block: 0;
+  border: none;
+  color: var(--Name-color);
+  background: transparent;
+  font: inherit;
+  line-height: 2rem;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text-color);
+  }
+}
+
+.icon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  fill: currentColor;
+}
+
+.label {
+  display: inline-block;
+  margin-inline-start: 0.5rem;
+  font-family: var(--monospace-font-family);
+  font-size: 0.85rem;
+}
+
+.unreadDot {
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-start: 0.4rem;
+  border-radius: 999px;
+  background-color: var(--LessonKey--hit__color, #7fae8f);
+}
+
+.backdrop {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background-color: rgba(0, 0, 0, 0.55);
+}
+
+.dialog {
+  inline-size: min(36rem, 100%);
+  max-block-size: 80vb;
+  padding: 1.25rem 1.5rem;
+  border: var(--separator-border);
+  border-radius: 0.5rem;
+  overflow-block: auto;
+  color: var(--text-color);
+  background-color: var(--Surface__background-color, var(--background-color));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: 1rem;
+  padding-block-end: 0.6rem;
+  border-block-end: var(--separator-border);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.closeButton {
+  padding: 0.2rem 0.55rem;
+  border: var(--separator-border);
+  border-radius: 0.25rem;
+  color: var(--Name-color);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text-color);
+  }
+}
+
+.release + .release {
+  margin-block-start: 1.1rem;
+  padding-block-start: 0.9rem;
+  border-block-start: var(--separator-border);
+}
+
+.releaseHead {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  margin-block-end: 0.45rem;
+}
+
+.releaseVersion {
+  color: var(--Value-color);
+  font-family: var(--monospace-font-family);
+  font-weight: 600;
+}
+
+.releaseDate {
+  color: var(--Name-color);
+  font-size: 0.85rem;
+}
+
+.list {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  font-size: 0.92rem;
+  line-height: 1.65;
+}
+
+.list li + li {
+  margin-block-start: 0.25rem;
+}

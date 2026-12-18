@@ -5,10 +5,12 @@ import {
 import { Tasks } from "@keybr/lang";
 import {
   CodeLesson,
+  estimateRemainingLessons,
   GuidedLesson,
   type LessonKey,
   lessonProps,
   NumbersLesson,
+  Target,
 } from "@keybr/lesson";
 import {
   CurrentKeyRow,
@@ -19,10 +21,12 @@ import {
   StreakListRow,
 } from "@keybr/lesson-ui";
 import { PageDataContext, Pages } from "@keybr/pages-shared";
+import { speedToTime } from "@keybr/result";
 import { useSettings } from "@keybr/settings";
-import { Popup, Portal, type ZoomableProps } from "@keybr/widget";
+import { Popup, Portal, useView, type ZoomableProps } from "@keybr/widget";
 import { memo, type ReactNode, useContext, useEffect, useState } from "react";
 import { useIntl } from "react-intl";
+import { views } from "../views.tsx";
 import * as styles from "./Indicators.module.less";
 import { KeyExtendedDetails } from "./KeyExtendedDetails.tsx";
 import { type LessonState } from "./state/index.ts";
@@ -49,6 +53,7 @@ export const Indicators = memo(function Indicators({
   const keytraceAvailable = Boolean(pageData?.keytraceAvailable);
   const keytraceMode = settings.get(lessonProps.keytraceMode);
   const showKeytracePill = keytraceAvailable && keytraceMode !== "standalone";
+  const { setView } = useView(views);
   const shuangpinRoleState =
     lesson instanceof GuidedLesson ? lesson.shuangpinRoleState : null;
   const focusedKey = lessonKeys.findFocusedKey();
@@ -59,6 +64,35 @@ export const Indicators = memo(function Indicators({
       shuangpinRoleState.focusedRole.asciiCodePoint
       ? shuangpinRoleState.focusedRole
       : null;
+  const activeKey = focusedRole?.lessonKey ?? focusedKey;
+  const fastWarmup = settings.get(lessonProps.guided.fastWarmup);
+  const target = new Target(settings, lesson.keyboard.layout);
+  const isMedianGoal = Boolean(
+    focusedRole?.isMedianGoal && focusedRole.targetTimeToType != null,
+  );
+  const goalTimeToType =
+    isMedianGoal && focusedRole?.targetTimeToType != null
+      ? focusedRole.targetTimeToType
+      : speedToTime(target.targetSpeed);
+  const keyProgress =
+    activeKey == null
+      ? null
+      : isMedianGoal && activeKey.timeToType != null && activeKey.timeToType > 0
+        ? Math.max(0, Math.min(1, goalTimeToType / activeKey.timeToType))
+        : Math.max(0, Math.min(1, activeKey.confidence ?? 0));
+  const remainingLessons =
+    activeKey != null
+      ? estimateRemainingLessons(activeKey.samples, goalTimeToType, {
+          currentTimeToType: activeKey.timeToType,
+          fastWarmup,
+          target: isMedianGoal ? undefined : target,
+        })
+      : null;
+  const showStuckHint =
+    !isMedianGoal &&
+    activeKey != null &&
+    activeKey.samples.length >= 8 &&
+    (activeKey.confidence ?? 0) < 0.85;
   const roleBadge =
     focusedRole != null ? (
       <>
@@ -225,6 +259,62 @@ export const Indicators = memo(function Indicators({
           roleBadge={roleBadge}
         />
       )}
+      {lesson instanceof GuidedLesson &&
+        activeKey != null &&
+        keyProgress != null && (
+          <div
+            className={styles.progressRow}
+            data-key-progress-row="true"
+            data-remaining-lessons={remainingLessons ?? ""}
+          >
+            <span className={styles.progressName}>
+              {isZh ? "解锁进度:" : "Progress:"}
+            </span>
+            <span className={styles.progressBody}>
+              <span
+                className={styles.progressTrack}
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(keyProgress * 100)}
+              >
+                <span
+                  className={styles.progressFill}
+                  style={{ inlineSize: `${Math.round(keyProgress * 100)}%` }}
+                />
+              </span>
+              <span className={styles.progressPercent}>
+                {`${Math.round(keyProgress * 100)}%`}
+              </span>
+              <span className={styles.progressEta}>
+                {remainingLessons != null
+                  ? isZh
+                    ? isMedianGoal
+                      ? `预计 ${remainingLessons} 轮追平中位数`
+                      : `预计 ${remainingLessons} 轮达标`
+                    : isMedianGoal
+                      ? `Est. ${remainingLessons} ${remainingLessons === 1 ? "lesson" : "lessons"} to median`
+                      : `Est. ${remainingLessons} ${remainingLessons === 1 ? "lesson" : "lessons"}`
+                  : isZh
+                    ? "需要更多样本"
+                    : "Need more samples"}
+              </span>
+              {showStuckHint && (
+                <button
+                  type="button"
+                  className={styles.stuckHint}
+                  onClick={() => {
+                    setView("settings");
+                  }}
+                >
+                  {isZh
+                    ? "目标偏高？调低目标速度 →"
+                    : "Target too high? Lower target speed →"}
+                </button>
+              )}
+            </span>
+          </div>
+        )}
       <StreakListRow streakList={streakList} names={names} />
       {dailyGoal.goal > 0 && (
         <DailyGoalRow dailyGoal={dailyGoal} names={names} />

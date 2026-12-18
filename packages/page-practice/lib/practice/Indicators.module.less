@@ -28,3 +28,79 @@
   font-size: 1rem;
   line-height: 1.5;
 }
+
+.progressRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  min-block-size: 1.5rem;
+  margin-block-start: 0.15rem;
+  color: var(--Name-color);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.progressName {
+  display: inline-block;
+  min-inline-size: 6rem;
+  color: var(--Name-color);
+  text-align: end;
+}
+
+.progressBody {
+  display: inline-flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.progressTrack {
+  position: relative;
+  inline-size: 10rem;
+  max-inline-size: 100%;
+  block-size: 6px;
+  border: 1px solid var(--DailyGoal-frame__color);
+  border-radius: 999px;
+  overflow: hidden;
+  background-color: transparent;
+}
+
+.progressFill {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 0;
+  border-radius: 999px;
+  background-color: var(--DailyGoal-bar__color);
+  opacity: 0.72;
+  transition: inline-size 220ms ease;
+}
+
+.progressPercent {
+  color: var(--Value-color);
+  font-family: var(--value-font-family);
+  font-variant-numeric: tabular-nums;
+}
+
+.progressEta {
+  color: var(--Name-color);
+}
+
+.stuckHint {
+  padding: 0;
+  border: none;
+  color: var(--Name-color);
+  background: none;
+  opacity: 0.85;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  text-underline-offset: 2px;
+}
+
+.stuckHint:hover {
+  color: var(--Value-color);
+  opacity: 1;
+}

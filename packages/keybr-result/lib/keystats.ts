@@ -7,7 +7,22 @@ export const KEY_STATS_HALF_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Within a single sitting (<= 1 hour), keep exact classic decay = 1. */
 export const KEY_STATS_NO_DECAY_WINDOW_MS = 60 * 60 * 1000;
 const BASE_PRIOR_MASS = 9; // Equivalent to alpha = 1 / (1 + 9) = 0.1
+export const FAST_WARMUP_SAMPLE_COUNT = 5;
 const KEYTRACE_SPEED_WEIGHT = 0.5;
+
+export type KeyStatsOptions = {
+  readonly fastWarmup?: boolean;
+};
+
+export function computeKeyStatsPriorMass(
+  sampleCount: number,
+  fastWarmup: boolean,
+): number {
+  if (fastWarmup && sampleCount > 0 && sampleCount < FAST_WARMUP_SAMPLE_COUNT) {
+    return Math.min(BASE_PRIOR_MASS, sampleCount);
+  }
+  return BASE_PRIOR_MASS;
+}
 
 export function computeTimeDecay(deltaMs: number): number {
   if (!Number.isFinite(deltaMs) || deltaMs <= KEY_STATS_NO_DECAY_WINDOW_MS) {
@@ -19,8 +34,9 @@ export function computeTimeDecay(deltaMs: number): number {
 export function makeKeyStatsMap(
   letters: readonly Letter[],
   results: readonly Result[],
+  options?: KeyStatsOptions,
 ): KeyStatsMap {
-  const map = new MutableKeyStatsMap(letters);
+  const map = new MutableKeyStatsMap(letters, options);
   for (const result of results) {
     map.append(result);
   }
@@ -55,12 +71,12 @@ export class MutableKeyStatsMap implements KeyStatsMap<MutableKeyStats> {
   readonly #results: Result[];
   readonly #map: Map<Letter, MutableKeyStats>;
 
-  constructor(letters: readonly Letter[]) {
+  constructor(letters: readonly Letter[], options?: KeyStatsOptions) {
     this.#letters = [...letters];
     this.#results = [];
     this.#map = new Map();
     for (const letter of letters) {
-      this.#map.set(letter, new MutableKeyStats(letter));
+      this.#map.set(letter, new MutableKeyStats(letter, options));
     }
   }
 
@@ -113,14 +129,16 @@ export class MutableKeyStatsMap implements KeyStatsMap<MutableKeyStats> {
 export class MutableKeyStats implements KeyStats {
   readonly #letter: Letter;
   readonly #samples: KeySample[];
+  readonly #fastWarmup: boolean;
   #index: number;
   #lastTimeStamp: number | null;
   #timeToType: number | null;
   #bestTimeToType: number | null;
 
-  constructor(letter: Letter) {
+  constructor(letter: Letter, options?: KeyStatsOptions) {
     this.#letter = letter;
     this.#samples = [];
+    this.#fastWarmup = Boolean(options?.fastWarmup);
     this.#index = 0;
     this.#lastTimeStamp = null;
     this.#timeToType = null;
@@ -160,7 +178,11 @@ export class MutableKeyStats implements KeyStats {
           const decay = computeTimeDecay(deltaMs);
           const weight =
             textType === TextType.KEYTRACE ? KEYTRACE_SPEED_WEIGHT : 1;
-          const alpha = weight / (weight + BASE_PRIOR_MASS * decay);
+          const priorMass = computeKeyStatsPriorMass(
+            this.#samples.length,
+            this.#fastWarmup,
+          );
+          const alpha = weight / (weight + priorMass * decay);
           filteredTimeToType =
             alpha * timeToType + (1 - alpha) * this.#timeToType;
         }

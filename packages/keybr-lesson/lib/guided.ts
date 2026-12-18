@@ -65,6 +65,8 @@ export type ShuangpinRoleFocus = {
   readonly soundLabel: string;
   readonly lessonKey: LessonKey;
   readonly fuzzyPartner?: ShuangpinFuzzyPartnerFocus | null;
+  readonly targetTimeToType?: number | null;
+  readonly isMedianGoal?: boolean;
 };
 
 export type ShuangpinRoleState = {
@@ -603,7 +605,9 @@ export class GuidedLesson extends Lesson {
     const roleLetters = slots.map(
       (s) => new Letter(s.slotCodePoint, 1 / slots.length, s.key.toUpperCase()),
     );
-    const roleStatsMap = makeKeyStatsMap(roleLetters, keyStatsMap.results);
+    const roleStatsMap = makeKeyStatsMap(roleLetters, keyStatsMap.results, {
+      fastWarmup: this.settings.get(lessonProps.guided.fastWarmup),
+    });
     const roleLessonKeys = new LessonKeys(
       roleLetters.map((letter) =>
         LessonKey.from(roleStatsMap.get(letter), target),
@@ -900,6 +904,8 @@ export class GuidedLesson extends Lesson {
     // 4) 全部解锁后：
     //    - 若有当前速度低于目标速度的音素，挑最慢的练直到重新超过目标速度；
     //    - 若全部都超过目标速度，挑最慢的练直到追平对应声母或韵母的中位数。
+    let isMedianGoal = false;
+    let medianGoalTimeToType: number | null = null;
     if (nextFocusRoleKey == null) {
       const belowTargetRoles = includedRoleKeys.filter(
         (k) => (k.confidence ?? 0) < 1,
@@ -934,6 +940,14 @@ export class GuidedLesson extends Lesson {
             (a, b) => (b.timeToType ?? 0) - (a.timeToType ?? 0),
           );
           nextFocusRoleKey = stickyAboveMedian ?? sortedAboveMedian[0] ?? null;
+          if (nextFocusRoleKey != null) {
+            const slot = slotMap.get(nextFocusRoleKey.letter.codePoint);
+            if (slot != null) {
+              isMedianGoal = true;
+              medianGoalTimeToType =
+                slot.role === "initial" ? initialMedian : finalMedian;
+            }
+          }
         }
       }
     }
@@ -953,6 +967,8 @@ export class GuidedLesson extends Lesson {
         role: slot.role,
         soundLabel: slot.soundLabel,
         lessonKey: key,
+        targetTimeToType: isMedianGoal ? medianGoalTimeToType : null,
+        isMedianGoal,
       };
     };
 

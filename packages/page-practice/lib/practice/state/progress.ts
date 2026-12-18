@@ -2,6 +2,7 @@ import { type LoadingEventListener } from "@keybr/lang";
 import {
   CodeLesson,
   type Lesson,
+  lessonProps,
   MutableDailyGoal,
   NumbersLesson,
 } from "@keybr/lesson";
@@ -77,7 +78,9 @@ export class Progress {
     this.#settings = settings;
     this.#lesson = lesson;
     this.#results = [];
-    this.#keyStatsMap = new MutableKeyStatsMap(this.#lesson.letters);
+    this.#keyStatsMap = new MutableKeyStatsMap(this.#lesson.letters, {
+      fastWarmup: this.#settings.get(lessonProps.guided.fastWarmup),
+    });
     this.#summaryStats = new MutableSummaryStats();
     this.#streakList = new MutableStreakList();
     this.#dailyGoal = new MutableDailyGoal(this.#settings);

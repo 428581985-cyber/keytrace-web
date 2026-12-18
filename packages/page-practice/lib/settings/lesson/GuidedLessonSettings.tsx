@@ -18,6 +18,7 @@ import { Description, Explainer, FieldSet } from "@keybr/widget";
 import { type ReactNode, useContext } from "react";
 import { FormattedMessage, useIntl } from "react-intl";
 import { AlphabetSizeProp } from "./AlphabetSizeProp.tsx";
+import { FastWarmupProp } from "./FastWarmupProp.tsx";
 import { FuzzyPinyinProp } from "./FuzzyPinyinProp.tsx";
 import * as styles from "./GuidedLessonSettings.module.less";
 import { KeyboardOrderProp } from "./KeyboardOrderProp.tsx";
@@ -86,6 +87,7 @@ export function GuidedLessonSettings({
           <FontProp />
           {showKeytraceModeSelector && <KeytraceModeProp />}
           <RecoverKeysProp />
+          <FastWarmupProp />
           <KeyboardOrderProp />
           {!isZh && <NaturalWordsProp />}
           <RepeatWordsProp />

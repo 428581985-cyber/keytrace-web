@@ -179,3 +179,40 @@ test("hides KeyTrace link and skips polling in standalone mode even when keytrac
     globalThis.fetch = prevFetch;
   }
 });
+
+test("renders version badge with unread dot and opens bilingual changelog modal", async () => {
+  window.localStorage.removeItem("keybr.lastSeenVersion");
+  const r = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/page" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+
+  try {
+    const btn = r.container.querySelector(
+      '[data-changelog-button="true"]',
+    ) as HTMLButtonElement;
+    isNotNull(btn);
+    isNotNull(r.container.querySelector('[data-changelog-unread="true"]'));
+    btn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    isNotNull(document.body.querySelector('[role="dialog"]'));
+    isNull(r.container.querySelector('[data-changelog-unread="true"]'));
+    const closeBtn = document.body.querySelector(
+      '[role="dialog"] button',
+    ) as HTMLButtonElement;
+    isNotNull(closeBtn);
+    closeBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    isNull(document.body.querySelector('[role="dialog"]'));
+  } finally {
+    r.unmount();
+    window.localStorage.removeItem("keybr.lastSeenVersion");
+  }
+});

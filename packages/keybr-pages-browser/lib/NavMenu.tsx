@@ -13,6 +13,7 @@ import { clsx } from "clsx";
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { useIntl } from "react-intl";
 import { NavLink } from "react-router";
+import { ChangelogButton } from "./ChangelogButton.tsx";
 import * as styles from "./NavMenu.module.less";
 import { ThemeSwitcher } from "./themes/ThemeSwitcher.tsx";
 
@@ -67,6 +68,10 @@ export function NavMenu({ currentPath }: { readonly currentPath: string }) {
 
       <MenuItem>
         <GitHubLink />
+      </MenuItem>
+
+      <MenuItem>
+        <ChangelogButton />
       </MenuItem>
     </div>
   );

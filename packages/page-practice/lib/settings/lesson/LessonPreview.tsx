@@ -2,6 +2,7 @@ import { getZhSchemeFromLayout, isZhLayout } from "@keybr/keyboard";
 import {
   GuidedLesson,
   type Lesson,
+  lessonProps,
   resolvePracticeMode,
   toLessonTextDisplaySettings,
   toLessonTextInputSettings,
@@ -61,7 +62,9 @@ export function LessonPreview({
           isResultAcceptedForKeyStats(lessonCategory, result.textType),
       );
     const lessonKeys = lesson.update(
-      makeKeyStatsMap(lesson.letters, filteredResults),
+      makeKeyStatsMap(lesson.letters, filteredResults, {
+        fastWarmup: settings.get(lessonProps.guided.fastWarmup),
+      }),
       { persistFocus: false },
     );
     const textInput = new TextInput(
