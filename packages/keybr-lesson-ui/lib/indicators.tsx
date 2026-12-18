@@ -91,12 +91,14 @@ export const CurrentKeyRow = memo(function CurrentKeyRow({
   allUnlockedMode = false,
   focusedKeyOverride,
   roleBadge,
+  progressSlot,
 }: {
   lessonKeys: LessonKeys;
   names?: Names;
   allUnlockedMode?: boolean;
   focusedKeyOverride?: LessonKey | null;
   roleBadge?: ReactNode;
+  progressSlot?: ReactNode;
 }) {
   const { formatMessage } = useIntl();
   return (
@@ -115,6 +117,7 @@ export const CurrentKeyRow = memo(function CurrentKeyRow({
         allUnlockedMode={allUnlockedMode}
         focusedKeyOverride={focusedKeyOverride}
         roleBadge={roleBadge}
+        progressSlot={progressSlot}
       />
     </div>
   );

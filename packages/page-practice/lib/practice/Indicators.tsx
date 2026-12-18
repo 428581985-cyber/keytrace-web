@@ -257,64 +257,61 @@ export const Indicators = memo(function Indicators({
           names={names}
           focusedKeyOverride={focusedRole?.lessonKey ?? null}
           roleBadge={roleBadge}
-        />
-      )}
-      {lesson instanceof GuidedLesson &&
-        activeKey != null &&
-        keyProgress != null && (
-          <div
-            className={styles.progressRow}
-            data-key-progress-row="true"
-            data-remaining-lessons={remainingLessons ?? ""}
-          >
-            <span className={styles.progressName}>
-              {isZh ? "解锁进度:" : "Progress:"}
-            </span>
-            <span className={styles.progressBody}>
+          progressSlot={
+            lesson instanceof GuidedLesson &&
+            activeKey != null &&
+            keyProgress != null ? (
               <span
-                className={styles.progressTrack}
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(keyProgress * 100)}
+                className={styles.progressInline}
+                data-key-progress-row="true"
+                data-remaining-lessons={remainingLessons ?? ""}
               >
                 <span
-                  className={styles.progressFill}
-                  style={{ inlineSize: `${Math.round(keyProgress * 100)}%` }}
-                />
-              </span>
-              <span className={styles.progressPercent}>
-                {`${Math.round(keyProgress * 100)}%`}
-              </span>
-              <span className={styles.progressEta}>
-                {remainingLessons != null
-                  ? isZh
-                    ? isMedianGoal
-                      ? `预计 ${remainingLessons} 轮追平中位数`
-                      : `预计 ${remainingLessons} 轮达标`
-                    : isMedianGoal
-                      ? `Est. ${remainingLessons} ${remainingLessons === 1 ? "lesson" : "lessons"} to median`
-                      : `Est. ${remainingLessons} ${remainingLessons === 1 ? "lesson" : "lessons"}`
-                  : isZh
-                    ? "需要更多样本"
-                    : "Need more samples"}
-              </span>
-              {showStuckHint && (
-                <button
-                  type="button"
-                  className={styles.stuckHint}
-                  onClick={() => {
-                    setView("settings");
-                  }}
+                  className={styles.progressTrack}
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(keyProgress * 100)}
                 >
-                  {isZh
-                    ? "目标偏高？调低目标速度 →"
-                    : "Target too high? Lower target speed →"}
-                </button>
-              )}
-            </span>
-          </div>
-        )}
+                  <span
+                    className={styles.progressFill}
+                    style={{ inlineSize: `${Math.round(keyProgress * 100)}%` }}
+                  />
+                </span>
+                <span className={styles.progressPercent}>
+                  {`${Math.round(keyProgress * 100)}%`}
+                </span>
+                <span className={styles.progressEta}>
+                  {remainingLessons != null
+                    ? isZh
+                      ? isMedianGoal
+                        ? `预计 ${remainingLessons} 轮追平中位数`
+                        : `预计 ${remainingLessons} 轮达标`
+                      : isMedianGoal
+                        ? `Est. ${remainingLessons} ${remainingLessons === 1 ? "lesson" : "lessons"} to median`
+                        : `Est. ${remainingLessons} ${remainingLessons === 1 ? "lesson" : "lessons"}`
+                    : isZh
+                      ? "需要更多样本"
+                      : "Need more samples"}
+                </span>
+                {showStuckHint && (
+                  <button
+                    type="button"
+                    className={styles.stuckHint}
+                    onClick={() => {
+                      setView("settings");
+                    }}
+                  >
+                    {isZh
+                      ? "目标偏高？调低目标速度 →"
+                      : "Target too high? Lower target speed →"}
+                  </button>
+                )}
+              </span>
+            ) : null
+          }
+        />
+      )}
       <StreakListRow streakList={streakList} names={names} />
       {dailyGoal.goal > 0 && (
         <DailyGoalRow dailyGoal={dailyGoal} names={names} />

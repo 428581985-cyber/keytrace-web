@@ -12,6 +12,7 @@ export const CurrentKey = ({
   allUnlockedMode = false,
   focusedKeyOverride,
   roleBadge,
+  progressSlot,
 }: {
   id?: string;
   className?: ClassName;
@@ -19,15 +20,25 @@ export const CurrentKey = ({
   allUnlockedMode?: boolean;
   focusedKeyOverride?: LessonKey | null;
   roleBadge?: ReactNode;
+  progressSlot?: ReactNode;
 }) => {
   const focusedKey = focusedKeyOverride ?? lessonKeys.findFocusedKey();
+  const showDetails =
+    focusedKey != null &&
+    (focusedKey.timeToType != null || progressSlot == null);
   return (
     <span id={id} className={className}>
       {focusedKey != null ? (
         <>
           <Key lessonKey={focusedKey} />
-          {roleBadge != null && <> {roleBadge}</>}{" "}
-          <KeyDetails lessonKey={focusedKey} />
+          {roleBadge != null && <> {roleBadge}</>}
+          {progressSlot != null && <> {progressSlot}</>}
+          {showDetails && (
+            <>
+              {" "}
+              <KeyDetails lessonKey={focusedKey} />
+            </>
+          )}
         </>
       ) : allUnlockedMode ? (
         <span className={styleTextTruncate}>
