@@ -43,13 +43,13 @@
 
 .progressTrack {
   position: relative;
-  inline-size: 7.5rem;
+  inline-size: 8.5rem;
   max-inline-size: 100%;
-  block-size: 6px;
-  border: 1px solid var(--DailyGoal-frame__color);
+  block-size: 8px;
+  border: 1px solid rgba(155, 160, 155, 0.35);
   border-radius: 999px;
   overflow: hidden;
-  background-color: transparent;
+  background-color: rgba(128, 132, 128, 0.18);
 }
 
 .progressFill {
@@ -57,14 +57,14 @@
   inset-inline-start: 0;
   inset-block: 0;
   border-radius: 999px;
-  background-color: var(--DailyGoal-bar__color);
-  opacity: 0.72;
+  background-color: var(--LessonKey--hit__color, #6f9e7a);
   transition: inline-size 220ms ease;
 }
 
 .progressPercent {
   color: var(--Value-color);
   font-family: var(--value-font-family);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
