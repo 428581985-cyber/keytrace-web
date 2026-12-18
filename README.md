@@ -1,60 +1,72 @@
 # KeyTrace Web
 
-> **An adaptive touch-typing trainer grounded in motor-learning science** — uniting [keybr.com](https://github.com/aradzie/keybr.com)'s phonetic drill engine with **Chinese Shuangpin Initial/Final role decoupling**, **13-language Code symbol targeting**, **Benford-distributed Numbers**, and an optional **local real-world keystroke closed-loop** via [KeyTrace](https://github.com/428581985-cyber/keytrace).
+> **面向真实输入瓶颈的自适应触键训练平台** —— 在经典 [keybr.com](https://github.com/aradzie/keybr.com) 引擎基础上，彻底重构**中文双拼声母/韵母解耦建模**、**13 种编程语言符号弱点靶向训练**、**Benford 分布数字训练**，并可与桌面端 [KeyTrace](https://github.com/428581985-cyber/keytrace) 构成**日常打字数据闭环**。
 
-**English** · [简体中文](README.zh-CN.md) · 🌐 **[Official Website (keytrace.me)](https://keytrace.me)** · ⚡ **[Practice Online (app.keytrace.me)](https://app.keytrace.me)** · 💬 **[Issues](https://github.com/428581985-cyber/keytrace-web/issues)**
+**简体中文** · [English](README.en.md) · 🌐 **[官方网站 (keytrace.me)](https://keytrace.me)** · ⚡ **[在线直接练习 (app.keytrace.me)](https://app.keytrace.me)** · 💬 **[提交 Issue](https://github.com/428581985-cyber/keytrace-web/issues)**
 
 [![Website](https://img.shields.io/badge/Website-keytrace.me-10b981.svg)](https://keytrace.me)
-[![Online App](https://img.shields.io/badge/Practice%20Online-app.keytrace.me-059669.svg)](https://app.keytrace.me)
+[![Online App](https://img.shields.io/badge/在线练习-app.keytrace.me-059669.svg)](https://app.keytrace.me)
 [![CI](https://github.com/428581985-cyber/keytrace-web/actions/workflows/ci.yml/badge.svg)](https://github.com/428581985-cyber/keytrace-web/actions/workflows/ci.yml)
 [![Release](https://github.com/428581985-cyber/keytrace-web/actions/workflows/release.yml/badge.svg)](https://github.com/428581985-cyber/keytrace-web/actions/workflows/release.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/Node.js-24%2B%20%2F%2026%20LTS-339933.svg)](https://nodejs.org/)
-[![Local-First](https://img.shields.io/badge/Privacy-100%25%20Local--First-teal.svg)](#privacy--licensing)
+[![Local-First](https://img.shields.io/badge/Privacy-100%25%20Local--First-teal.svg)](#隐私与开源许可)
 [![Companion](https://img.shields.io/badge/Companion-KeyTrace%20(MIT)-orange.svg)](https://github.com/428581985-cyber/keytrace)
 
 > [!NOTE]
-> **AGPL-3.0 Derivative Notice**
-> Derived from [aradzie/keybr.com](https://github.com/aradzie/keybr.com) (Copyright Aliaksandr Radzivanovich, GNU AGPL v3.0; modified 2026) and released under GNU Affero General Public License v3.0. Runs completely offline on SQLite as a standalone trainer or pairs seamlessly with the MIT-licensed Windows collector [428581985-cyber/keytrace](https://github.com/428581985-cyber/keytrace).
+> **AGPL-3.0 衍生声明 / Derivative Notice**
+> 本项目基于 [aradzie/keybr.com](https://github.com/aradzie/keybr.com)（原作者 Aliaksandr Radzivanovich，GNU AGPL v3.0）进行二次开发（修改年份：2026），并继续依据 GNU Affero General Public License v3.0 开源。支持完全本地离线独立运行，也可与 MIT 开源的桌面采集器 [428581985-cyber/keytrace](https://github.com/428581985-cyber/keytrace) 联动形成闭环训练。
 
 ---
 
-## Visual Tour
+## 实机动图演示
 
-| Chinese Xiaohe Shuangpin (Initial / Final Rows Decoupled) | Profile Dual Mastery Heatmaps | Code Mode (13 Languages + Symbol Targeting) |
-| :---: | :---: | :---: |
-| ![Chinese Shuangpin Practice](assets/screenshot-zh-practice.png) | ![Profile Dual Mastery](assets/screenshot-profile-mastery.png) | ![Code Practice](assets/screenshot-code-practice.png) |
+| 中文小鹤双拼（声母 / 韵母两行解耦 + 实时监控联动） | 英文盲打（屏蔽中文输入法干扰 + 弱键热力引导） |
+| :---: | :---: |
+| ![中文双拼实机演示](assets/demo-zh-practice.webp) | ![英文练习实机演示](assets/demo-en-practice.webp) |
+
+<p align="center">
+  <img src="assets/demo-mini-hud.gif" alt="KeyTrace 桌面悬浮条实时识字与错键归因演示" width="760" />
+</p>
+
+> 搭配桌面端 KeyTrace 悬浮条：日常在任意软件打字时实时归因真手滑（过滤改措辞停顿与连删），自动同步回网页端针对最弱键位生成练习。
+
+## 更多界面截图
+
+| 个人资料页（声韵独立全色掌握热力图） | 代码练习（13 门语言 + 符号靶向抽样） |
+| :---: | :---: |
+| ![个人资料双热力图](assets/screenshot-profile-mastery.png) | ![代码练习界面](assets/screenshot-code-practice.png) |
 
 ---
 
-## Single Front Door — Quick Start
+## 单一入口 · 零门槛快速上手
 
-Although the ecosystem separates its web trainer (**AGPL-3.0**) and Windows desktop keystroke collector (**MIT**) at the source level, **you only need one install path**. Pick the option that matches your goal:
+虽然「Web 训练端（AGPL-3.0）」与「Windows 桌面采集端（MIT）」在架构与许可上保持清晰解耦，但**普通用户无需在两个仓库之间来回折腾**，按需选择以下任意一种方式一步到位：
 
-### Option A: Windows All-in-One Suite (Collector + Web Trainer, 1 Command)
+### 方式一：Windows 一键全家桶（采集端 + 网页训练器整合包）
 
-Installs the verified latest **KeyTrace Suite** bundle (pre-built `keytrace-web` + `keytrace.exe` desktop collector), links your local tray menu, and adds a Desktop launcher — zero manual dual-repo setup:
+一行 PowerShell 命令自动下载校验最新 **KeyTrace Suite** 发布包（内含预构建 Web 服务 + `keytrace.exe`）、自动配置托盘互通并创建桌面快捷方式：
 
 ```powershell
 irm https://raw.githubusercontent.com/428581985-cyber/keytrace-web/main/scripts/install-suite.ps1 | iex
 ```
 
-Or download `KeyTrace-Suite-<version>-win-x64.zip` from [GitHub Releases](https://github.com/428581985-cyber/keytrace-web/releases), extract it anywhere, and double-click `Start-KeyTrace-Suite.bat` (`Start-Web-Only.bat` launches without telemetry). *(Requires Node.js 24+ / 26 LTS; the installer can fetch it via `winget` automatically.)*
+也可前往 [GitHub Releases](https://github.com/428581985-cyber/keytrace-web/releases) 下载 `KeyTrace-Suite-<version>-win-x64.zip`，解压后直接双击 `Start-KeyTrace-Suite.bat` 即可同时启动采集托盘与网页训练器（仅用网页可双击 `Start-Web-Only.bat`）。*（运行本地 Web 服务需安装 Node.js 24+ / 26 LTS；一键脚本会在缺失时尝试通过 `winget` 自动安装。）*
 
-### Option B: Standalone Web Trainer (Zero Desktop Collector · Any OS)
+### 方式二：纯网页独立版（零采集器依赖 · Windows / macOS / Linux）
 
-Use pure web practice (6-key progressive unlock curriculum for Chinese/English, Code, Numbers) on Windows, macOS, or Linux with zero background processes:
+仅需使用网页端中文双拼/全拼、英文、代码、数字渐进课程，不需要后台键盘采集：
 
-- **Docker Compose (zero host setup)**:
+- **Docker Compose 一键部署**：
   ```bash
   docker compose up -d
-  # Open http://localhost:18300/
+  # 浏览器访问 http://localhost:18300/
   ```
-- **Portable Release Archive**: Download `keytrace-web-<version>-portable.zip` from [Releases](https://github.com/428581985-cyber/keytrace-web/releases), then run `./start.sh --standalone` (macOS/Linux) or `keybr-server.bat` (Windows).
+- **便携免编译包**：在 [Releases](https://github.com/428581985-cyber/keytrace-web/releases) 下载 `keytrace-web-<version>-portable.zip`，解压后执行 `./start.sh --standalone`（macOS / Linux）或 `keybr-server.bat`（Windows）。
 
-### Option C: Build From Source (Developers)
+### 方式三：源码构建（开发者）
 
-Requirements: Node.js 24+ / 26 LTS and npm.
+环境要求：Node.js 24+ / 26 LTS 与 npm。
 
 ```bash
 git clone https://github.com/428581985-cyber/keytrace-web.git
@@ -63,69 +75,66 @@ npm install
 npm run compile
 npm run build
 
-# Windows (auto-detects local keytrace.exe if present):
+# Windows（会自动探测同级 keytrace.exe 并联动启动）：
 start-suite.bat
 
-# macOS / Linux:
+# macOS / Linux：
 ./start.sh
 ```
 
 ---
 
-## What Makes KeyTrace Web Scientifically Different?
+## 核心创新与科学算法依据
 
-Upstream keybr and casual speed-test sites measure typing in synthetic isolation, lump two cognitive mappings onto one Shuangpin keycap, and mark keys "mastered" solely from raw timing. **KeyTrace Web** redesigns both measurement and adaptation:
+传统打字软件常陷入三大误区：只在合成短练题里采样（看不到工作中的真实卡壳）、把双拼同键上的声母与韵母混为一谈、只看单次击键速度而不校验错误率与样本量。**KeyTrace Web** 从认知心理学与人机交互（HCI）研究出发，做了四项底层重塑：
 
 ```mermaid
 flowchart LR
-  A["Daily Work (IDE / Browser / Chat)"] -->|"KeyTrace Raw Input + UIA Diff (local JSONL)"| B["KeyTrace v7 Sync"]
-  B -->|"P-burst 2000ms + Backspace recovery + pinyin-pro alignment"| C["Time-Decayed EMA + Multi-Factor Mastery"]
-  C -->|"Empirical-Bayes friction + same-role peer median"| D["Adaptive Generator (ZH / EN / Code / Numbers)"]
-  D -->|"Practice UI + Cursor Telemetry"| C
+  A["日常办公 / 编码 / 聊天"] -->|"KeyTrace Raw Input + UIA 差分 (本地 JSONL)"| B["KeyTrace v7 同步引擎"]
+  B -->|"P-burst 2000ms + 退格纠错归因 + pinyin-pro 音节对齐"| C["时间衰减 EMA + 多维掌握度门控"]
+  C -->|"经验贝叶斯摩擦分 + 同角色中位数基准"| D["自适应题库生成器 (中文/英文/代码/数字)"]
+  D -->|"练习交互 + 实时光标反馈"| C
 ```
 
-1. **Shuangpin Initial vs. Final Role Decoupling (`0xE100` / `0xE200` PUA Slots)**
-   In Chinese Shuangpin, physical key `Q` means initial `q` in some syllables and final `-iu` in others; `C` means `c` vs. `-ao`; `U` means `sh` vs. `-u`. Informed by hierarchical motor control theory (Logan & Crump, 2011; Salthouse, 1986), KeyTrace Web splits every Shuangpin key into independent **Initial** (`0xE100 + ascii`) and **Final** (`0xE200 + ascii`) cognitive slots, aligns real-world telemetry to expected syllables with `pinyin-pro`, compares initials strictly against the initial median (and finals against the final median), and visualizes **23 Initials** and **26/27 Finals** on decoupled indicators and profile heatmaps.
-2. **Real-World Daily Typing Closed-Loop (`KeyTrace` v7 + `KSPC`)**
-   Instead of guessing weaknesses from 5-minute drills alone, KeyTrace Web ingests local privacy-preserving `~/.keytrace/events/*.jsonl` logs with P-burst segmentation (`2000 ms` threshold, following Leijten & Van Waes, 2013), Backspace error-recovery attribution, `KSPC` efficiency & net/fluent WPM (Soukoreff & MacKenzie, 2003), and 5%–95% weighted Winsorized mean IKI. All **32 Shift-aware ASCII programming symbols** feed Code mode, while raw daily digits stay isolated from Numbers mode.
-3. **Time-Decayed EMA & Multi-Factor Mastery Gating**
-   Replaces static $\alpha = 0.1$ updates with a 7-day half-life decay ($\text{decay}(\Delta t) = 2^{-\Delta t / 7\text{d}}$ beyond a 1-hour sitting window) and `0.5×` speed / `0.35×` error weighting for noisier daily KeyTrace telemetry. Key mastery requires **speed ratio × accuracy penalty above 2% error × minimum sample threshold (`>= 15` hits)** — eliminating false-green low-sample or high-typo keys.
-4. **Empirical-Bayes Weakness Targeting & Anti-Repetition Sampling**
-   Smooths small-sample error rates using Beta-Binomial shrinkage ($\text{prior} = 0.25 / 6$), ranks drills by combined friction (`2.0 × shrunkErr + effectiveSlow`), blocks short-term drill droning via sliding cooldown windows (`16` words ZH, `10` words EN), and re-ranks grammar-synthesized Code snippets toward your weakest programming symbols.
+1. **中文双拼「声母 vs. 韵母」认知解耦（`0xE100` / `0xE200` 双槽位编码）**
+   在双拼方案中，同一物理按键同时承载声母与韵母两套完全不同的动作记忆（例如小鹤双拼中 `Q` 既是声母 `q` 又是韵母 `-iu`；`C` 既是声母 `c` 又是韵母 `-ao`）。依据层级运动控制理论（Logan & Crump, 2011; Salthouse, 1986），系统在 Unicode 私有区开辟独立**声母槽位（`0xE100 + ascii`，23 键）**与**韵母槽位（`0xE200 + ascii`，26/27 键）**：通过 `pinyin-pro` 将日常上屏汉字反推对齐至预期音节序列，并采用**同角色中位数基准**独立评估声母与韵母（声母只和声母中位数比、韵母只和韵母中位数比），最终在练习页呈上下两行独立色块（`声母键位:` / `韵母键位:`），并在个人资料页展示解耦双热力图。
+2. **日常真实输入数据闭环（`KeyTrace` v7 与 `KSPC` 效率度量）**
+   参考 Inputlog 停顿切分研究（Leijten & Van Waes, 2013），采用 `MAX_BURST_GAP_MS = 2000 ms` 过滤思考停顿，基于退格纠错窗口（`<= 6` 连删、`4000 ms` 内回填替换）与 Soukoreff & MacKenzie（2003）`KSPC` 指标区分「真打错」与「结构重改」，并以 5%–95% 加权 Winsorized 均值平抑重尾极值。日常写代码产生的 **32 个 Shift/OEM 编程符号** 自动反哺代码练习，而日常数字按键则严格隔离，避免密码或手机号污染数字课程。
+3. **7 天半衰期时间衰减 EMA 与三维掌握度门控**
+   将上游固定 `α = 0.1` 的时间盲区平滑升级为**7 天指数半衰期时间衰减 EMA**（1 小时内连续练习保持 `decay = 1` 向后兼容经典模型），并为背景噪声更高的 KeyTrace 数据设置独立权重（速度 `0.5×`、错误 `0.35×`）。按键掌握度必须同时满足**速度达标比例 × 超过 2% 容忍阈值的准确率惩罚 × 最低有效样本数（`totalHits >= 15`）**，彻底杜绝「蒙对一击就变绿」或「高速连错依然显绿」的假象。
+4. **经验贝叶斯（Empirical-Bayes）弱键收缩与防复读抽样**
+   采用 Beta-Binomial 经验贝叶斯收缩（`prior = 0.25 / 6`）压制 `1 错 / 1 击` 的小样本噪声；结合同组相对速度形成边界 `[1, 8]` 的训练权重，配合滑动冷却窗口（中文 `16` 词、英文 `10` 词）避免低频词池机械复读；代码模式基于语法树生成 `12` 组候选片段并按弱符号密度从 Top 3 中加权采样。
 
-> **Read the full derivation, equations, constants & academic citations in [`docs/ALGORITHMS.md`](docs/ALGORITHMS.md).**
+> **完整公式推导、常量说明与学术文献索引请阅读：[`docs/ALGORITHMS.md`](docs/ALGORITHMS.md)**
 
-### Comparison at a Glance
+### 核心能力对比
 
-| Feature | **KeyTrace Web + KeyTrace** | **Upstream keybr.com** | **Monkeytype** |
+| 维度 | **KeyTrace Web + KeyTrace** | **原版 keybr.com** | **Monkeytype** |
 | --- | --- | --- | --- |
-| **Daily Real-World Keystroke Loop** | Local Raw Input + UIA (`auto` / `standalone` toggle) | None | None |
-| **Chinese Pinyin Engine** | Xiaohe / Ziranma / Microsoft / Sogou Shuangpin + Quanpin + Fuzzy Pinyin | None | Wordlists only |
-| **Shuangpin Initial / Final Decoupling** | Dual PUA slots, `pinyin-pro` alignment, dual mastery heatmaps | None | None |
-| **Code Mode Weakness Targeting** | 13 grammar-synthesized languages + 32 Shift-aware symbol weights | None | Static code excerpts |
-| **Mastery Gating & Regularization** | Speed × Accuracy × Samples (`>= 15`) + Empirical-Bayes shrinkage | Speed-only EMA | Session summary |
-| **Data Ownership & Privacy** | 100% local SQLite + `~/.keytrace/` JSONL (zero cloud uploads) | Cloud account / ads | Cloud account |
+| **日常输入闭环反馈** | 本地 Raw Input + UIA 采集（支持一键切换纯网页隔离模式） | 无 | 无 |
+| **中文双拼 / 全拼体系** | 小鹤 / 自然码 / 微软 / 搜狗双拼 + 全拼 + 模糊音 + 多音字容错 | 无 | 仅静态词表 |
+| **双拼声母 / 韵母解耦** | `0xE100` / `0xE200` 独立建模、汉音对齐归因、双热力图 | 无 | 无 |
+| **编程代码靶向训练** | 13 门语言语法生成 + 32 个 Shift 感知编程符号加权 | 无 | 静态代码片段 |
+| **科学掌握度模型** | 速度 × 准确率 × 样本量（`≥15` 击）+ 经验贝叶斯收缩 | 仅速度 EMA | 仅单局总结 |
+| **数据主权与隐私** | 100% 本地 SQLite + `~/.keytrace/` JSONL，零云端上传 | 云端账号 + 广告 | 云端账号体系 |
 
 ---
 
-## Core Modes & Capabilities
+## 主要功能概览
 
-- **Chinese Practice (`中文练习`)**: Five built-in layouts — **Xiaohe (`zh-sp`)**, **Ziranma (`zh-sp-zrm`)**, **Microsoft (`zh-sp-ms`, with `;` -> `ing`)**, **Sogou (`zh-sp-sg`)**, and **Quanpin (`zh-qp`)** — with dual-line Hanzi + code rendering, fuzzy pinyin toggles with paired contrast practice, polyphone tolerance, independent Initial/Final 6-key progressive unlock across both standalone and KeyTrace-linked modes, and independent Chinese target speed (`25 WPM` default).
-- **English Practice (`英文练习`)**: Frequency-sorted natural vocabulary with dictionary-tail filtering (`stripAlphabeticalTail`), progressive unlocking, and independent English target speed (`35 WPM` default).
-- **Code Practice (`代码练习`)**: Grammar-driven synthesis across **13 languages** (`Python`, `TypeScript`, `JavaScript`, `C/C++`, `C#`, `Go`, `Rust`, `Java`, `HTML`, `CSS`, `Shell`, `Regex`, `PHP`), pinned language & syntax toolbar inside `<TextArea>`, and weakness-weighted symbol selection.
-- **Numbers Practice (`数字练习`)**: Benford's Law leading-digit weighted numeric sequences (`3–6` digits) isolated from noisy daily KeyTrace logs.
-- **Ergonomic UI Details**: Zero-layout-shift mode switching, inline consecutive-error cursor badge (`2–10` misses), key-focus change toast notifications, draggable/resizable practice cards, light/dark View Transition toggle, and standalone vs. KeyTrace strict data isolation.
+- **四大独立训练模式**：**中文练习**（5 套主流方案 + 独立中文目标速度默认 `25 WPM`）、**英文练习**（Nunito 默认字体 + 剔除词表尾端生僻字字母序噪音 + 独立目标速度默认 `35 WPM`）、**数字练习**（遵循 Benford 首位数字概率分布且防连字重复）、**代码练习**（13 门语言 + 文本区左上角常驻语言/语法切换栏）。
+- **精细交互细节**：模式切换零布局抖动、当前练习弱键切换实时气泡提示、中英文同位连错角标（`2~10` 次）、个人资料页与设置页同源四标签结构、主题切换圆形扩散动效、可拖拽缩放卡片。
 
 ---
 
-## For AI Agents, Developers & Contributors
+## AI Agent 索引与开发者资源
 
-- **Machine-Readable Agent Index**: [`llms.txt`](llms.txt) (follows the `llmstxt.org` specification for fast capability and code-map discovery)
-- **Scientific Whitepaper**: [`docs/ALGORITHMS.md`](docs/ALGORITHMS.md)
-- **Developer & CI Conventions**: [`AGENTS.md`](AGENTS.md)
-- **Offline KeyTrace Import Guide**: [`docs/IMPORT-HOWTO.md`](docs/IMPORT-HOWTO.md)
+- **AI Agent 导航规范**：[`llms.txt`](llms.txt)
+- **算法与科学原理白皮书**：[`docs/ALGORITHMS.md`](docs/ALGORITHMS.md)
+- **仓库开发与 CI 规范**：[`AGENTS.md`](AGENTS.md)
+- **离线导入脚本指南**：[`docs/IMPORT-HOWTO.md`](docs/IMPORT-HOWTO.md)
 
-### Verification Commands
+### 开发检查与测试
 
 ```bash
 npm run compile
@@ -133,16 +142,15 @@ npm run lint
 npm run stylelint
 env DATABASE_CLIENT=sqlite npm test
 
-# Isolated Playwright E2E suite (requires build + Python playwright):
+# Playwright 端到端测试（需先完成 compile 与 build）：
 python e2e/run_e2e.py --isolated --all
 ```
 
 ---
 
-## Privacy & Licensing
+## 隐私与开源许可
 
-- **100% Local-First**: All training statistics are stored locally in SQLite / browser IndexedDB (`DATA_DIR=./data` or Docker volume `/data`). When paired with KeyTrace, raw keystroke events stay on your disk inside `~/.keytrace/events/*.jsonl` — nothing is ever uploaded.
-- **Public Server / No-Telemetry Mode**: Set `KEYTRACE_ENABLED=false` (default inside `Dockerfile` and `docker-compose.yaml`) to completely disable local KeyTrace filesystem scanning, API routes, and UI polling.
-- **Licenses**:
-  - **KeyTrace Web** (`428581985-cyber/keytrace-web`): **GNU Affero General Public License v3.0** ([`LICENSE`](LICENSE)), derived from [aradzie/keybr.com](https://github.com/aradzie/keybr.com).
-  - **KeyTrace** (`428581985-cyber/keytrace`): **MIT License** — independent companion collector; see its repository for source and notices.
+- **零云端上传**：网页端历史保存在本地 SQLite / 浏览器 IndexedDB；桌面端事件仅追加写入 `~/.keytrace/events/*.jsonl`。公网或 Docker 部署默认设置 `KEYTRACE_ENABLED=false`，彻底关闭本地扫描与轮询。
+- **双仓库开源许可**：
+  - **KeyTrace Web**（`428581985-cyber/keytrace-web`）：遵循 **GNU Affero General Public License v3.0**（[`LICENSE`](LICENSE)），衍生自 [aradzie/keybr.com](https://github.com/aradzie/keybr.com)。
+  - **KeyTrace 桌面采集端**（`428581985-cyber/keytrace`）：遵循 **MIT License**，可完全独立运行。
