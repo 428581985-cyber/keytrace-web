@@ -78,6 +78,10 @@ function Head({
       <title>{formatMessage(page.title)}</title>
       <StylesheetAssets entrypoint="browser" />
       <FavIconAssets links={favIcons} />
+      <link rel="manifest" href="/manifest.webmanifest" />
+      <meta name="theme-color" content="#222526" />
+      <meta name="apple-mobile-web-app-capable" content="yes" />
+      <meta name="apple-mobile-web-app-title" content="KeyTrace" />
       <AltLangLinks page={page} />
       <Metas page={page} />
       <meta name="viewport" content="width=device-width, initial-scale=1" />

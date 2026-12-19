@@ -56,4 +56,22 @@ export const favIcons: readonly FavIconLink[] = [
     type: "image/png",
     sizes: "96x96",
   },
+  {
+    href: "/assets/icon-192.png",
+    rel: "icon",
+    type: "image/png",
+    sizes: "192x192",
+  },
+  {
+    href: "/assets/icon-512.png",
+    rel: "icon",
+    type: "image/png",
+    sizes: "512x512",
+  },
+  {
+    href: "/assets/apple-touch-icon.png",
+    rel: "apple-touch-icon",
+    type: "image/png",
+    sizes: "180x180",
+  },
 ];

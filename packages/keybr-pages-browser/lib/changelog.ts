@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.4.3";
+export const APP_VERSION = "v1.4.4";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -8,6 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
+  {
+    version: "v1.4.4",
+    date: "2026-12-19",
+    zh: [
+      "更换为透明镂空背景的 KeyTrace 翠绿渐变几何 K 图标（192/512 高清透明 PNG 与 iOS 专用图标），完美适配手机毛玻璃与自适应桌面主题。",
+      "新增 PWA 应用清单（manifest.webmanifest）与轻量 Service Worker，支持在手机浏览器直接安装为独立应用，隐藏浏览器角标与地址栏。",
+    ],
+    en: [
+      "Replaced legacy dark-circle favicon with transparent-background KeyTrace emerald K icons (192/512 PNG + solid iOS apple-touch-icon) so home-screen glass/adaptive themes render cleanly.",
+      "Added PWA web app manifest and lightweight Service Worker for standalone mobile app installation without browser shortcut badges.",
+    ],
+  },
   {
     version: "v1.4.3",
     date: "2026-12-19",

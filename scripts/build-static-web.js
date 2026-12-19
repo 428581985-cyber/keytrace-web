@@ -61,7 +61,15 @@ const THEME_PREFS_INLINE_SCRIPT = [
   "}catch(e){}})();",
 ].join("");
 
-function renderHtml({ locale, title, description, styles, scripts, favicons }) {
+function renderHtml({
+  locale,
+  title,
+  description,
+  styles,
+  scripts,
+  favicons,
+  appleTouchIcon,
+}) {
   const pageData = {
     base: BASE_URL,
     locale,
@@ -88,6 +96,9 @@ function renderHtml({ locale, title, description, styles, scripts, favicons }) {
         `    <link rel="icon" type="image/png" sizes="${sizes}" href="${href}" />`,
     )
     .join("\n");
+  const appleTouchTag = appleTouchIcon
+    ? `\n    <link rel="apple-touch-icon" sizes="180x180" href="${appleTouchIcon}" />`
+    : "";
   const jsTags = scripts
     .map((src) => `    <script defer src="${src}"></script>`)
     .join("\n");
@@ -99,9 +110,13 @@ function renderHtml({ locale, title, description, styles, scripts, favicons }) {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>
     <meta name="description" content="${description}" />
+    <meta name="theme-color" content="#222526" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="KeyTrace" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="canonical" href="${locale === "en" ? `${BASE_URL}en/` : BASE_URL}" />
     <script>${THEME_PREFS_INLINE_SCRIPT}</script>
-${cssTags}${faviconTags ? `\n${faviconTags}` : ""}
+${cssTags}${faviconTags ? `\n${faviconTags}` : ""}${appleTouchTag}
     <script id="page-data">var __PAGE_DATA__ = ${pageDataJson};</script>
 ${jsTags}
   </head>
@@ -132,9 +147,17 @@ async function main() {
     ["16x16", "/assets/favicon-16x16.png"],
     ["32x32", "/assets/favicon-32x32.png"],
     ["96x96", "/assets/favicon-96x96.png"],
+    ["192x192", "/assets/icon-192.png"],
+    ["512x512", "/assets/icon-512.png"],
   ]
     .filter(([, key]) => typeof assetsMap[key] === "string")
     .map(([sizes, key]) => ({ sizes, href: assetsMap[key] }));
+  const appleTouchIcon =
+    typeof assetsMap["/assets/apple-touch-icon.png"] === "string"
+      ? assetsMap["/assets/apple-touch-icon.png"]
+      : null;
+  const icon192 = assetsMap["/assets/icon-192.png"];
+  const icon512 = assetsMap["/assets/icon-512.png"];
 
   await rm(OUT_DIR, { recursive: true, force: true });
   await mkdir(join(OUT_DIR, "assets"), { recursive: true });
@@ -160,6 +183,7 @@ async function main() {
       styles,
       scripts,
       favicons,
+      appleTouchIcon,
     }),
     "utf8",
   );
@@ -174,9 +198,58 @@ async function main() {
       styles,
       scripts,
       favicons,
+      appleTouchIcon,
     }),
     "utf8",
   );
+
+  const webManifest = {
+    name: "KeyTrace",
+    short_name: "KeyTrace",
+    description:
+      "Adaptive touch typing trainer for Chinese Shuangpin/Quanpin, English, Code & Numbers.",
+    start_url: "/",
+    scope: "/",
+    display: "standalone",
+    background_color: "#222526",
+    theme_color: "#222526",
+    icons: [
+      ...(icon192
+        ? [
+            {
+              src: icon192,
+              sizes: "192x192",
+              type: "image/png",
+              purpose: "any",
+            },
+          ]
+        : []),
+      ...(icon512
+        ? [
+            {
+              src: icon512,
+              sizes: "512x512",
+              type: "image/png",
+              purpose: "any",
+            },
+          ]
+        : []),
+    ],
+  };
+  await writeFile(
+    join(OUT_DIR, "manifest.webmanifest"),
+    `${JSON.stringify(webManifest, null, 2)}\n`,
+    "utf8",
+  );
+
+  const swPath = join(REPO_ROOT, "root", "public", "sw.js");
+  if (await exists(swPath)) {
+    await cp(swPath, join(OUT_DIR, "sw.js"));
+  }
+  const icoPath = join(REPO_ROOT, "root", "public", "favicon.ico");
+  if (await exists(icoPath)) {
+    await cp(icoPath, join(OUT_DIR, "favicon.ico"));
+  }
 
   await writeFile(
     join(OUT_DIR, "_redirects"),
