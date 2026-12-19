@@ -8,6 +8,7 @@ import {
   makeKeyStatsMap,
   makeWeightedSummaryStats,
   selectChartSeries,
+  TextType,
   totalCharacters,
 } from "@keybr/result";
 import { useSettings } from "@keybr/settings";
@@ -52,20 +53,25 @@ function Content({ keyStatsMap }: { keyStatsMap: KeyStatsMap }) {
   const showKeytraceSync =
     Boolean(keytraceAvailable) && keytraceMode !== "standalone";
   const { results } = keyStatsMap;
-  const stats = makeWeightedSummaryStats(results);
+  const webResults = results.filter((r) => r.textType !== TextType.KEYTRACE);
+  // 速度/准确度趋势图与汇总指标优先使用纯网页练习数据，避免日常 KeyTrace（思考停顿/极小样本）
+  // 拉歪进步曲线；若该布局尚无网页练习，则回退展示全部数据。
+  const trendResults = webResults.length > 0 ? webResults : results;
+  const stats = makeWeightedSummaryStats(trendResults);
   const dailyStatsMap = new DailyStatsMap(results);
-  const chartSeries = selectChartSeries(results);
+  const trendDailyStatsMap = new DailyStatsMap(trendResults);
+  const chartSeries = selectChartSeries(trendResults);
   const chartKeyStatsMap =
     chartSeries.mode === "date"
       ? makeKeyStatsMap(keyStatsMap.letters, chartSeries.results)
-      : keyStatsMap;
-  const activeDays = activeDayCount(results);
-  const totalChars = totalCharacters(results);
-  const todayChars = totalCharacters(dailyStatsMap.today.results);
+      : makeKeyStatsMap(keyStatsMap.letters, trendResults);
+  const activeDays = activeDayCount(trendResults);
+  const totalChars = totalCharacters(trendResults);
+  const todayChars = totalCharacters(trendDailyStatsMap.today.results);
 
   return (
     <>
-      <DataScript stats={stats} dailyStatsMap={dailyStatsMap} />
+      <DataScript stats={stats} dailyStatsMap={trendDailyStatsMap} />
 
       {showKeytraceSync && <KeyTraceSyncBar />}
 
@@ -75,7 +81,10 @@ function Content({ keyStatsMap }: { keyStatsMap: KeyStatsMap }) {
         characters={totalChars}
       />
 
-      <TodaySummary stats={dailyStatsMap.today.stats} characters={todayChars} />
+      <TodaySummary
+        stats={trendDailyStatsMap.today.stats}
+        characters={todayChars}
+      />
 
       <AccuracyStreaksSection
         results={chartSeries.results}
