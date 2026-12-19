@@ -43,6 +43,36 @@ test("focus and blur", () => {
   r.unmount();
 });
 
+test("uses password input on coarse-pointer mobile devices to suppress OS autocomplete and suggestions", () => {
+  const prevMatchMedia = window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    matches: query === "(pointer: coarse)",
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+  try {
+    const r = render(<TextEvents bypassIme={true} />);
+    try {
+      const input = r.container.querySelector("input") as HTMLInputElement;
+      isTrue(input instanceof HTMLInputElement);
+      equal(input.type, "password");
+      equal(input.getAttribute("autocomplete"), "new-password");
+      equal(input.getAttribute("autocorrect"), "off");
+      equal(input.getAttribute("autocapitalize"), "off");
+      equal(r.container.querySelector('[role="textbox"]'), null);
+    } finally {
+      r.unmount();
+    }
+  } finally {
+    window.matchMedia = prevMatchMedia;
+  }
+});
+
 function TestContainer({ onFocus, onBlur }: { onFocus: () => void; onBlur: () => void }) {
   const ref = useRef<Focusable>(null);
   return (

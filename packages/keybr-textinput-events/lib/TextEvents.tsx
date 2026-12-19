@@ -11,6 +11,17 @@ import {
 } from "react";
 import { type Callbacks, InputHandler } from "./inputhandler.ts";
 
+function isTouchMobileDevice(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  try {
+    return Boolean(window.matchMedia?.("(pointer: coarse)").matches);
+  } catch {
+    return false;
+  }
+}
+
 export const TextEvents = memo(function TextEvents({
   onFocus,
   onBlur,
@@ -23,21 +34,44 @@ export const TextEvents = memo(function TextEvents({
   readonly focusRef?: RefObject<Focusable | null>;
   readonly bypassIme?: boolean;
 }): ReactNode {
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const mobileInputRef = useRef<HTMLInputElement>(null);
   const divRef = useRef<HTMLDivElement>(null);
   const handler = useInputHandler();
+  const isTouchMobile = isTouchMobileDevice();
+  const effectiveBypassIme = Boolean(bypassIme) && !isTouchMobile;
   useImperativeHandle(focusRef, () => handler);
-  handler.setBypassIme(Boolean(bypassIme));
+  handler.setBypassIme(effectiveBypassIme);
   useEffect(() => {
-    handler.setInput(bypassIme ? divRef.current : inputRef.current);
+    const target = isTouchMobile
+      ? mobileInputRef.current
+      : effectiveBypassIme
+        ? divRef.current
+        : textareaRef.current;
+    handler.setInput(target);
     return () => {
       handler.setInput(null);
     };
-  }, [handler, bypassIme]);
+  }, [handler, isTouchMobile, effectiveBypassIme]);
   handler.setCallbacks({ onFocus, onBlur, onKeyDown, onKeyUp, onInput });
   return (
     <div style={divStyle}>
-      {bypassIme ? (
+      {isTouchMobile ? (
+        <input
+          ref={mobileInputRef}
+          type="password"
+          inputMode="text"
+          autoComplete="new-password"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="enter"
+          data-lpignore="true"
+          data-1p-ignore="true"
+          data-form-type="other"
+          style={inputStyle}
+        />
+      ) : effectiveBypassIme ? (
         <div
           ref={divRef}
           tabIndex={0}
@@ -47,10 +81,13 @@ export const TextEvents = memo(function TextEvents({
         />
       ) : (
         <textarea
-          ref={inputRef}
+          ref={textareaRef}
+          autoComplete="off"
           autoCapitalize="off"
           autoCorrect="off"
-          spellCheck="false"
+          spellCheck={false}
+          data-gramm="false"
+          data-ms-editor="false"
           style={inputStyle}
         />
       )}

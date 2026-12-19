@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.4.2";
+export const APP_VERSION = "v1.4.3";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -8,6 +8,16 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
+  {
+    version: "v1.4.3",
+    date: "2026-12-19",
+    zh: [
+      "优化手机端软键盘输入通道，从系统层关闭移动端输入法自动联想、候选词条与自动拼写纠错，同时保持退格键正常可用。",
+    ],
+    en: [
+      "Disabled mobile soft-keyboard predictive text, auto-suggestions, and autocorrect via a secure raw-ASCII input channel on touch devices while preserving Backspace.",
+    ],
+  },
   {
     version: "v1.4.2",
     date: "2026-12-19",

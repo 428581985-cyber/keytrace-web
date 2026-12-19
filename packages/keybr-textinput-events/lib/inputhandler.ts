@@ -153,7 +153,10 @@ export class InputHandler implements Focusable {
 
   #clearInput() {
     const input = this.#input;
-    if (input instanceof HTMLTextAreaElement) {
+    if (
+      input instanceof HTMLTextAreaElement ||
+      input instanceof HTMLInputElement
+    ) {
       // Keep the input value non-empty, otherwise Safari will not generate
       // events `deleteContentBackward` and `deleteWordBackward`.
       input.value = "?";
@@ -320,15 +323,17 @@ export class InputHandler implements Focusable {
   #appendChar(event: InputEvent | CompositionEvent) {
     const { data } = event;
     if (data != null && data.length > 0) {
-      const codePoint = data.codePointAt(0) ?? 0x0000;
-      if (codePoint > 0x0000) {
-        this.#callbacks.onInput?.({
-          type: "input",
-          timeStamp: timeStampOf(event),
-          inputType: "appendChar",
-          codePoint,
-          timeToType: this.#timeToType.measure(event),
-        });
+      for (const ch of data) {
+        const codePoint = ch.codePointAt(0) ?? 0x0000;
+        if (codePoint > 0x0000) {
+          this.#callbacks.onInput?.({
+            type: "input",
+            timeStamp: timeStampOf(event),
+            inputType: "appendChar",
+            codePoint,
+            timeToType: this.#timeToType.measure(event),
+          });
+        }
       }
     }
   }
