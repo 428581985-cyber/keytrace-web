@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.4.0";
+export const APP_VERSION = "v1.4.1";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -8,6 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
+  {
+    version: "v1.4.1",
+    date: "2026-12-19",
+    zh: [
+      "修复个人资料页速度与准确度趋势图混入日常 KeyTrace 记录导致曲线看似退步的问题（现按纯网页练习口径计算，键位掌握热力图继续融合日常数据）。",
+      "将当前键位解锁进度条内联进「当前字符」行并优化暗色主题对比度，对齐更整洁、阅读更清晰。",
+    ],
+    en: [
+      "Fixed Profile speed/accuracy trend charts mixing KeyTrace daily telemetry with web practice sessions (trends now use web practice while mastery heatmaps keep unified data).",
+      "Moved the key unlock progress bar inline into the Current Key row and improved dark-theme contrast with a calm sage-green fill.",
+    ],
+  },
   {
     version: "v1.4.0",
     date: "2026-12-18",
