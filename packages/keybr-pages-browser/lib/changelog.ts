@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.4.1";
+export const APP_VERSION = "v1.4.2";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -8,6 +8,16 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
+  {
+    version: "v1.4.2",
+    date: "2026-12-19",
+    zh: [
+      "修复后台 KeyTrace 同步完成时打断正在进行的练习、退回开头并重新换词的问题（改为本轮结束后再无缝应用最新同步进度）。",
+    ],
+    en: [
+      "Fixed background KeyTrace sync interrupting an active typing round and regenerating words mid-lesson (updates now apply seamlessly after the current round ends).",
+    ],
+  },
   {
     version: "v1.4.1",
     date: "2026-12-19",

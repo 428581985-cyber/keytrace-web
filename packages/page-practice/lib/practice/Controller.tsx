@@ -62,8 +62,9 @@ function useLessonState(
   revision: number,
   onResult: (result: Result) => void,
 ) {
-  const keyboard = progress.lesson.keyboard;
   const timeout = useTimeout();
+  const [applied, setApplied] = useState({ progress, revision });
+  const [isMidLesson, setIsMidLesson] = useState(false);
   const [key, setKey] = useState(0); // Creates new LessonState instances.
   const [, setLines] = useState<LineList>({ text: "", lines: [] }); // Forces UI update.
   const [, setDepressedKeys] = useState<readonly KeyId[]>([]); // Forces UI update.
@@ -72,31 +73,51 @@ function useLessonState(
     readonly revision: number;
     readonly value: LastLesson | null;
   }>({ progress, revision, value: null });
+
+  // 正在打字中途（已输入字符且未完成当前轮）收到后台 KeyTrace 同步更新时，
+  // 不打断当前轮也不换词；等本轮打完、跳过或重置后再应用最新进度。
+  const sameLesson = applied.progress.lesson === progress.lesson;
+  if (
+    (applied.progress !== progress || applied.revision !== revision) &&
+    (!isMidLesson || !sameLesson)
+  ) {
+    setApplied({ progress, revision });
+    if (!sameLesson && isMidLesson) {
+      setIsMidLesson(false);
+    }
+  }
+
+  const activeProgress = applied.progress;
+  const activeRevision = applied.revision;
+  const keyboard = activeProgress.lesson.keyboard;
   const lastLesson =
-    lastLessonState.progress === progress &&
-    lastLessonState.revision === revision
+    lastLessonState.progress === activeProgress &&
+    lastLessonState.revision === activeRevision
       ? lastLessonState.value
       : null;
 
   return useMemo(() => {
     // New lesson.
-    const state = new LessonState(progress, (result, textInput) => {
+    const state = new LessonState(activeProgress, (result, textInput) => {
+      setIsMidLesson(false);
       setKey(key + 1);
       setLastLessonState({
-        progress,
-        revision,
+        progress: activeProgress,
+        revision: activeRevision,
         value: makeLastLesson(result, textInput.steps),
       });
       onResult(result);
     });
     state.lastLesson = lastLesson;
     const handleResetLesson = () => {
+      setIsMidLesson(false);
       state.resetLesson();
       setLines(state.lines);
       setDepressedKeys((state.depressedKeys = []));
       timeout.cancel();
     };
     const handleSkipLesson = () => {
+      setIsMidLesson(false);
       state.skipLesson();
       setLines(state.lines);
       setDepressedKeys((state.depressedKeys = []));
@@ -120,6 +141,9 @@ function useLessonState(
         onInput: (event) => {
           state.lastLesson = null;
           const feedback = state.onInput(event);
+          setIsMidLesson(
+            state.textInput.steps.length > 0 && !state.textInput.completed,
+          );
           setLines(state.lines);
           playSounds(feedback);
           timeout.schedule(handleResetLesson, 10000);
@@ -134,5 +158,13 @@ function useLessonState(
       handleKeyUp: onKeyUp,
       handleInput: onInput,
     };
-  }, [progress, revision, keyboard, timeout, key, lastLesson, onResult]);
+  }, [
+    activeProgress,
+    activeRevision,
+    keyboard,
+    timeout,
+    key,
+    lastLesson,
+    onResult,
+  ]);
 }
