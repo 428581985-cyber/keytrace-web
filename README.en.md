@@ -1,4 +1,4 @@
-# KeyTrace Web
+# <img src="assets/keytrace.svg" alt="KeyTrace" width="32" height="32" align="absmiddle" /> KeyTrace Web
 
 > **An adaptive touch-typing trainer grounded in motor-learning science** — uniting [keybr.com](https://github.com/aradzie/keybr.com)'s phonetic drill engine with **Chinese Shuangpin Initial/Final role decoupling**, **13-language Code symbol targeting**, **Benford-distributed Numbers**, and an optional **local real-world keystroke closed-loop** via [KeyTrace](https://github.com/428581985-cyber/keytrace).
 

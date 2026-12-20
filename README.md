@@ -1,4 +1,4 @@
-# KeyTrace Web
+# <img src="assets/keytrace.svg" alt="KeyTrace" width="32" height="32" align="absmiddle" /> KeyTrace Web
 
 > **面向真实输入瓶颈的自适应触键训练平台** —— 在经典 [keybr.com](https://github.com/aradzie/keybr.com) 引擎基础上，彻底重构**中文双拼声母/韵母解耦建模**、**13 种编程语言符号弱点靶向训练**、**Benford 分布数字训练**，并可与桌面端 [KeyTrace](https://github.com/428581985-cyber/keytrace) 构成**日常打字数据闭环**。
 
