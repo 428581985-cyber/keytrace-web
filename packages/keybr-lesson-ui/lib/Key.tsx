@@ -6,6 +6,7 @@ import { useKeyStyles } from "./styles.ts";
 
 export const Key = ({
   lessonKey,
+  mergedPartner,
   isSelectable = false,
   isCurrent = false,
   size = "normal",
@@ -13,29 +14,52 @@ export const Key = ({
   ...props
 }: {
   lessonKey: LessonKey;
+  mergedPartner?: LessonKey;
   isSelectable?: boolean;
   isCurrent?: boolean;
   size?: "normal" | "large" | "announcement";
   title?: string;
 } & MouseProps) => {
   const { keyStyles } = useKeyStyles();
-  const {
-    letter: { codePoint, label },
-    confidence,
-    isIncluded,
-    isFocused,
-    isForced,
-  } = lessonKey;
+  const isMerged = mergedPartner != null;
+  const primary =
+    mergedPartner != null && mergedPartner.isFocused && !lessonKey.isFocused
+      ? mergedPartner
+      : lessonKey;
+  const codePoint = primary.letter.codePoint;
+  const label =
+    mergedPartner != null
+      ? `${lessonKey.letter.label}/${mergedPartner.letter.label}`
+      : lessonKey.letter.label;
+  const isIncluded =
+    mergedPartner != null
+      ? lessonKey.isIncluded || mergedPartner.isIncluded
+      : lessonKey.isIncluded;
+  const isFocused =
+    mergedPartner != null
+      ? lessonKey.isFocused || mergedPartner.isFocused
+      : lessonKey.isFocused;
+  const isForced =
+    mergedPartner != null
+      ? lessonKey.isForced || mergedPartner.isForced
+      : lessonKey.isForced;
+  const confidence =
+    mergedPartner != null
+      ? lessonKey.confidence != null && mergedPartner.confidence != null
+        ? (lessonKey.confidence + mergedPartner.confidence) / 2
+        : (lessonKey.confidence ?? mergedPartner.confidence)
+      : lessonKey.confidence;
   return (
     <span
       {...props}
-      ref={Key.attach(lessonKey)}
+      ref={Key.attach(primary)}
       key={codePoint}
       className={clsx(
         styles.lessonKey,
         size === "normal" && styles.lessonKey_normal,
         size === "large" && styles.lessonKey_large,
         size === "announcement" && styles.lessonKey_announcement,
+        isMerged && styles.lessonKey_merged,
         isIncluded ? styles.lessonKey_included : styles.lessonKey_excluded,
         isIncluded && confidence == null && styles.lessonKey_uncalibrated,
         isIncluded && isFocused && styles.lessonKey_focused,
@@ -46,6 +70,7 @@ export const Key = ({
       style={keyStyles(true, confidence)}
       title={title}
       data-code-point={codePoint}
+      data-fuzzy-merged={isMerged ? "true" : undefined}
     >
       {label}
       {isIncluded || (

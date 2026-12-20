@@ -42,6 +42,7 @@ export const GaugeRow = memo(function GaugeRow({
 
 export const KeySetRow = memo(function KeySetRow({
   lessonKeys,
+  fuzzyPairs,
   names,
   label,
   dataRole,
@@ -51,6 +52,7 @@ export const KeySetRow = memo(function KeySetRow({
   onKeyClick,
 }: {
   lessonKeys: LessonKeys;
+  fuzzyPairs?: readonly (readonly [number, number])[];
   names?: Names;
   label?: string;
   dataRole?: string;
@@ -76,6 +78,7 @@ export const KeySetRow = memo(function KeySetRow({
         id={names?.keySet}
         className={styles.value}
         lessonKeys={lessonKeys}
+        fuzzyPairs={fuzzyPairs}
         getKeyTitle={getKeyTitle}
         onKeyHoverIn={onKeyHoverIn}
         onKeyHoverOut={onKeyHoverOut}

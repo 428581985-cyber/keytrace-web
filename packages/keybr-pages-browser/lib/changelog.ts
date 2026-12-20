@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.4.4";
+export const APP_VERSION = "v1.4.5";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -8,6 +8,22 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
+  {
+    version: "v1.4.5",
+    date: "2026-12-20",
+    zh: [
+      "新增中文全拼/双拼自动识别提示（检测到双拼时直接提供小鹤/自然码/微软/搜狗方案选择）与模糊音混淆自动检测（「是否添加模糊音」），点击「忽略」后永久不再打扰。",
+      "双拼声母/韵母键位栏支持将已开启的互为模糊音键位在视觉上合并为单一矩形块（如 I/C、F/G），共享状态与聚焦逻辑。",
+      "优化「目标偏高」提示算法：改为本轮至少练完 1 组、累计 ≥ 10 轮且近 5 轮中位速度较前 5 轮停滞（提升 < 0.5 wpm）或预计超 40 轮时才触发。",
+      "侧边栏「升级桌面监控」仅在 Windows 显示，点击先探测本机 18300 是否已在运行，未运行则直链下载最新 .exe 安装包。",
+    ],
+    en: [
+      "Added automatic Quanpin/Shuangpin scheme detection (with quick scheme picker) and fuzzy-pinyin confusion detection, with permanent ignore.",
+      "Merged enabled mutually-fuzzy Shuangpin keys into unified rectangular tiles (e.g. I/C, F/G) sharing mastery color and focus state.",
+      "Upgraded stuck-key target hint to trigger only after completing a round with ≥ 10 samples when recent 5-round median WPM plateaus (< 0.5 wpm gain) or ETA exceeds 40 rounds.",
+      "Sidebar Upgrade Desktop link now shows on Windows only, checks if local port 18300 is already running, and otherwise downloads the latest .exe installer directly.",
+    ],
+  },
   {
     version: "v1.4.4",
     date: "2026-12-19",

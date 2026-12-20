@@ -108,6 +108,12 @@ test("render en locale when KeyTrace is available", () => {
 
 test("hides KeyTrace link and skips polling when keytraceAvailable is false", () => {
   const prevFetch = globalThis.fetch;
+  const prevUa = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+  Object.defineProperty(navigator, "userAgent", {
+    configurable: true,
+    value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0",
+  });
+  window.localStorage.removeItem("keybr.desktopSuiteInstalled");
   let fetchCalls = 0;
   globalThis.fetch = async () => {
     fetchCalls += 1;
@@ -132,7 +138,10 @@ test("hides KeyTrace link and skips polling when keytraceAvailable is false", ()
     isNull(r.queryByText("键盘监控"));
     isNull(r.queryByText("KeyTrace Monitor"));
     const upgradeLink = r.getByRole("link", { name: "升级桌面监控" });
-    equal(upgradeLink.getAttribute("href"), "https://keytrace.me/#download");
+    equal(
+      upgradeLink.getAttribute("href"),
+      "https://github.com/428581985-cyber/keytrace-web/releases/latest",
+    );
     const websiteLink = r.getByRole("link", { name: "官方网站" });
     equal(websiteLink.getAttribute("href"), "https://keytrace.me/");
     const issueLink = r.getByRole("link", { name: "反馈 Issue" });
@@ -144,6 +153,73 @@ test("hides KeyTrace link and skips polling when keytraceAvailable is false", ()
   } finally {
     r.unmount();
     globalThis.fetch = prevFetch;
+    if (prevUa) {
+      Object.defineProperty(navigator, "userAgent", prevUa);
+    }
+  }
+});
+
+test("hides upgrade desktop link on non-Windows devices and switches to local link when installed", () => {
+  const prevUa = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+  const prevPlatform = Object.getOwnPropertyDescriptor(navigator, "platform");
+  Object.defineProperty(navigator, "userAgent", {
+    configurable: true,
+    value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Safari/605.1.15",
+  });
+  Object.defineProperty(navigator, "platform", {
+    configurable: true,
+    value: "MacIntel",
+  });
+
+  const macRender = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/page" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+  try {
+    isNull(macRender.queryByRole("link", { name: "升级桌面监控" }));
+    isNull(macRender.queryByRole("link", { name: "打开本地桌面版" }));
+  } finally {
+    macRender.unmount();
+  }
+
+  Object.defineProperty(navigator, "userAgent", {
+    configurable: true,
+    value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0",
+  });
+  window.localStorage.setItem("keybr.desktopSuiteInstalled", "1");
+
+  const winInstalledRender = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/page" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+  try {
+    const localLink = winInstalledRender.getByRole("link", {
+      name: "打开本地桌面版",
+    });
+    equal(localLink.getAttribute("href"), "http://localhost:18300/");
+  } finally {
+    winInstalledRender.unmount();
+    window.localStorage.removeItem("keybr.desktopSuiteInstalled");
+    if (prevUa) {
+      Object.defineProperty(navigator, "userAgent", prevUa);
+    }
+    if (prevPlatform) {
+      Object.defineProperty(navigator, "platform", prevPlatform);
+    }
   }
 });
 

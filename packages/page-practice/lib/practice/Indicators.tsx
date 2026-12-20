@@ -30,6 +30,7 @@ import { views } from "../views.tsx";
 import * as styles from "./Indicators.module.less";
 import { KeyExtendedDetails } from "./KeyExtendedDetails.tsx";
 import { type LessonState } from "./state/index.ts";
+import { getEnabledShuangpinFuzzyPairs } from "./zh-auto-detect.ts";
 
 export const Indicators = memo(function Indicators({
   state: {
@@ -39,6 +40,7 @@ export const Indicators = memo(function Indicators({
     lessonKeys,
     streakList,
     dailyGoal,
+    lastLesson,
   },
   hidden = false,
   moving = false,
@@ -90,9 +92,28 @@ export const Indicators = memo(function Indicators({
       : null;
   const showStuckHint =
     !isMedianGoal &&
+    lastLesson != null &&
     activeKey != null &&
-    activeKey.samples.length >= 8 &&
-    (activeKey.confidence ?? 0) < 0.85;
+    (activeKey.confidence ?? 0) < 0.85 &&
+    isKeyProgressStalled(activeKey.samples, remainingLessons);
+  const initialFuzzyPairs =
+    shuangpinRoleState != null
+      ? getEnabledShuangpinFuzzyPairs(
+          shuangpinRoleState.schemeId,
+          "initial",
+          shuangpinRoleState.initialLessonKeys,
+          settings,
+        )
+      : undefined;
+  const finalFuzzyPairs =
+    shuangpinRoleState != null
+      ? getEnabledShuangpinFuzzyPairs(
+          shuangpinRoleState.schemeId,
+          "final",
+          shuangpinRoleState.finalLessonKeys,
+          settings,
+        )
+      : undefined;
   const roleBadge =
     focusedRole != null ? (
       <>
@@ -222,6 +243,7 @@ export const Indicators = memo(function Indicators({
         <div id={names.keySet} data-shuangpin-dual-keyset="true">
           <KeySetRow
             lessonKeys={shuangpinRoleState.initialLessonKeys}
+            fuzzyPairs={initialFuzzyPairs}
             label={formatMessage({
               id: "t_Shuangpin_initial_keys",
               defaultMessage: "Initial keys",
@@ -233,6 +255,7 @@ export const Indicators = memo(function Indicators({
           />
           <KeySetRow
             lessonKeys={shuangpinRoleState.finalLessonKeys}
+            fuzzyPairs={finalFuzzyPairs}
             label={formatMessage({
               id: "t_Shuangpin_final_keys",
               defaultMessage: "Final keys",
@@ -343,6 +366,33 @@ export const Indicators = memo(function Indicators({
     </div>
   );
 });
+
+function medianOf(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[mid - 1] + sorted[mid]) / 2
+    : sorted[mid];
+}
+
+function isKeyProgressStalled(
+  samples: readonly { readonly filteredTimeToType: number }[],
+  remainingLessons: number | null,
+): boolean {
+  if (samples.length < 10) {
+    return false;
+  }
+  if (remainingLessons != null && remainingLessons > 40) {
+    return true;
+  }
+  const prev5 = samples
+    .slice(-10, -5)
+    .map((s) => (s.filteredTimeToType > 0 ? 12000 / s.filteredTimeToType : 0));
+  const recent5 = samples
+    .slice(-5)
+    .map((s) => (s.filteredTimeToType > 0 ? 12000 / s.filteredTimeToType : 0));
+  return medianOf(recent5) - medianOf(prev5) < 0.5;
+}
 
 type KeyTraceInfo = {
   readonly active: boolean;

@@ -45,9 +45,7 @@ export function NavMenu({ currentPath }: { readonly currentPath: string }) {
           <MenuItemLink page={Pages.keytrace} badge={<KeyTraceStatusDot />} />
         </MenuItem>
       ) : (
-        <MenuItem>
-          <UpgradeDesktopLink />
-        </MenuItem>
+        <UpgradeDesktopMenuItem />
       )}
 
       <MenuItem>
@@ -148,24 +146,168 @@ function LanguageToggle({ currentPath }: { readonly currentPath: string }) {
   );
 }
 
+const DESKTOP_INSTALLED_KEY = "keybr.desktopSuiteInstalled";
+const LOCAL_SUITE_URL = "http://localhost:18300/";
+const RELEASES_FALLBACK_URL =
+  "https://github.com/428581985-cyber/keytrace-web/releases/latest";
+const LATEST_RELEASE_API =
+  "https://api.github.com/repos/428581985-cyber/keytrace-web/releases/latest";
+
+export function isWindowsDevice(): boolean {
+  if (typeof navigator === "undefined") {
+    return false;
+  }
+  const ua = navigator.userAgent ?? "";
+  const platform = navigator.platform ?? "";
+  return /Win(?:dows|32|64)|WOW64/i.test(ua) || /^Win/i.test(platform);
+}
+
+function readDesktopInstalled(): boolean {
+  try {
+    return window.localStorage.getItem(DESKTOP_INSTALLED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markDesktopInstalled(): void {
+  try {
+    window.localStorage.setItem(DESKTOP_INSTALLED_KEY, "1");
+  } catch {
+    // Ignore storage quota or private mode restrictions.
+  }
+}
+
+async function probeLocalSuiteRunning(): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 350);
+  try {
+    await fetch(`${LOCAL_SUITE_URL}favicon.ico`, {
+      mode: "no-cors",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function resolveLatestExeUrl(): Promise<string> {
+  try {
+    const res = await fetch(LATEST_RELEASE_API, {
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (!res.ok) {
+      return RELEASES_FALLBACK_URL;
+    }
+    const data = (await res.json()) as {
+      assets?: Array<{ name?: string; browser_download_url?: string }>;
+    };
+    const assets = Array.isArray(data.assets) ? data.assets : [];
+    const exe =
+      assets.find(
+        (a) =>
+          typeof a.name === "string" &&
+          /^KeyTrace-Suite-Setup-.*-win-x64\.exe$/i.test(a.name),
+      ) ??
+      assets.find(
+        (a) =>
+          typeof a.name === "string" && a.name.toLowerCase().endsWith(".exe"),
+      );
+    return exe?.browser_download_url || RELEASES_FALLBACK_URL;
+  } catch {
+    return RELEASES_FALLBACK_URL;
+  }
+}
+
+function UpgradeDesktopMenuItem() {
+  if (!isWindowsDevice()) {
+    return null;
+  }
+  return (
+    <MenuItem>
+      <UpgradeDesktopLink />
+    </MenuItem>
+  );
+}
+
 function UpgradeDesktopLink() {
   const { locale } = useIntl();
   const isZh = locale.startsWith("zh");
+  const [installed, setInstalled] = useState<boolean>(() =>
+    readDesktopInstalled(),
+  );
+  const [resolving, setResolving] = useState(false);
+
+  if (installed) {
+    return (
+      <a
+        className={clsx(styles.link, styles.upgradeLink)}
+        href={LOCAL_SUITE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={
+          isZh
+            ? "已检测到本地桌面版，点击直接打开本地监控练习页。"
+            : "KeyTrace Desktop detected — click to open the local trainer."
+        }
+      >
+        <Icon className={styles.icon} shape={mdiDownloadOutline} />
+        <span className={styles.label}>
+          {isZh ? "打开本地桌面版" : "Open Desktop App"}
+        </span>
+      </a>
+    );
+  }
+
+  const handleClick = async (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    if (resolving) {
+      return;
+    }
+    setResolving(true);
+    try {
+      const running = await probeLocalSuiteRunning();
+      if (running) {
+        markDesktopInstalled();
+        setInstalled(true);
+        window.open(LOCAL_SUITE_URL, "_blank", "noopener,noreferrer");
+        return;
+      }
+      const exeUrl = await resolveLatestExeUrl();
+      markDesktopInstalled();
+      setInstalled(true);
+      window.location.assign(exeUrl);
+    } finally {
+      setResolving(false);
+    }
+  };
+
   return (
     <a
       className={clsx(styles.link, styles.upgradeLink)}
-      href="https://keytrace.me/#download"
-      target="_blank"
-      rel="noopener noreferrer"
+      href={RELEASES_FALLBACK_URL}
+      onClick={(event) => {
+        void handleClick(event);
+      }}
       title={
         isZh
-          ? "升级 KeyTrace 桌面端，解锁日常真实打字监控与弱键闭环训练。"
-          : "Upgrade to KeyTrace Desktop to track real-world daily typing and sync weak keys."
+          ? "下载 KeyTrace Windows 安装包 (.exe)，解锁日常真实打字监控与弱键闭环训练。"
+          : "Download KeyTrace Windows installer (.exe) to track real-world daily typing."
       }
     >
       <Icon className={styles.icon} shape={mdiDownloadOutline} />
       <span className={styles.label}>
-        {isZh ? "升级桌面监控" : "Upgrade Desktop"}
+        {resolving
+          ? isZh
+            ? "正在获取安装包…"
+            : "Fetching installer…"
+          : isZh
+            ? "升级桌面监控"
+            : "Upgrade Desktop"}
       </span>
     </a>
   );
