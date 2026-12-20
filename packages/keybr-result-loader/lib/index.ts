@@ -1,4 +1,11 @@
 export * from "./errors.ts";
+export * from "./internal/keytrace-bridge.ts";
+export type {
+  KeyTraceDashboardData,
+  KeyTraceDayMeta,
+  KeyTraceDaySource,
+  KeyTraceSyncData,
+} from "./internal/keytrace-engine.ts";
 export {
   type KeyTraceSyncSummary,
   syncKeyTraceResults,

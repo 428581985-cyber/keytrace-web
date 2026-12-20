@@ -3,7 +3,7 @@ import { FakeIntlProvider } from "@keybr/intl";
 import { lessonProps } from "@keybr/lesson";
 import { type PageData, PageDataContext } from "@keybr/pages-shared";
 import { FakeSettingsContext, Settings } from "@keybr/settings";
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { IntlProvider } from "react-intl";
 import { MemoryRouter } from "react-router";
 import { equal, isNotNull, isNull } from "rich-assert";
@@ -22,10 +22,11 @@ const pageData: PageData = {
   keytraceAvailable: true,
 };
 
-test("render default zh-hans locale when KeyTrace is available", () => {
+test("render default zh-hans locale when KeyTrace is available", async () => {
   const prevFetch = globalThis.fetch;
   let fetchCalls = 0;
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/health")) throw new Error("No desktop");
     fetchCalls += 1;
     return {
       ok: true,
@@ -51,7 +52,7 @@ test("render default zh-hans locale when KeyTrace is available", () => {
     isNotNull(r.queryByText("键盘监控"));
     isNotNull(r.queryByText("Help"));
     isNotNull(r.queryByText("English"));
-    equal(fetchCalls, 1);
+    await waitFor(() => equal(fetchCalls, 1));
 
     const githubLink = r.getByRole("link", { name: "点个 Star" });
     equal(
@@ -115,7 +116,8 @@ test("hides KeyTrace link and skips polling when keytraceAvailable is false", ()
   });
   window.localStorage.removeItem("keybr.desktopSuiteInstalled");
   let fetchCalls = 0;
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/health")) throw new Error("No desktop");
     fetchCalls += 1;
     throw new Error("should not fetch when keytrace is unavailable");
   };
@@ -140,7 +142,7 @@ test("hides KeyTrace link and skips polling when keytraceAvailable is false", ()
     const upgradeLink = r.getByRole("link", { name: "升级桌面监控" });
     equal(
       upgradeLink.getAttribute("href"),
-      "https://github.com/428581985-cyber/keytrace-web/releases/latest",
+      "https://github.com/428581985-cyber/keytrace/releases/latest",
     );
     const websiteLink = r.getByRole("link", { name: "官方网站" });
     equal(websiteLink.getAttribute("href"), "https://keytrace.me/");
@@ -159,7 +161,7 @@ test("hides KeyTrace link and skips polling when keytraceAvailable is false", ()
   }
 });
 
-test("hides upgrade desktop link on non-Windows devices and switches to local link when installed", () => {
+test("hides upgrade desktop link on non-Windows devices and ignores obsolete install flags", () => {
   const prevUa = Object.getOwnPropertyDescriptor(navigator, "userAgent");
   const prevPlatform = Object.getOwnPropertyDescriptor(navigator, "platform");
   Object.defineProperty(navigator, "userAgent", {
@@ -208,9 +210,12 @@ test("hides upgrade desktop link on non-Windows devices and switches to local li
   );
   try {
     const localLink = winInstalledRender.getByRole("link", {
-      name: "打开本地桌面版",
+      name: "升级桌面监控",
     });
-    equal(localLink.getAttribute("href"), "http://localhost:18300/");
+    equal(
+      localLink.getAttribute("href"),
+      "https://github.com/428581985-cyber/keytrace/releases/latest",
+    );
   } finally {
     winInstalledRender.unmount();
     window.localStorage.removeItem("keybr.desktopSuiteInstalled");
@@ -226,7 +231,8 @@ test("hides upgrade desktop link on non-Windows devices and switches to local li
 test("hides KeyTrace link and skips polling in standalone mode even when keytraceAvailable is true", () => {
   const prevFetch = globalThis.fetch;
   let fetchCalls = 0;
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/health")) throw new Error("No desktop");
     fetchCalls += 1;
     throw new Error("should not fetch in standalone mode");
   };
@@ -290,5 +296,39 @@ test("renders version badge with unread dot and opens bilingual changelog modal"
   } finally {
     r.unmount();
     window.localStorage.removeItem("keybr.lastSeenVersion");
+  }
+});
+
+test("shows the monitor when desktop starts and hides it on disconnect", async () => {
+  const original = globalThis.fetch;
+  let online = true;
+  globalThis.fetch = async (url) => {
+    if (!online) throw new Error("offline");
+    return Response.json(
+      String(url).endsWith("/health")
+        ? { ok: true, active: true }
+        : { days: [] },
+    );
+  };
+  const r = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/page" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+  try {
+    window.dispatchEvent(new window.Event("focus"));
+    isNotNull(await r.findByText("键盘监控"));
+    online = false;
+    window.dispatchEvent(new window.Event("focus"));
+    await waitFor(() => isNull(r.queryByText("键盘监控")));
+  } finally {
+    r.unmount();
+    globalThis.fetch = original;
   }
 });

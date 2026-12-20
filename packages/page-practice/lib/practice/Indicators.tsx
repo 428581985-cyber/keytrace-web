@@ -22,6 +22,10 @@ import {
 } from "@keybr/lesson-ui";
 import { PageDataContext, Pages } from "@keybr/pages-shared";
 import { speedToTime } from "@keybr/result";
+import {
+  fetchKeyTraceSummary,
+  useKeyTraceBridgeAvailable,
+} from "@keybr/result-loader";
 import { useSettings } from "@keybr/settings";
 import { Popup, Portal, useView, type ZoomableProps } from "@keybr/widget";
 import { memo, type ReactNode, useContext, useEffect, useState } from "react";
@@ -52,7 +56,8 @@ export const Indicators = memo(function Indicators({
   const isZh = locale.startsWith("zh");
   const { settings } = useSettings();
   const pageData = useContext(PageDataContext);
-  const keytraceAvailable = Boolean(pageData?.keytraceAvailable);
+  const keytraceAvailable =
+    useKeyTraceBridgeAvailable() || Boolean(pageData?.keytraceAvailable);
   const keytraceMode = settings.get(lessonProps.keytraceMode);
   const showKeytracePill = keytraceAvailable && keytraceMode !== "standalone";
   const { setView } = useView(views);
@@ -415,20 +420,8 @@ function KeyTracePracticePill(): ReactNode {
     let alive = true;
     const load = async () => {
       try {
-        const res = await fetch("/_/keytrace/summary?days=1", {
-          cache: "no-store",
-        });
-        if (!res.ok) {
-          return;
-        }
-        const json = (await res.json()) as {
-          readonly status?: {
-            readonly available?: boolean;
-            readonly active?: boolean;
-            readonly lastEventTs?: number | null;
-          };
-          readonly today?: { readonly totalKeys?: number };
-        };
+        const json = await fetchKeyTraceSummary(1);
+        if (!json) return;
         if (alive) {
           if (json.status?.available === false) {
             cachedKeyTraceInfo = null;

@@ -1,5 +1,6 @@
 import { Result, TextType } from "@keybr/result";
 import { resultFromJson, type ResultJson } from "@keybr/result-io";
+import { fetchKeyTraceSyncData } from "./keytrace-bridge.ts";
 
 const STORAGE_KEY = "keybr.keytrace.lastSyncedTs";
 const VERSION_KEY = "keybr.keytrace.syncVersion";
@@ -47,12 +48,8 @@ export async function syncKeyTraceResults(
     readSyncVersion() !== CURRENT_SYNC_VERSION && replaceResults != null;
 
   if (needsMigration) {
-    const response = await fetch("/_/sync/keytrace?since=0&migrate=1");
-    if (!response.ok) {
-      throw new Error(`KeyTrace sync failed with status ${response.status}`);
-    }
-
-    const data = (await response.json()) as Partial<KeyTraceSyncResponse>;
+    const data = await fetchKeyTraceSyncData({ sinceTs: 0, migrate: true });
+    if (!data) return { added: 0, daysScanned: 0 };
     const records = Array.isArray(data.records) ? data.records : [];
     const latestTs =
       typeof data.latestTs === "number" && Number.isFinite(data.latestTs)
@@ -117,14 +114,8 @@ export async function syncKeyTraceResults(
   const querySince = canReplaceSameDay
     ? Math.max(0, startOfLocalDay(lastSyncedTs) - 1)
     : lastSyncedTs;
-  const response = await fetch(
-    `/_/sync/keytrace?since=${encodeURIComponent(String(querySince))}`,
-  );
-  if (!response.ok) {
-    throw new Error(`KeyTrace sync failed with status ${response.status}`);
-  }
-
-  const data = (await response.json()) as Partial<KeyTraceSyncResponse>;
+  const data = await fetchKeyTraceSyncData({ sinceTs: querySince });
+  if (!data) return { added: 0, daysScanned: 0 };
   const records = Array.isArray(data.records) ? data.records : [];
   const latestTs =
     typeof data.latestTs === "number" && Number.isFinite(data.latestTs)

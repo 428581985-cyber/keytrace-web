@@ -11,7 +11,10 @@ import {
 import { useFormatter } from "@keybr/lesson-ui";
 import { Pages, Screen } from "@keybr/pages-shared";
 import { useResults } from "@keybr/result";
-import { syncKeyTraceResults } from "@keybr/result-loader";
+import {
+  fetchKeyTraceSummary,
+  syncKeyTraceResults,
+} from "@keybr/result-loader";
 import { useSettings } from "@keybr/settings";
 import {
   Button,
@@ -252,13 +255,9 @@ function formatPct(value: number): string {
 }
 
 async function requestKeyTraceSummary(): Promise<KeyTraceDashboardData> {
-  const res = await fetch("/_/keytrace/summary?days=14", {
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
-  }
-  return (await res.json()) as KeyTraceDashboardData;
+  const data = await fetchKeyTraceSummary(14);
+  if (!data) throw new Error("KeyTrace unavailable");
+  return data;
 }
 
 export function KeytracePage({

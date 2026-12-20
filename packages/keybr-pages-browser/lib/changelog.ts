@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.4.5";
+export const APP_VERSION = "v1.5.0";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -8,6 +8,18 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
+  {
+    version: APP_VERSION,
+    date: "2026-12-20",
+    zh: [
+      "网页版可直接连接本机 KeyTrace 桌面端，自动同步打字记录并显示监控状态。",
+      "安装 PWA 后可离线打开中英文页面，已加载的练习、词库和其他资源可继续使用。",
+    ],
+    en: [
+      "Connect directly to KeyTrace Desktop to sync typing history and see monitoring status.",
+      "Open the PWA offline in either language and reuse previously loaded lessons, word lists and other assets.",
+    ],
+  },
   {
     version: "v1.4.5",
     date: "2026-12-20",

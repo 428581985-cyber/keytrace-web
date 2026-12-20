@@ -1,5 +1,9 @@
 import { lessonProps } from "@keybr/lesson";
 import { type PageInfo, Pages, usePageData } from "@keybr/pages-shared";
+import {
+  fetchKeyTraceSummary,
+  useKeyTraceBridgeAvailable,
+} from "@keybr/result-loader";
 import { SettingsContext } from "@keybr/settings";
 import { Icon } from "@keybr/widget";
 import {
@@ -23,8 +27,10 @@ export function NavMenu({ currentPath }: { readonly currentPath: string }) {
   const settingsContext = useContext(SettingsContext);
   const keytraceMode =
     settingsContext?.settings.get(lessonProps.keytraceMode) ?? "auto";
+  const bridgeAvailable = useKeyTraceBridgeAvailable();
   const showKeytrace =
-    Boolean(keytraceAvailable) && keytraceMode !== "standalone";
+    (Boolean(keytraceAvailable) || bridgeAvailable) &&
+    keytraceMode !== "standalone";
 
   return (
     <div className={styles.root}>
@@ -45,7 +51,7 @@ export function NavMenu({ currentPath }: { readonly currentPath: string }) {
           <MenuItemLink page={Pages.keytrace} badge={<KeyTraceStatusDot />} />
         </MenuItem>
       ) : (
-        <UpgradeDesktopMenuItem />
+        !bridgeAvailable && <UpgradeDesktopMenuItem />
       )}
 
       <MenuItem>
@@ -81,15 +87,8 @@ function KeyTraceStatusDot(): ReactNode {
     let alive = true;
     const check = async () => {
       try {
-        const res = await fetch("/_/keytrace/summary?days=1", {
-          cache: "no-store",
-        });
-        if (!res.ok) {
-          return;
-        }
-        const json = (await res.json()) as {
-          readonly status?: { readonly active?: boolean };
-        };
+        const json = await fetchKeyTraceSummary(1);
+        if (!json) return;
         if (alive) {
           setActive(Boolean(json.status?.active));
         }
@@ -146,12 +145,10 @@ function LanguageToggle({ currentPath }: { readonly currentPath: string }) {
   );
 }
 
-const DESKTOP_INSTALLED_KEY = "keybr.desktopSuiteInstalled";
-const LOCAL_SUITE_URL = "http://localhost:18300/";
 const RELEASES_FALLBACK_URL =
-  "https://github.com/428581985-cyber/keytrace-web/releases/latest";
+  "https://github.com/428581985-cyber/keytrace/releases/latest";
 const LATEST_RELEASE_API =
-  "https://api.github.com/repos/428581985-cyber/keytrace-web/releases/latest";
+  "https://api.github.com/repos/428581985-cyber/keytrace/releases/latest";
 
 export function isWindowsDevice(): boolean {
   if (typeof navigator === "undefined") {
@@ -160,39 +157,6 @@ export function isWindowsDevice(): boolean {
   const ua = navigator.userAgent ?? "";
   const platform = navigator.platform ?? "";
   return /Win(?:dows|32|64)|WOW64/i.test(ua) || /^Win/i.test(platform);
-}
-
-function readDesktopInstalled(): boolean {
-  try {
-    return window.localStorage.getItem(DESKTOP_INSTALLED_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function markDesktopInstalled(): void {
-  try {
-    window.localStorage.setItem(DESKTOP_INSTALLED_KEY, "1");
-  } catch {
-    // Ignore storage quota or private mode restrictions.
-  }
-}
-
-async function probeLocalSuiteRunning(): Promise<boolean> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 350);
-  try {
-    await fetch(`${LOCAL_SUITE_URL}favicon.ico`, {
-      mode: "no-cors",
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    return true;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 async function resolveLatestExeUrl(): Promise<string> {
@@ -211,11 +175,12 @@ async function resolveLatestExeUrl(): Promise<string> {
       assets.find(
         (a) =>
           typeof a.name === "string" &&
-          /^KeyTrace-Suite-Setup-.*-win-x64\.exe$/i.test(a.name),
+          /^KeyTrace-Setup-.*-win-x64\.exe$/i.test(a.name),
       ) ??
       assets.find(
         (a) =>
-          typeof a.name === "string" && a.name.toLowerCase().endsWith(".exe"),
+          typeof a.name === "string" &&
+          /^KeyTrace-.*-win-x64\.exe$/i.test(a.name),
       );
     return exe?.browser_download_url || RELEASES_FALLBACK_URL;
   } catch {
@@ -237,31 +202,8 @@ function UpgradeDesktopMenuItem() {
 function UpgradeDesktopLink() {
   const { locale } = useIntl();
   const isZh = locale.startsWith("zh");
-  const [installed, setInstalled] = useState<boolean>(() =>
-    readDesktopInstalled(),
-  );
+  const [downloaded, setDownloaded] = useState(false);
   const [resolving, setResolving] = useState(false);
-
-  if (installed) {
-    return (
-      <a
-        className={clsx(styles.link, styles.upgradeLink)}
-        href={LOCAL_SUITE_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={
-          isZh
-            ? "已检测到本地桌面版，点击直接打开本地监控练习页。"
-            : "KeyTrace Desktop detected — click to open the local trainer."
-        }
-      >
-        <Icon className={styles.icon} shape={mdiDownloadOutline} />
-        <span className={styles.label}>
-          {isZh ? "打开本地桌面版" : "Open Desktop App"}
-        </span>
-      </a>
-    );
-  }
 
   const handleClick = async (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
@@ -270,16 +212,8 @@ function UpgradeDesktopLink() {
     }
     setResolving(true);
     try {
-      const running = await probeLocalSuiteRunning();
-      if (running) {
-        markDesktopInstalled();
-        setInstalled(true);
-        window.open(LOCAL_SUITE_URL, "_blank", "noopener,noreferrer");
-        return;
-      }
       const exeUrl = await resolveLatestExeUrl();
-      markDesktopInstalled();
-      setInstalled(true);
+      setDownloaded(true);
       window.location.assign(exeUrl);
     } finally {
       setResolving(false);
@@ -305,9 +239,13 @@ function UpgradeDesktopLink() {
           ? isZh
             ? "正在获取安装包…"
             : "Fetching installer…"
-          : isZh
-            ? "升级桌面监控"
-            : "Upgrade Desktop"}
+          : downloaded
+            ? isZh
+              ? "安装启动后自动连接"
+              : "Connects automatically after launch"
+            : isZh
+              ? "升级桌面监控"
+              : "Upgrade Desktop"}
       </span>
     </a>
   );

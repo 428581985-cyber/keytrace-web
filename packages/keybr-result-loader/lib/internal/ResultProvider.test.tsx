@@ -50,6 +50,7 @@ test("ResultProvider skips KeyTrace sync when unavailable or standalone and sync
   const requestedUrls: string[] = [];
   const origFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request) => {
+    if (String(input).endsWith("/health")) throw new Error("No desktop");
     requestedUrls.push(String(input));
     return new Response(
       JSON.stringify({

@@ -6,6 +6,7 @@ import {
   Pages,
   Root,
 } from "@keybr/pages-shared";
+import { useKeyTraceBridgeAvailable } from "@keybr/result-loader";
 import { SettingsLoader } from "@keybr/settings-loader";
 import { querySelector } from "@keybr/widget";
 import { lazy, Suspense } from "react";
@@ -29,8 +30,12 @@ const PracticePage = lazy(() => import("./pages/practice.tsx"));
 const ProfilePage = lazy(() => import("./pages/profile.tsx"));
 
 export function App() {
+  const pageData = getPageData();
+  const connected = useKeyTraceBridgeAvailable();
   return (
-    <PageDataContext.Provider value={getPageData()}>
+    <PageDataContext.Provider
+      value={connected ? { ...pageData, keytraceAvailable: true } : pageData}
+    >
       <ErrorHandler>
         <IntlLoader>
           <SettingsLoader>

@@ -23,6 +23,7 @@
     "@keybr/phonetic-model-loader": "*",
     "@keybr/rand": "*",
     "@keybr/result": "*",
+    "@keybr/result-loader": "*",
     "@keybr/settings": "*",
     "@keybr/textinput": "*",
     "@keybr/textinput-events": "*",

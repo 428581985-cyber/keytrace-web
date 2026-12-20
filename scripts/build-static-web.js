@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -243,9 +244,31 @@ async function main() {
   );
 
   const swPath = join(REPO_ROOT, "root", "public", "sw.js");
-  if (await exists(swPath)) {
-    await cp(swPath, join(OUT_DIR, "sw.js"));
-  }
+  const worker = await readFile(swPath, "utf8");
+  const version = createHash("sha256")
+    .update(JSON.stringify(manifest))
+    .update(worker)
+    .digest("hex")
+    .slice(0, 16);
+  const entries = [
+    ...new Set(
+      [
+        ...scripts,
+        ...styles,
+        ...favicons.map((icon) => icon.href),
+        appleTouchIcon,
+      ].filter(Boolean),
+    ),
+  ];
+  await writeFile(
+    join(OUT_DIR, "sw.js"),
+    worker
+      .replace('"fallback-v1"', JSON.stringify(version))
+      .replace(
+        "const ENTRY_ASSETS = [];",
+        `const ENTRY_ASSETS = ${JSON.stringify(entries)};`,
+      ),
+  );
   const icoPath = join(REPO_ROOT, "root", "public", "favicon.ico");
   if (await exists(icoPath)) {
     await cp(icoPath, join(OUT_DIR, "favicon.ico"));

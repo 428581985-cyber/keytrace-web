@@ -19,6 +19,7 @@
     "@keybr/publicid": "*",
     "@keybr/result": "*",
     "@keybr/result-io": "*",
+    "@keybr/result-loader": "*",
     "@keybr/result-userdata": "*",
     "@keybr/settings": "*",
     "@keybr/settings-database": "*",

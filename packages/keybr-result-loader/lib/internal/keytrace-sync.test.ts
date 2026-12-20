@@ -52,6 +52,7 @@ test("migrates v1-v6 KeyTrace records to v7 TextType.KEYTRACE while preserving w
   const requestedUrls: string[] = [];
   const origFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request) => {
+    if (String(input).endsWith("/health")) throw new Error("No desktop");
     requestedUrls.push(String(input));
     return new Response(
       JSON.stringify({
@@ -135,6 +136,7 @@ test("uses incremental ?since sync when already on syncVersion 7", async () => {
   const requestedUrls: string[] = [];
   const origFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request) => {
+    if (String(input).endsWith("/health")) throw new Error("No desktop");
     requestedUrls.push(String(input));
     return new Response(
       JSON.stringify({

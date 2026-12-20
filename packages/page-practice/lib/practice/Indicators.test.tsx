@@ -14,7 +14,7 @@ import { names } from "@keybr/lesson-ui";
 import { type PageData, PageDataContext } from "@keybr/pages-shared";
 import { FakePhoneticModel, Letter } from "@keybr/phonetic-model";
 import { FakeSettingsContext, Settings } from "@keybr/settings";
-import { act, render } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import { equal, isNotNull, isNull } from "rich-assert";
 import { Indicators, resetKeyTraceInfoCache } from "./Indicators.tsx";
 import { LessonState, Progress } from "./state/index.ts";
@@ -31,10 +31,12 @@ test("KeyTracePracticePill reserves space on initial render and caches fetched i
   const prevFetch = globalThis.fetch;
   let resolveFetch!: (value: Response) => void;
 
-  globalThis.fetch = () =>
-    new Promise<Response>((resolve) => {
-      resolveFetch = resolve;
-    });
+  globalThis.fetch = (url) =>
+    String(url).endsWith("/health")
+      ? Promise.reject(new Error("No desktop"))
+      : new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        });
 
   resetKeyTraceInfoCache();
 
@@ -60,6 +62,7 @@ test("KeyTracePracticePill reserves space on initial render and caches fetched i
       isNotNull(placeholder);
 
       await act(async () => {
+        await waitFor(() => equal(typeof resolveFetch, "function"));
         resolveFetch({
           ok: true,
           json: async () => ({
@@ -79,7 +82,10 @@ test("KeyTracePracticePill reserves space on initial render and caches fetched i
     }
 
     // Subsequent mount with slow/pending fetch renders cached KeyTrace summary synchronously.
-    globalThis.fetch = () => new Promise<Response>(() => {});
+    globalThis.fetch = (url) =>
+      String(url).endsWith("/health")
+        ? Promise.reject(new Error("No desktop"))
+        : new Promise<Response>(() => {});
     const r2 = render(
       <FakeIntlProvider>
         <PageDataContext.Provider
@@ -109,7 +115,8 @@ test("KeyTracePracticePill reserves space on initial render and caches fetched i
 test("KeyTracePracticePill is hidden with zero fetches when keytraceAvailable is false or mode is standalone", () => {
   const prevFetch = globalThis.fetch;
   let fetchCalls = 0;
-  globalThis.fetch = () => {
+  globalThis.fetch = (url) => {
+    if (String(url).endsWith("/health")) throw new Error("No desktop");
     fetchCalls += 1;
     throw new Error("unexpected fetch");
   };
