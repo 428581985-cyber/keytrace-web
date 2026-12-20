@@ -496,6 +496,11 @@ async function main() {
 
       await cp(rootBundleDir, join(suiteStage, "web"), { recursive: true });
       await writeFile(
+        join(suiteStage, "suite-version.txt"),
+        `${version}\n`,
+        "utf8",
+      );
+      await writeFile(
         join(suiteStage, "Start-KeyTrace-Suite.bat"),
         buildSuiteBatchLauncher(),
         "ascii",
