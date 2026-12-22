@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.5.0";
+export const APP_VERSION = "v1.6.0";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -10,6 +10,20 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
     version: APP_VERSION,
+    date: "2026-12-22",
+    zh: [
+      "全面升级「零明文隐私架构」：网页端改为仅从本机桌面端读取脱敏键位聚合统计（/v1/summary 与 /v1/sync），监控面板移除打字原文与上屏片段展示，浏览器 F12 抓包亦无任何打字明文。",
+      "大幅优化练习页打字流畅度与光标跟手度（隔离键盘高亮无关重渲染，平滑光标过渡缩短至 45ms）。",
+      "个人资料页新增 JSON 历史练习记录「导入数据」按钮，换机或迁移老记录更方便。",
+    ],
+    en: [
+      "Upgraded to Zero-Plaintext Privacy Architecture: web app now reads only local aggregated key stats (/v1/summary & /v1/sync) from KeyTrace Desktop and removes plaintext snippet previews.",
+      "Optimized typing arena responsiveness by memoizing TextArea/ZhLines and tightening smooth caret transitions to 45ms.",
+      "Added JSON typing history Import button on the Profile page for seamless backup restoration.",
+    ],
+  },
+  {
+    version: "v1.5.0",
     date: "2026-12-20",
     zh: [
       "网页版可直接连接本机 KeyTrace 桌面端，自动同步打字记录并显示监控状态。",

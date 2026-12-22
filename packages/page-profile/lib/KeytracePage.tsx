@@ -209,26 +209,6 @@ function pickAutoKeyTab(
   return current;
 }
 
-function formatLayoutBadge(
-  layoutId: KeyTraceLayoutId,
-  isZhLocale: boolean,
-): string {
-  switch (layoutId) {
-    case "zh-sp":
-      return isZhLocale ? "双拼·小鹤" : "ZH-SP";
-    case "zh-sp-zrm":
-      return isZhLocale ? "双拼·自然码" : "ZH-ZRM";
-    case "zh-sp-ms":
-      return isZhLocale ? "双拼·微软" : "ZH-MS";
-    case "zh-sp-sg":
-      return isZhLocale ? "双拼·搜狗" : "ZH-SG";
-    case "zh-qp":
-      return isZhLocale ? "全拼" : "ZH-QP";
-    case "en-us":
-      return "EN";
-  }
-}
-
 function formatClockTime(ts: number | null): string {
   if (ts == null) {
     return "—";
@@ -497,6 +477,12 @@ export function KeytracePage({
                   {formatBytes(data.status.todayBytes)}
                 </span>
               )}
+              <span className={styles.metaText}>
+                {t(
+                  "零明文隐私保护 · 仅读取本机脱敏键位统计",
+                  "Zero-plaintext privacy · Local aggregated key stats only",
+                )}
+              </span>
               {syncMsg && <span className={styles.metaText}>{syncMsg}</span>}
             </div>
             <div className={styles.actions}>
@@ -557,21 +543,6 @@ export function KeytracePage({
                 formatSpeed={formatSpeed}
                 isZhLocale={isZhLocale}
               />
-
-              <div className={styles.twoCols}>
-                <div>
-                  <CorrectionsSection
-                    items={data.recentCorrections}
-                    isZhLocale={isZhLocale}
-                  />
-                </div>
-                <div>
-                  <CommitsSection
-                    items={data.recentCommits}
-                    isZhLocale={isZhLocale}
-                  />
-                </div>
-              </div>
             </>
           )}
         </>
@@ -1099,82 +1070,6 @@ function AppsSection({
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-    </FieldSet>
-  );
-}
-
-function CorrectionsSection({
-  items,
-  isZhLocale,
-}: {
-  readonly items: readonly KeyTraceCorrectionItem[];
-  readonly isZhLocale: boolean;
-}): ReactNode {
-  const t = (zh: string, en: string) => (isZhLocale ? zh : en);
-  return (
-    <FieldSet legend={t("最近真实纠错还原", "Recent Real-World Corrections")}>
-      {items.length === 0 ? (
-        <Para className={styles.emptyNote}>
-          {t("暂无纠错样本。", "No correction samples yet.")}
-        </Para>
-      ) : (
-        <div className={styles.feedList}>
-          {items.map((item, idx) => (
-            <div key={`${item.ts}-${idx}`} className={styles.feedItem}>
-              <div className={styles.feedHeader}>
-                <span>
-                  {formatClockTime(item.ts)} · {item.exe}
-                </span>
-                <span>{formatLayoutBadge(item.layoutId, isZhLocale)}</span>
-              </div>
-              <div>
-                {t("误按", "Typed")}{" "}
-                <span className={styles.wrongKey}>{item.wrongChar}</span> →{" "}
-                {t("退格改按", "corrected to")}{" "}
-                <span className={styles.rightKey}>{item.rightChar}</span>
-                {" · "}
-                <span className={styles.metaText}>「{item.contextText}」</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </FieldSet>
-  );
-}
-
-function CommitsSection({
-  items,
-  isZhLocale,
-}: {
-  readonly items: readonly KeyTraceCommitItem[];
-  readonly isZhLocale: boolean;
-}): ReactNode {
-  const t = (zh: string, en: string) => (isZhLocale ? zh : en);
-  return (
-    <FieldSet legend={t("最近录到的输入片段", "Recent Captured Commits")}>
-      {items.length === 0 ? (
-        <Para className={styles.emptyNote}>
-          {t("暂无输入片段。", "No captured commits yet.")}
-        </Para>
-      ) : (
-        <div className={styles.feedList}>
-          {items.map((item, idx) => (
-            <div key={`${item.ts}-${idx}`} className={styles.feedItem}>
-              <div className={styles.feedHeader}>
-                <span>
-                  {formatClockTime(item.ts)} · {item.exe}
-                </span>
-                <span>
-                  {formatLayoutBadge(item.layoutId, isZhLocale)} · {item.keys}{" "}
-                  {t("键", "keys")}
-                </span>
-              </div>
-              <div>{item.text}</div>
-            </div>
-          ))}
         </div>
       )}
     </FieldSet>

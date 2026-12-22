@@ -1,10 +1,6 @@
 import { useSyncExternalStore } from "react";
 import {
-  analyzeKeyTraceDashboard,
-  analyzeKeyTraceSyncData,
   type KeyTraceDashboardData,
-  type KeyTraceDayMeta,
-  type KeyTraceDaySource,
   type KeyTraceSyncData,
 } from "./keytrace-engine.ts";
 
@@ -17,6 +13,7 @@ export type KeyTraceBridgeHealth = {
   readonly todayBytes?: number;
   readonly daysAvailable?: number;
   readonly lastEventTs?: number | null;
+  readonly privacyMode?: string;
 };
 
 const ports = [18321, 18322, 18323, 18324, 18325];
@@ -24,7 +21,6 @@ let port: number | null = null;
 let failedPort: number | null = null;
 let pending: Promise<KeyTraceBridgeHealth | null> | undefined;
 const listeners = new Set<() => void>();
-const texts = new Map<string, Promise<string>>();
 
 async function request<T>(
   url: string,
@@ -49,6 +45,7 @@ async function request<T>(
 function base(p: number) {
   return "http://127.0.0.1:" + p + "/v1/";
 }
+
 async function discover() {
   const order =
     port == null ? ports : [port, ...ports.filter((p) => p !== port)];
@@ -73,7 +70,6 @@ export function probeKeyTraceBridge(): Promise<KeyTraceBridgeHealth | null> {
     const next = health?.port ?? null;
     if (port !== next) {
       port = next;
-      texts.clear();
       for (const notify of listeners) notify();
     }
     return health;
@@ -110,56 +106,23 @@ export function useKeyTraceBridgeAvailable(): boolean {
   );
 }
 
-function source(health: KeyTraceBridgeHealth): KeyTraceDaySource {
-  const url = base(health.port);
-  const keys = new Map<string, string>();
-  return {
-    isActiveOverride: () => health.active ?? null,
-    async listDays() {
-      const { days }: { days: KeyTraceDayMeta[] } = await request(
-        url + "days",
-        (r) => r.json(),
-      );
-      for (const { date, mtimeMs } of days) {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
-          throw new Error("Invalid bridge date");
-        if (Number.isFinite(mtimeMs)) keys.set(date, date + ":" + mtimeMs);
-      }
-      const current = new Set(keys.values());
-      for (const key of texts.keys()) if (!current.has(key)) texts.delete(key);
-      return days;
-    },
-    readDayText(date) {
-      const key = keys.get(date);
-      const cached = key && texts.get(key);
-      if (cached) return cached;
-      const text = request(url + "day/" + date, (r) => r.text()).catch(
-        (error) => {
-          if (key) texts.delete(key);
-          throw error;
-        },
-      );
-      if (key) texts.set(key, text);
-      return text;
-    },
-  };
-}
-
-async function load<T>(
-  analyze: (source: KeyTraceDaySource) => Promise<T>,
-  fallback: string,
+// 零明文隐私架构：仅从本机桌面端读取脱敏聚合后的 /v1/summary 与 /v1/sync JSON，
+// 绝不拉取原始事件流或任何打字明文；未连接桌面端时自动回退到同源接口（兼容本地开发服务）。
+async function fetchBridgeOrFallback<T>(
+  bridgePath: string,
+  fallbackUrl: string,
 ): Promise<T | null> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const health = await probeKeyTraceBridge();
     if (!health) break;
     try {
-      return await analyze(source(health));
+      return await request<T>(base(health.port) + bridgePath, (r) => r.json());
     } catch {
       failedPort = health.port;
     }
   }
   try {
-    return await request(fallback, (r) => r.json());
+    return await request<T>(fallbackUrl, (r) => r.json());
   } catch {
     return null;
   }
@@ -172,19 +135,20 @@ export function fetchKeyTraceSyncData({
   sinceTs: number;
   migrate?: boolean;
 }): Promise<KeyTraceSyncData | null> {
-  return load(
-    (s) => analyzeKeyTraceSyncData(s, { sinceTs, includeCommitKeys: migrate }),
-    "/_/sync/keytrace?since=" +
-      encodeURIComponent(String(sinceTs)) +
-      (migrate ? "&migrate=1" : ""),
+  const qs =
+    "since=" + encodeURIComponent(String(sinceTs)) + (migrate ? "&migrate=1" : "");
+  return fetchBridgeOrFallback<KeyTraceSyncData>(
+    "sync?" + qs,
+    "/_/sync/keytrace?" + qs,
   );
 }
 
 export function fetchKeyTraceSummary(
   days: number,
 ): Promise<KeyTraceDashboardData | null> {
-  return load(
-    (s) => analyzeKeyTraceDashboard(s, { days }),
-    "/_/keytrace/summary?days=" + days,
+  const safeDays = Math.max(1, Math.min(90, Math.floor(days || 14)));
+  return fetchBridgeOrFallback<KeyTraceDashboardData>(
+    "summary?days=" + safeDays,
+    "/_/keytrace/summary?days=" + safeDays,
   );
 }
