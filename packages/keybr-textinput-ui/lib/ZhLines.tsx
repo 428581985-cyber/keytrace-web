@@ -1057,7 +1057,7 @@ function placeCursor(
 
   cursor.style.willChange = "transform";
   cursor.style.transition = smooth
-    ? "transform 45ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 45ms"
+    ? "transform 110ms ease-out, opacity 110ms"
     : "none";
   cursor.style.width = `${width}px`;
   cursor.style.height = `${height}px`;
