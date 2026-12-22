@@ -168,9 +168,9 @@ export class Cursor extends Component<{
             },
           ],
           {
-            duration: wpmToDuration(120),
+            duration: Math.min(50, wpmToDuration(120)),
             iterations: 1,
-            easing: "linear",
+            easing: "ease-out",
           },
         );
         const clear = () => {

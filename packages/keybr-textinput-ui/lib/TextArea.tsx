@@ -22,6 +22,7 @@ import {
 import {
   type BaseSyntheticEvent,
   type ComponentType,
+  memo,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -35,7 +36,7 @@ import * as styles from "./TextArea.module.less";
 import { TextLines, type TextLineSize } from "./TextLines.tsx";
 import { ZhLines } from "./ZhLines.tsx";
 
-export function TextArea({
+export const TextArea = memo(function TextArea({
   settings,
   lines,
   wrap,
@@ -197,7 +198,7 @@ export function TextArea({
       )}
     </div>
   );
-}
+});
 
 function setElementCursor(element: HTMLDivElement, cursor: string): void {
   const { style } = element;

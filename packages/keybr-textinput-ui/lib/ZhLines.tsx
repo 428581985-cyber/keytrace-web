@@ -24,11 +24,13 @@ import {
 } from "@keybr/textinput";
 import {
   type CSSProperties,
+  memo,
   type MouseEvent,
   type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -1053,8 +1055,9 @@ function placeCursor(
     }
   }
 
+  cursor.style.willChange = "transform";
   cursor.style.transition = smooth
-    ? "transform 110ms ease-out, opacity 110ms"
+    ? "transform 45ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 45ms"
     : "none";
   cursor.style.width = `${width}px`;
   cursor.style.height = `${height}px`;
@@ -1110,7 +1113,7 @@ function getCursorLayerStyle(
   }
 }
 
-export function ZhLines({
+export const ZhLines = memo(function ZhLines({
   settings,
   scheme,
   lines,
@@ -1188,8 +1191,9 @@ export function ZhLines({
     resolvedScheme,
   });
 
-  const groupsByLine = lines.lines.map((line: Line) =>
-    toGroups(line.chars, resolvedScheme),
+  const groupsByLine = useMemo(
+    () => lines.lines.map((line: Line) => toGroups(line.chars, resolvedScheme)),
+    [lines, resolvedScheme],
   );
   const cursorMeta = findCursorMeta(groupsByLine);
   const segments = cursorMeta?.segments ?? [COLOR.current];
@@ -1256,7 +1260,15 @@ export function ZhLines({
     } else {
       mountedRef.current = false;
     }
-  });
+  }, [
+    lines,
+    cursor,
+    caretShapeStyle,
+    caretMovementStyle,
+    activeIndex,
+    showCode,
+    resolvedScheme,
+  ]);
 
   const boardPaddingTop = showCode ? (isQuanpin ? "4px" : "22px") : "2px";
   const lineRowGap = showCode ? (isQuanpin ? "16px" : "30px") : "12px";
@@ -1414,7 +1426,7 @@ export function ZhLines({
       </div>
     </div>
   );
-}
+});
 
 function SpaceView({
   space,
