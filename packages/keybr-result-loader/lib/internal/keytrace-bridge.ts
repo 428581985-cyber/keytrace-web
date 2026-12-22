@@ -18,7 +18,6 @@ export type KeyTraceBridgeHealth = {
 
 const ports = [18321, 18322, 18323, 18324, 18325];
 let port: number | null = null;
-let failedPort: number | null = null;
 let pending: Promise<KeyTraceBridgeHealth | null> | undefined;
 const listeners = new Set<() => void>();
 
@@ -46,11 +45,18 @@ function base(p: number) {
   return "http://127.0.0.1:" + p + "/v1/";
 }
 
+function canUseSameOriginFallback(): boolean {
+  if (typeof window === "undefined" || !window.location) {
+    return true;
+  }
+  const host = window.location.hostname;
+  return host !== "app.keytrace.me" && host !== "keytrace.me";
+}
+
 async function discover() {
   const order =
     port == null ? ports : [port, ...ports.filter((p) => p !== port)];
   for (const p of order) {
-    if (p === failedPort) continue;
     try {
       const data = await request(base(p) + "health", (res) => res.json(), 400);
       if (data?.ok === true || typeof data?.active === "boolean") {
@@ -66,7 +72,6 @@ async function discover() {
 export function probeKeyTraceBridge(): Promise<KeyTraceBridgeHealth | null> {
   return (pending ??= discover().then((health) => {
     pending = undefined;
-    failedPort = null;
     const next = health?.port ?? null;
     if (port !== next) {
       port = next;
@@ -106,23 +111,33 @@ export function useKeyTraceBridgeAvailable(): boolean {
   );
 }
 
-// 零明文隐私架构：仅从本机桌面端读取脱敏聚合后的 /v1/summary 与 /v1/sync JSON，
-// 绝不拉取原始事件流或任何打字明文；未连接桌面端时自动回退到同源接口（兼容本地开发服务）。
+// 零明文隐私架构：仅当本机桌面端支持 zero-plaintext（v0.6.0+）时请求 /v1/summary 与 /v1/sync，
+// 绝不因老版本缺少接口而反复把连接状态重置为 offline 或向静态站发无效 /_/ 请求。
 async function fetchBridgeOrFallback<T>(
   bridgePath: string,
   fallbackUrl: string,
 ): Promise<T | null> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const health = await probeKeyTraceBridge();
-    if (!health) break;
+  const health = await probeKeyTraceBridge();
+  if (health != null) {
+    if (health.privacyMode !== "zero-plaintext") {
+      return null;
+    }
     try {
       return await request<T>(base(health.port) + bridgePath, (r) => r.json());
     } catch {
-      failedPort = health.port;
+      return null;
     }
   }
+  if (!canUseSameOriginFallback()) {
+    return null;
+  }
   try {
-    return await request<T>(fallbackUrl, (r) => r.json());
+    const res = await request<Response>(fallbackUrl, async (r) => r);
+    const ct = res.headers?.get?.("content-type") ?? "";
+    if (ct && !ct.includes("json")) {
+      return null;
+    }
+    return (await res.json()) as T;
   } catch {
     return null;
   }
@@ -136,7 +151,9 @@ export function fetchKeyTraceSyncData({
   migrate?: boolean;
 }): Promise<KeyTraceSyncData | null> {
   const qs =
-    "since=" + encodeURIComponent(String(sinceTs)) + (migrate ? "&migrate=1" : "");
+    "since=" +
+    encodeURIComponent(String(sinceTs)) +
+    (migrate ? "&migrate=1" : "");
   return fetchBridgeOrFallback<KeyTraceSyncData>(
     "sync?" + qs,
     "/_/sync/keytrace?" + qs,
