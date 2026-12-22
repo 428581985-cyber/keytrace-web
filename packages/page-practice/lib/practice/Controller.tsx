@@ -17,7 +17,6 @@ import {
   makeLastLesson,
   type Progress,
 } from "./state/index.ts";
-import { ZhAutoDetector, type ZhSuggestion } from "./zh-auto-detect.ts";
 
 export const Controller = memo(function Controller({
   progress,
@@ -30,8 +29,6 @@ export const Controller = memo(function Controller({
 }): ReactNode {
   const {
     state,
-    zhSuggestion,
-    handleClearZhSuggestion,
     handleResetLesson,
     handleSkipLesson,
     handleKeyDown,
@@ -51,8 +48,6 @@ export const Controller = memo(function Controller({
       state={state}
       lines={state.lines}
       depressedKeys={state.depressedKeys}
-      zhSuggestion={zhSuggestion}
-      onClearZhSuggestion={handleClearZhSuggestion}
       onResetLesson={handleResetLesson}
       onSkipLesson={handleSkipLesson}
       onKeyDown={handleKeyDown}
@@ -68,8 +63,6 @@ function useLessonState(
   onResult: (result: Result) => void,
 ) {
   const timeout = useTimeout();
-  const [zhDetector] = useState(() => new ZhAutoDetector());
-  const [zhSuggestion, setZhSuggestion] = useState<ZhSuggestion | null>(null);
   const [applied, setApplied] = useState({ progress, revision, onResult });
   const [isMidLesson, setIsMidLesson] = useState(false);
   const [key, setKey] = useState(0); // Creates new LessonState instances.
@@ -150,21 +143,7 @@ function useLessonState(
         },
         onInput: (event) => {
           state.lastLesson = null;
-          const prevChars = state.textInput.chars;
-          const prevPos = state.textInput.pos;
           const feedback = state.onInput(event);
-          if (event.codePoint != null && prevPos < prevChars.length) {
-            const detected = zhDetector.observeMismatch({
-              layout: keyboard.layout,
-              chars: prevChars,
-              pos: prevPos,
-              typedCodePoint: event.codePoint,
-              settings: state.settings,
-            });
-            if (detected != null) {
-              setZhSuggestion(detected);
-            }
-          }
           setIsMidLesson(
             state.textInput.steps.length > 0 && !state.textInput.completed,
           );
@@ -174,13 +153,8 @@ function useLessonState(
         },
       },
     );
-    const handleClearZhSuggestion = () => {
-      zhDetector.reset();
-      setZhSuggestion(null);
-    };
     return {
       state,
-      handleClearZhSuggestion,
       handleResetLesson,
       handleSkipLesson,
       handleKeyDown: onKeyDown,
@@ -195,7 +169,6 @@ function useLessonState(
     timeout,
     key,
     lastLesson,
-    zhDetector,
   ]);
-  return { ...handlers, zhSuggestion };
+  return handlers;
 }

@@ -25,15 +25,11 @@ import { DeferredKeyboardPresenter } from "./KeyboardPresenter.tsx";
 import { PracticeTour } from "./PracticeTour.tsx";
 import * as styles from "./Presenter.module.less";
 import { type LessonState } from "./state/index.ts";
-import { type ZhSuggestion } from "./zh-auto-detect.ts";
-import { ZhSuggestionBanner } from "./ZhSuggestionBanner.tsx";
 
 type Props = {
   readonly state: LessonState;
   readonly lines: LineList;
   readonly depressedKeys: readonly KeyId[];
-  readonly zhSuggestion?: ZhSuggestion | null;
-  readonly onClearZhSuggestion?: () => void;
   readonly onResetLesson: () => void;
   readonly onSkipLesson: () => void;
   readonly onKeyDown: (ev: IKeyboardEvent) => void;
@@ -183,14 +179,6 @@ export class Presenter extends PureComponent<Props, State> {
                 header={
                   isCodeLesson ? (
                     <CodeLanguageBar onSelected={this.handleFocusTextArea} />
-                  ) : zh &&
-                    this.props.zhSuggestion != null &&
-                    this.props.onClearZhSuggestion != null ? (
-                    <ZhSuggestionBanner
-                      suggestion={this.props.zhSuggestion}
-                      onClear={this.props.onClearZhSuggestion}
-                      onAfterAction={this.handleFocusTextArea}
-                    />
                   ) : undefined
                 }
                 settings={state.textDisplaySettings}
