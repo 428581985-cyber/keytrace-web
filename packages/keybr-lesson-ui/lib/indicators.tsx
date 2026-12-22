@@ -115,7 +115,7 @@ export const CurrentKeyRow = memo(function CurrentKeyRow({
       />
       <CurrentKey
         id={names?.currentKey}
-        className={styles.value}
+        className={`${styles.value} ${styles.valueSingleLine}`}
         lessonKeys={lessonKeys}
         allUnlockedMode={allUnlockedMode}
         focusedKeyOverride={focusedKeyOverride}

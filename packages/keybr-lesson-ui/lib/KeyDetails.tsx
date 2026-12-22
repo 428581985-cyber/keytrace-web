@@ -10,8 +10,7 @@ import { useTarget } from "./use-target.ts";
 
 export const KeyDetails = ({ lessonKey }: { lessonKey: LessonKey }) => {
   const { formatMessage } = useIntl();
-  const { formatSpeed, formatConfidence, formatLearningRate, speedUnitName } =
-    useFormatter();
+  const { formatSpeed, formatLearningRate } = useFormatter();
   const target = useTarget();
   const { timeToType, bestTimeToType, confidence, bestConfidence } = lessonKey;
   if (
@@ -36,12 +35,7 @@ export const KeyDetails = ({ lessonKey }: { lessonKey: LessonKey }) => {
               })}
             />
           }
-          value={
-            <Value>
-              {`${formatSpeed(timeToSpeed(timeToType))}`}
-              {` (${formatConfidence(confidence)})`}
-            </Value>
-          }
+          value={<Value>{`${formatSpeed(timeToSpeed(timeToType))}`}</Value>}
         />
         <NameValue
           name={
@@ -53,10 +47,7 @@ export const KeyDetails = ({ lessonKey }: { lessonKey: LessonKey }) => {
             />
           }
           value={
-            <Value>
-              {`${formatSpeed(timeToSpeed(bestTimeToType))}`}
-              {` (${formatConfidence(bestConfidence)})`}
-            </Value>
+            <Value>{`${formatSpeed(timeToSpeed(bestTimeToType))}`}</Value>
           }
         />
         <NameValue
