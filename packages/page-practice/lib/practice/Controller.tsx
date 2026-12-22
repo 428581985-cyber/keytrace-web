@@ -70,7 +70,7 @@ function useLessonState(
   const timeout = useTimeout();
   const [zhDetector] = useState(() => new ZhAutoDetector());
   const [zhSuggestion, setZhSuggestion] = useState<ZhSuggestion | null>(null);
-  const [applied, setApplied] = useState({ progress, revision });
+  const [applied, setApplied] = useState({ progress, revision, onResult });
   const [isMidLesson, setIsMidLesson] = useState(false);
   const [key, setKey] = useState(0); // Creates new LessonState instances.
   const [, setLines] = useState<LineList>({ text: "", lines: [] }); // Forces UI update.
@@ -82,13 +82,15 @@ function useLessonState(
   }>({ progress, revision, value: null });
 
   // 正在打字中途（已输入字符且未完成当前轮）收到后台 KeyTrace 同步更新时，
-  // 不打断当前轮也不换词；等本轮打完、跳过或重置后再应用最新进度。
+  // 不打断当前轮也不换词；等本轮打完、跳过或重置后再应用最新进度与回调。
   const sameLesson = applied.progress.lesson === progress.lesson;
   if (
-    (applied.progress !== progress || applied.revision !== revision) &&
+    (applied.progress !== progress ||
+      applied.revision !== revision ||
+      applied.onResult !== onResult) &&
     (!isMidLesson || !sameLesson)
   ) {
-    setApplied({ progress, revision });
+    setApplied({ progress, revision, onResult });
     if (!sameLesson && isMidLesson) {
       setIsMidLesson(false);
     }
@@ -96,6 +98,7 @@ function useLessonState(
 
   const activeProgress = applied.progress;
   const activeRevision = applied.revision;
+  const activeOnResult = applied.onResult;
   const keyboard = activeProgress.lesson.keyboard;
   const lastLesson =
     lastLessonState.progress === activeProgress &&
@@ -113,7 +116,7 @@ function useLessonState(
         revision: activeRevision,
         value: makeLastLesson(result, textInput.steps),
       });
-      onResult(result);
+      activeOnResult(result);
     });
     state.lastLesson = lastLesson;
     const handleResetLesson = () => {
@@ -187,11 +190,11 @@ function useLessonState(
   }, [
     activeProgress,
     activeRevision,
+    activeOnResult,
     keyboard,
     timeout,
     key,
     lastLesson,
-    onResult,
     zhDetector,
   ]);
   return { ...handlers, zhSuggestion };

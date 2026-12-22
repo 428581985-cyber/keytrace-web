@@ -9,7 +9,7 @@ import {
 import { useKeyTraceBridgeAvailable } from "@keybr/result-loader";
 import { SettingsLoader } from "@keybr/settings-loader";
 import { querySelector } from "@keybr/widget";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { useIntl } from "react-intl";
 import { BrowserRouter, Route, Routes } from "react-router";
@@ -32,10 +32,12 @@ const ProfilePage = lazy(() => import("./pages/profile.tsx"));
 export function App() {
   const pageData = getPageData();
   const connected = useKeyTraceBridgeAvailable();
+  const value = useMemo(
+    () => (connected ? { ...pageData, keytraceAvailable: true } : pageData),
+    [pageData, connected],
+  );
   return (
-    <PageDataContext.Provider
-      value={connected ? { ...pageData, keytraceAvailable: true } : pageData}
-    >
+    <PageDataContext.Provider value={value}>
       <ErrorHandler>
         <IntlLoader>
           <SettingsLoader>
