@@ -6,18 +6,13 @@ import {
 } from "@keybr/result-loader";
 import { SettingsContext } from "@keybr/settings";
 import { Icon } from "@keybr/widget";
-import {
-  mdiCommentAlertOutline,
-  mdiDownloadOutline,
-  mdiGithub,
-  mdiTranslate,
-  mdiWeb,
-} from "@mdi/js";
+import { mdiDownloadOutline, mdiGithub, mdiTranslate, mdiWeb } from "@mdi/js";
 import { clsx } from "clsx";
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { useIntl } from "react-intl";
 import { NavLink } from "react-router";
 import { ChangelogButton } from "./ChangelogButton.tsx";
+import { FeedbackButton } from "./FeedbackButton.tsx";
 import * as styles from "./NavMenu.module.less";
 import { ThemeSwitcher } from "./themes/ThemeSwitcher.tsx";
 
@@ -67,7 +62,10 @@ export function NavMenu({ currentPath }: { readonly currentPath: string }) {
       </MenuItem>
 
       <MenuItem>
-        <IssueFeedbackLink />
+        <FeedbackButton
+          currentPath={currentPath}
+          bridgeAvailable={bridgeAvailable}
+        />
       </MenuItem>
 
       <MenuItem>
@@ -268,27 +266,6 @@ function WebsiteLink() {
     >
       <Icon className={styles.icon} shape={mdiWeb} />
       <span className={styles.label}>{isZh ? "官方网站" : "Website"}</span>
-    </a>
-  );
-}
-
-function IssueFeedbackLink() {
-  const { locale } = useIntl();
-  const isZh = locale.startsWith("zh");
-  return (
-    <a
-      className={styles.link}
-      href="https://github.com/428581985-cyber/keytrace-web/issues/new"
-      target="_blank"
-      rel="noopener noreferrer"
-      title={
-        isZh
-          ? "前往 GitHub Issues 提交建议或反馈问题。"
-          : "Report a bug or suggest a feature on GitHub Issues."
-      }
-    >
-      <Icon className={styles.icon} shape={mdiCommentAlertOutline} />
-      <span className={styles.label}>{isZh ? "反馈 Issue" : "Feedback"}</span>
     </a>
   );
 }

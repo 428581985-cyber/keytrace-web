@@ -146,11 +146,11 @@ test("hides KeyTrace link and skips polling when keytraceAvailable is false", ()
     );
     const websiteLink = r.getByRole("link", { name: "官方网站" });
     equal(websiteLink.getAttribute("href"), "https://keytrace.me/");
-    const issueLink = r.getByRole("link", { name: "反馈 Issue" });
-    equal(
-      issueLink.getAttribute("href"),
-      "https://github.com/428581985-cyber/keytrace-web/issues/new",
-    );
+    const feedbackButton = r.container.querySelector(
+      '[data-feedback-button="true"]',
+    ) as HTMLButtonElement;
+    isNotNull(feedbackButton);
+    equal(feedbackButton.textContent?.trim(), "反馈建议");
     equal(fetchCalls, 0);
   } finally {
     r.unmount();
@@ -330,5 +330,366 @@ test("shows the monitor when desktop starts and hides it on disconnect", async (
   } finally {
     r.unmount();
     globalThis.fetch = original;
+  }
+});
+
+function setNativeValue(
+  element: HTMLInputElement | HTMLTextAreaElement,
+  value: string,
+): void {
+  const proto =
+    element.tagName === "TEXTAREA"
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+  setter?.call(element, value);
+}
+
+test("renders the in-app feedback button and opens the feedback modal", async () => {
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/health")) throw new Error("No desktop");
+    throw new Error("unexpected fetch: " + String(url));
+  };
+
+  const r = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/practice" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+
+  try {
+    const btn = r.container.querySelector(
+      '[data-feedback-button="true"]',
+    ) as HTMLButtonElement;
+    isNotNull(btn);
+    equal(btn.textContent?.trim(), "反馈建议");
+    isNull(document.body.querySelector('[role="dialog"]'));
+
+    btn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const dialog = document.body.querySelector('[role="dialog"]');
+    isNotNull(dialog);
+    equal(dialog?.getAttribute("aria-modal"), "true");
+
+    // Category pills default to "bug" and area auto-selects from currentPath.
+    const activeCategory = dialog?.querySelector(
+      '[data-feedback-category="bug"]',
+    );
+    equal(activeCategory?.getAttribute("aria-pressed"), "true");
+    const activeArea = dialog?.querySelector('[data-feedback-area="practice"]');
+    equal(activeArea?.getAttribute("aria-pressed"), "true");
+
+    // Escape closes the modal.
+    window.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "Escape" }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    isNull(document.body.querySelector('[role="dialog"]'));
+  } finally {
+    r.unmount();
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test("auto-selects the affected area from currentPath when opening the feedback modal", async () => {
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/health")) throw new Error("No desktop");
+    throw new Error("unexpected fetch: " + String(url));
+  };
+
+  const cases: ReadonlyArray<readonly [string, string]> = [
+    ["/keytrace", "desktop-monitor"],
+    ["/profile", "profile"],
+    ["/", "practice"],
+    ["/practice", "practice"],
+    ["/help", "other"],
+  ];
+
+  for (const [currentPath, expectedArea] of cases) {
+    const r = render(
+      <PageDataContext.Provider
+        value={{ ...pageData, keytraceAvailable: false }}
+      >
+        <FakeSettingsContext>
+          <FakeIntlProvider>
+            <MemoryRouter>
+              <NavMenu currentPath={currentPath} />
+            </MemoryRouter>
+          </FakeIntlProvider>
+        </FakeSettingsContext>
+      </PageDataContext.Provider>,
+    );
+    try {
+      const btn = r.container.querySelector(
+        '[data-feedback-button="true"]',
+      ) as HTMLButtonElement;
+      isNotNull(btn);
+      btn.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const active = document.body.querySelector(
+        '[data-feedback-area][aria-pressed="true"]',
+      );
+      equal(
+        currentPath +
+          " => " +
+          String(active?.getAttribute("data-feedback-area")),
+        currentPath + " => " + expectedArea,
+      );
+      window.dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "Escape" }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    } finally {
+      r.unmount();
+    }
+  }
+
+  globalThis.fetch = prevFetch;
+});
+
+test("submits the feedback form to keytrace.me and shows the created issue", async () => {
+  const prevFetch = globalThis.fetch;
+  const captured: {
+    url: string | null;
+    init: RequestInit | null;
+    body: Record<string, unknown> | null;
+  } = {
+    url: null,
+    init: null,
+    body: null,
+  };
+
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/health")) throw new Error("No desktop");
+    if (String(url) === "https://keytrace.me/api/feedback") {
+      captured.url = String(url);
+      captured.init = init ?? null;
+      captured.body = JSON.parse(String(init?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          issueNumber: 42,
+          issueUrl: "https://github.com/428581985-cyber/keytrace-web/issues/42",
+          contactProvided: true,
+          contactSaved: true,
+        }),
+      } as unknown as Response;
+    }
+    throw new Error("unexpected fetch: " + String(url));
+  };
+
+  const r = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/profile" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+
+  try {
+    const btn = r.container.querySelector(
+      '[data-feedback-button="true"]',
+    ) as HTMLButtonElement;
+    isNotNull(btn);
+    btn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const dialog = document.body.querySelector('[role="dialog"]');
+    isNotNull(dialog);
+
+    // Fill in the description textarea through the native value setter so
+    // React's synthetic onChange handler fires.
+    const textarea = dialog?.querySelector(
+      "#feedback-body",
+    ) as HTMLTextAreaElement;
+    isNotNull(textarea);
+    setNativeValue(textarea, "打字时光标偶尔会跳动，请检查一下。");
+    textarea.dispatchEvent(new window.Event("input", { bubbles: true }));
+
+    const contact = dialog?.querySelector(
+      "#feedback-contact",
+    ) as HTMLInputElement;
+    isNotNull(contact);
+    setNativeValue(contact, "me@example.com");
+    contact.dispatchEvent(new window.Event("input", { bubbles: true }));
+
+    const form = dialog?.querySelector("form") as HTMLFormElement;
+    isNotNull(form);
+    form.dispatchEvent(
+      new window.Event("submit", { bubbles: true, cancelable: true }),
+    );
+
+    await waitFor(() => isNotNull(captured.body));
+
+    equal(captured.url, "https://keytrace.me/api/feedback");
+    equal(captured.init?.method, "POST");
+    equal(
+      (captured.init?.headers as Record<string, string>)["Content-Type"],
+      "application/json",
+    );
+    equal(captured.body?.category, "bug");
+    equal(captured.body?.area, "profile");
+    equal(captured.body?.body, "打字时光标偶尔会跳动，请检查一下。");
+    equal(captured.body?.contact, "me@example.com");
+    equal(captured.body?.website, "");
+    equal(captured.body?.locale, "zh");
+    const envInfo = captured.body?.envInfo as Record<string, unknown>;
+    isNotNull(envInfo);
+    equal(envInfo.pagePath, "/profile");
+    equal(envInfo.appVersion, "v1.6.0");
+    equal(envInfo.desktopStatus, "disconnected");
+
+    // The success panel links to the created issue and confirms the private
+    // contact was stored.
+    await waitFor(() =>
+      isNotNull(document.body.querySelector('[data-feedback-success="true"]')),
+    );
+    const successPanel = document.body.querySelector(
+      '[data-feedback-success="true"]',
+    );
+    isNotNull(successPanel?.textContent?.includes("#42"));
+    const issueLink = successPanel?.querySelector("a") as HTMLAnchorElement;
+    isNotNull(issueLink);
+    equal(
+      issueLink.getAttribute("href"),
+      "https://github.com/428581985-cyber/keytrace-web/issues/42",
+    );
+  } finally {
+    r.unmount();
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test("shows a rate-limit error and keeps the GitHub fallback link", async () => {
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/health")) throw new Error("No desktop");
+    if (String(url) === "https://keytrace.me/api/feedback") {
+      return {
+        ok: false,
+        status: 429,
+        json: async () => ({ ok: false, error: "rate_limited" }),
+      } as unknown as Response;
+    }
+    throw new Error("unexpected fetch: " + String(url));
+  };
+
+  const r = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/practice" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+
+  try {
+    const btn = r.container.querySelector(
+      '[data-feedback-button="true"]',
+    ) as HTMLButtonElement;
+    isNotNull(btn);
+    btn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const dialog = document.body.querySelector('[role="dialog"]');
+    isNotNull(dialog);
+
+    const fallback = Array.from(dialog?.querySelectorAll("a") ?? []).find(
+      (a) =>
+        a.getAttribute("href") ===
+        "https://github.com/428581985-cyber/keytrace-web/issues/new",
+    );
+    isNotNull(fallback);
+    equal(fallback?.textContent?.trim(), "去 GitHub 提交");
+
+    const textarea = dialog?.querySelector(
+      "#feedback-body",
+    ) as HTMLTextAreaElement;
+    isNotNull(textarea);
+    setNativeValue(textarea, "提交频繁测试用的反馈描述内容。");
+    textarea.dispatchEvent(new window.Event("input", { bubbles: true }));
+
+    const form = dialog?.querySelector("form") as HTMLFormElement;
+    isNotNull(form);
+    form.dispatchEvent(
+      new window.Event("submit", { bubbles: true, cancelable: true }),
+    );
+
+    await waitFor(() => isNotNull(dialog?.querySelector('[role="alert"]')));
+    const alert = dialog?.querySelector('[role="alert"]');
+    isNotNull(alert?.textContent?.includes("频繁"));
+  } finally {
+    r.unmount();
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test("shows one-time feedback onboarding tip and permanently dismisses on close", async () => {
+  window.localStorage.removeItem("keybr.feedbackTipDismissed.v1");
+  const r = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+
+  try {
+    const tip = r.container.querySelector('[data-feedback-tip="true"]');
+    isNotNull(tip);
+    const closeBtn = r.container.querySelector(
+      '[data-feedback-tip-close="true"]',
+    ) as HTMLButtonElement;
+    isNotNull(closeBtn);
+    closeBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    isNull(r.container.querySelector('[data-feedback-tip="true"]'));
+    equal(window.localStorage.getItem("keybr.feedbackTipDismissed.v1"), "1");
+  } finally {
+    r.unmount();
+  }
+
+  // Re-mounting after dismissal should keep the tip hidden.
+  const r2 = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+  try {
+    isNull(r2.container.querySelector('[data-feedback-tip="true"]'));
+  } finally {
+    r2.unmount();
+    window.localStorage.removeItem("keybr.feedbackTipDismissed.v1");
   }
 });
