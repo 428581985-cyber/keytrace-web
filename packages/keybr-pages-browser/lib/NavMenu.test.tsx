@@ -22,16 +22,11 @@ const pageData: PageData = {
   keytraceAvailable: true,
 };
 
-test("render default zh-hans locale when KeyTrace is available", async () => {
+test("render default zh-hans locale when KeyTrace is available", () => {
   const prevFetch = globalThis.fetch;
-  let fetchCalls = 0;
   globalThis.fetch = async (url) => {
     if (String(url).endsWith("/health")) throw new Error("No desktop");
-    fetchCalls += 1;
-    return {
-      ok: true,
-      json: async () => ({ status: { available: true, active: true } }),
-    } as unknown as Response;
+    throw new Error("should not poll summary when status dot is removed");
   };
 
   const r = render(
@@ -52,7 +47,6 @@ test("render default zh-hans locale when KeyTrace is available", async () => {
     isNotNull(r.queryByText("键盘监控"));
     isNotNull(r.queryByText("Help"));
     isNotNull(r.queryByText("English"));
-    await waitFor(() => equal(fetchCalls, 1));
 
     const githubLink = r.getByRole("link", { name: "点个 Star" });
     equal(

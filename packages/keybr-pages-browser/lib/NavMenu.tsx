@@ -1,14 +1,11 @@
 import { lessonProps } from "@keybr/lesson";
 import { type PageInfo, Pages, usePageData } from "@keybr/pages-shared";
-import {
-  fetchKeyTraceSummary,
-  useKeyTraceBridgeAvailable,
-} from "@keybr/result-loader";
+import { useKeyTraceBridgeAvailable } from "@keybr/result-loader";
 import { SettingsContext } from "@keybr/settings";
 import { Icon } from "@keybr/widget";
 import { mdiDownloadOutline, mdiGithub, mdiTranslate, mdiWeb } from "@mdi/js";
 import { clsx } from "clsx";
-import { type ReactNode, useContext, useEffect, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 import { useIntl } from "react-intl";
 import { NavLink } from "react-router";
 import { ChangelogButton } from "./ChangelogButton.tsx";
@@ -43,7 +40,7 @@ export function NavMenu({ currentPath }: { readonly currentPath: string }) {
 
       {showKeytrace ? (
         <MenuItem>
-          <MenuItemLink page={Pages.keytrace} badge={<KeyTraceStatusDot />} />
+          <MenuItemLink page={Pages.keytrace} />
         </MenuItem>
       ) : (
         !bridgeAvailable && <UpgradeDesktopMenuItem />
@@ -76,54 +73,6 @@ export function NavMenu({ currentPath }: { readonly currentPath: string }) {
         <ChangelogButton />
       </MenuItem>
     </div>
-  );
-}
-
-function KeyTraceStatusDot(): ReactNode {
-  const [active, setActive] = useState<boolean | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const check = async () => {
-      try {
-        const json = await fetchKeyTraceSummary(1);
-        if (!json) return;
-        if (alive) {
-          setActive(Boolean(json.status?.active));
-        }
-      } catch {
-        // Ignore offline/test errors.
-      }
-    };
-    void check();
-    const timer = window.setInterval(() => {
-      if (!document.hidden) {
-        void check();
-      }
-    }, 30000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  if (active == null) {
-    return null;
-  }
-
-  return (
-    <span
-      style={{
-        display: "inline-block",
-        inlineSize: "6px",
-        blockSize: "6px",
-        borderRadius: "999px",
-        marginInlineStart: "6px",
-        verticalAlign: "middle",
-        backgroundColor: active
-          ? "var(--LessonKey--hit__color, #7fae8f)"
-          : "var(--Name-color, #888)",
-      }}
-    />
   );
 }
 
