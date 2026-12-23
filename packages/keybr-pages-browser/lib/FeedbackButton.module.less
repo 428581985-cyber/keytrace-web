@@ -48,7 +48,7 @@
 
 .tipPopover {
   position: absolute;
-  inset-inline-start: calc(100% + 0.75rem);
+  inset-inline-end: calc(100% + 0.75rem);
   inset-block-start: 50%;
   z-index: 60;
   inline-size: 15.5rem;
@@ -65,12 +65,12 @@
   &::before {
     content: "";
     position: absolute;
-    inset-inline-start: -0.35rem;
+    inset-inline-end: -0.35rem;
     inset-block-start: 50%;
     inline-size: 0.6rem;
     block-size: 0.6rem;
-    border-inline-start: 1px solid var(--LessonKey--hit__color, #7fae8f);
-    border-block-end: 1px solid var(--LessonKey--hit__color, #7fae8f);
+    border-inline-end: 1px solid var(--LessonKey--hit__color, #7fae8f);
+    border-block-start: 1px solid var(--LessonKey--hit__color, #7fae8f);
     background-color: var(--Surface__background-color, var(--background-color));
     transform: translateY(-50%) rotate(45deg);
   }
@@ -79,7 +79,7 @@
 @keyframes feedbackTipEnter {
   from {
     opacity: 0;
-    transform: translate(-4px, -50%);
+    transform: translate(4px, -50%);
   }
 
   to {
