@@ -26,6 +26,58 @@ import {
 import { Controller } from "./Controller.tsx";
 import { displayEvent, Progress } from "./state/index.ts";
 
+const TELEMETRY_ENDPOINT = "https://keytrace.me/api/t";
+
+function sendHostedLessonBeacon(result: Result): void {
+  try {
+    if (
+      typeof window === "undefined" ||
+      window.location.hostname.toLowerCase() !== "app.keytrace.me"
+    ) {
+      return;
+    }
+    if (window.location.search.includes("notrack=1")) {
+      window.localStorage.setItem("kt_notrack", "1");
+      return;
+    }
+    if (window.localStorage.getItem("kt_notrack") === "1") return;
+    let anonId = window.localStorage.getItem("kt_anon_id");
+    if (!anonId || !/^[a-zA-Z0-9_-]{8,36}$/.test(anonId)) {
+      const rand =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID().replace(/-/g, "").slice(0, 16)
+          : `${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+      anonId = `u_${rand}`;
+      window.localStorage.setItem("kt_anon_id", anonId);
+    }
+    const mode =
+      result.textType === TextType.CODE
+        ? "code"
+        : result.textType === TextType.NUMBERS
+          ? "numbers"
+          : result.layout.language.id === "zh"
+            ? "zh"
+            : result.layout.language.id === "en"
+              ? "en"
+              : "other";
+    const payload = JSON.stringify({
+      anon_id: anonId,
+      host: "app.keytrace.me",
+      event: "lesson_complete",
+      mode,
+      duration_sec: Math.max(1, Math.min(3600, Math.round(result.time / 1000))),
+    });
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      navigator.sendBeacon(
+        TELEMETRY_ENDPOINT,
+        new Blob([payload], { type: "text/plain" }),
+      );
+    }
+  } catch {
+    // Best-effort anonymous telemetry on hosted demo only
+  }
+}
+
 export function PracticeScreen() {
   const { settings } = useSettings();
   const effectiveOptions = useMemo(
@@ -67,6 +119,7 @@ function ProgressUpdater({ lesson }: { readonly lesson: Lesson }) {
         progress.append(result, displayEvent);
         markLocalAppend(progress);
         appendResults([result]);
+        sendHostedLessonBeacon(result);
       }
     },
     [progress, markLocalAppend, appendResults],

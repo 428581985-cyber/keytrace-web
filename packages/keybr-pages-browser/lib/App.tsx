@@ -9,7 +9,7 @@ import {
 import { useKeyTraceBridgeAvailable } from "@keybr/result-loader";
 import { SettingsLoader } from "@keybr/settings-loader";
 import { querySelector } from "@keybr/widget";
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { useIntl } from "react-intl";
 import { BrowserRouter, Route, Routes } from "react-router";
@@ -29,9 +29,51 @@ const KeytracePage = lazy(() => import("./pages/keytrace.tsx"));
 const PracticePage = lazy(() => import("./pages/practice.tsx"));
 const ProfilePage = lazy(() => import("./pages/profile.tsx"));
 
+function sendHostedAppVisitBeacon(): void {
+  try {
+    if (
+      typeof window === "undefined" ||
+      window.location.hostname.toLowerCase() !== "app.keytrace.me"
+    ) {
+      return;
+    }
+    if (window.location.search.includes("notrack=1")) {
+      window.localStorage.setItem("kt_notrack", "1");
+      return;
+    }
+    if (window.localStorage.getItem("kt_notrack") === "1") return;
+    let anonId = window.localStorage.getItem("kt_anon_id");
+    if (!anonId || !/^[a-zA-Z0-9_-]{8,36}$/.test(anonId)) {
+      const rand =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID().replace(/-/g, "").slice(0, 16)
+          : `${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+      anonId = `u_${rand}`;
+      window.localStorage.setItem("kt_anon_id", anonId);
+    }
+    const payload = JSON.stringify({
+      anon_id: anonId,
+      host: "app.keytrace.me",
+      event: "app_visit",
+      ref: document.referrer || "",
+    });
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      navigator.sendBeacon(
+        "https://keytrace.me/api/t",
+        new Blob([payload], { type: "text/plain" }),
+      );
+    }
+  } catch {
+    // Best-effort anonymous visit beacon on hosted demo only
+  }
+}
+
 export function App() {
   const pageData = getPageData();
   const connected = useKeyTraceBridgeAvailable();
+  useEffect(() => {
+    sendHostedAppVisitBeacon();
+  }, []);
   const value = useMemo(
     () => (connected ? { ...pageData, keytraceAvailable: true } : pageData),
     [pageData, connected],
