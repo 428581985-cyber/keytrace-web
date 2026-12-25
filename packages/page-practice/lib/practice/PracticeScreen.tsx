@@ -55,7 +55,7 @@ function sendHostedLessonBeacon(result: Result): void {
         ? "code"
         : result.textType === TextType.NUMBERS
           ? "numbers"
-          : result.layout.language.id === "zh"
+          : result.layout.language.id.startsWith("zh")
             ? "zh"
             : result.layout.language.id === "en"
               ? "en"
