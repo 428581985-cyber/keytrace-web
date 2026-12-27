@@ -14,6 +14,8 @@ export type KeyTraceBridgeHealth = {
   readonly daysAvailable?: number;
   readonly lastEventTs?: number | null;
   readonly privacyMode?: string;
+  readonly webBackupSupported?: boolean;
+  readonly hasWebBackup?: boolean;
 };
 
 const ports = [18321, 18322, 18323, 18324, 18325];
@@ -168,4 +170,50 @@ export function fetchKeyTraceSummary(
     "summary?days=" + safeDays,
     "/_/keytrace/summary?days=" + safeDays,
   );
+}
+
+export async function saveDesktopWebBackup(
+  payloadJson: string,
+): Promise<boolean> {
+  const health = await probeKeyTraceBridge();
+  if (health == null || health.webBackupSupported !== true) {
+    return false;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(base(health.port) + "web-backup", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: payloadJson,
+      signal: controller.signal,
+      cache: "no-store",
+      redirect: "error",
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function loadDesktopWebBackup(): Promise<unknown | null> {
+  const health = await probeKeyTraceBridge();
+  if (
+    health == null ||
+    health.webBackupSupported !== true ||
+    health.hasWebBackup !== true
+  ) {
+    return null;
+  }
+  try {
+    return await request<unknown>(
+      base(health.port) + "web-backup",
+      (r) => r.json(),
+      8000,
+    );
+  } catch {
+    return null;
+  }
 }

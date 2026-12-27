@@ -1,0 +1,103 @@
+.banner {
+  display: flex;
+  position: fixed;
+  inset-inline-end: 1.5rem;
+  inset-block-end: 1.5rem;
+  z-index: 940;
+  flex-direction: column;
+  gap: 0.55rem;
+  inline-size: min(27rem, calc(100vi - 2rem));
+  padding: 0.95rem 1.05rem;
+  border: var(--separator-border);
+  border-inline-start: 3px solid var(--LessonKey--hit__color, #7fae8f);
+  border-radius: 0.45rem;
+  color: var(--text-color);
+  background-color: var(--Surface__background-color, var(--background-color));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.header {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  color: var(--text-color);
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+
+.icon {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  color: var(--LessonKey--hit__color, #7fae8f);
+  fill: currentColor;
+}
+
+.closeBtn {
+  padding: 0 0.3rem;
+  border: none;
+  color: var(--Name-color);
+  background: transparent;
+  font: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text-color);
+  }
+}
+
+.body {
+  margin: 0;
+  color: var(--Name-color);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  margin-block-start: 0.15rem;
+}
+
+.primaryBtn {
+  padding: 0.32rem 0.8rem;
+  border: 1px solid var(--LessonKey--hit__color, #7fae8f);
+  border-radius: 0.25rem;
+  color: var(--text-color);
+  background-color: rgba(127, 174, 143, 0.18);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background-color: rgba(127, 174, 143, 0.28);
+  }
+}
+
+.dismissBtn {
+  margin-inline-start: auto;
+  padding: 0.2rem 0.45rem;
+  border: none;
+  color: var(--Name-color);
+  background: transparent;
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text-color);
+  }
+}

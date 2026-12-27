@@ -1,4 +1,5 @@
 export * from "./errors.ts";
+export * from "./internal/backup-vault.ts";
 export * from "./internal/keytrace-bridge.ts";
 export type {
   KeyTraceDashboardData,

@@ -1,6 +1,7 @@
 import { ProfilePage, PublicProfilePage } from "@keybr/page-profile";
 import { PublicResultLoader, ResultLoader } from "@keybr/result-loader";
 import { useParams } from "react-router";
+import { BackupRecoveryBanner } from "../BackupRecoveryBanner.tsx";
 import { ProfileLoader } from "../loader/ProfileLoader.tsx";
 
 export default function Page() {
@@ -16,6 +17,7 @@ function Profile() {
   return (
     <ResultLoader>
       <ProfilePage />
+      <BackupRecoveryBanner />
     </ResultLoader>
   );
 }

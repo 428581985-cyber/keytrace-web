@@ -19,6 +19,8 @@
     "@keybr/page-typing-test": "*",
     "@keybr/pages-shared": "*",
     "@keybr/request": "*",
+    "@keybr/result": "*",
+    "@keybr/result-io": "*",
     "@keybr/result-loader": "*",
     "@keybr/settings": "*",
     "@keybr/settings-loader": "*",

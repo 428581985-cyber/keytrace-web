@@ -11,9 +11,19 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  buildBackupPayload,
+  hasUserCustomSettings,
+  recordDesktopMirrorSuccess,
+  requestPersistentStorage,
+  writeBoundBackupFile,
+} from "./backup-vault.ts";
 import { catchError } from "./debug.tsx";
+import { saveDesktopWebBackup } from "./keytrace-bridge.ts";
 import { syncKeyTraceResults } from "./keytrace-sync.ts";
 import { type ResultStorage } from "./types.ts";
+
+const AUTO_MIRROR_DEBOUNCE_MS = 3000;
 
 export function ResultProvider({
   storage,
@@ -30,8 +40,7 @@ export function ResultProvider({
   const keytraceAvailable = pageData?.keytraceAvailable ?? false;
   const keytraceMode =
     settingsContext?.settings.get(lessonProps.keytraceMode) ?? "auto";
-  const shouldSyncKeyTrace =
-    keytraceAvailable && keytraceMode !== "standalone";
+  const shouldSyncKeyTrace = keytraceAvailable && keytraceMode !== "standalone";
 
   const appendResults = useCallback(
     (newResults: readonly Result[]) => {
@@ -56,6 +65,11 @@ export function ResultProvider({
     storage.clear().catch(catchError);
   }, [storage]);
 
+  // Layer 1: Quietly request persistent browser storage to reduce eviction risk.
+  useEffect(() => {
+    void requestPersistentStorage();
+  }, []);
+
   const syncedRef = useRef(false);
   const resultsRef = useRef(results);
   useEffect(() => {
@@ -72,6 +86,51 @@ export function ResultProvider({
       replaceResults,
     ).catch(() => {});
   }, [shouldSyncKeyTrace, appendResults, replaceResults]);
+
+  // Layers 2 & 3: Debounced silent mirror to local desktop disk (~/.keytrace/web-backup.json)
+  // and user-bound File System Access backup file. Never overwrites with an empty dataset.
+  const currentSettings = settingsContext?.settings ?? null;
+  const lastMirroredDigestRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (currentSettings == null) {
+      return;
+    }
+    const hasMeaningfulData =
+      results.length > 0 || hasUserCustomSettings(currentSettings);
+    if (!hasMeaningfulData) {
+      return;
+    }
+    const settingsJson = JSON.stringify(currentSettings.toJSON());
+    const lastTs =
+      results.length > 0 ? results[results.length - 1].timeStamp : 0;
+    const digest = `${results.length}:${lastTs}:${settingsJson}`;
+    if (digest === lastMirroredDigestRef.current) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      lastMirroredDigestRef.current = digest;
+      const payloadJson = JSON.stringify(
+        buildBackupPayload(results, currentSettings),
+        null,
+        2,
+      );
+      if (keytraceAvailable) {
+        void saveDesktopWebBackup(payloadJson)
+          .then((ok) => {
+            if (ok) {
+              recordDesktopMirrorSuccess();
+            }
+          })
+          .catch(() => {});
+      }
+      void writeBoundBackupFile(payloadJson).catch(() => {});
+    }, AUTO_MIRROR_DEBOUNCE_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [results, currentSettings, keytraceAvailable]);
 
   const value = useMemo(
     () => ({

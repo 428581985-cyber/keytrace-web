@@ -1,0 +1,181 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.reminderBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid rgba(215, 166, 92, 0.45);
+  border-radius: 0.35rem;
+  color: var(--text-color);
+  background-color: rgba(215, 166, 92, 0.1);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.reminderActions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.vaultCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.85rem 1rem;
+  border: var(--separator-border);
+  border-radius: 0.35rem;
+  background-color: rgba(128, 128, 128, 0.06);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.vaultHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vaultTitle {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  color: var(--text-color);
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.vaultIcon {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  color: var(--LessonKey--hit__color, #7fae8f);
+  fill: currentColor;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.badgeActive {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid rgba(127, 174, 143, 0.4);
+  border-radius: 0.25rem;
+  color: var(--LessonKey--hit__color, #7fae8f);
+  background-color: rgba(127, 174, 143, 0.12);
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.badgeIcon {
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+  fill: currentColor;
+}
+
+.vaultHint {
+  margin: 0;
+  color: var(--Name-color);
+  font-size: 0.88rem;
+}
+
+.fileRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-block-start: 0.5rem;
+  border-block-start: var(--separator-border);
+}
+
+.fileSummary {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  color: var(--text-color);
+  font-size: 0.9rem;
+}
+
+.fileIcon {
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  color: var(--Name-color);
+  fill: currentColor;
+}
+
+.mutedMeta {
+  color: var(--Name-color);
+}
+
+.warnMeta {
+  color: #d7a65c;
+}
+
+.fileActions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.inlinePrimaryBtn {
+  padding: 0.28rem 0.7rem;
+  border: 1px solid var(--LessonKey--hit__color, #7fae8f);
+  border-radius: 0.25rem;
+  color: var(--text-color);
+  background-color: rgba(127, 174, 143, 0.16);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    background-color: rgba(127, 174, 143, 0.28);
+  }
+}
+
+.inlineMutedBtn {
+  padding: 0.28rem 0.6rem;
+  border: var(--separator-border);
+  border-radius: 0.25rem;
+  color: var(--Name-color);
+  background: transparent;
+  font: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    color: var(--text-color);
+  }
+}
+
+.statusNote {
+  margin: 0;
+  color: var(--LessonKey--hit__color, #7fae8f);
+  font-size: 0.86rem;
+}

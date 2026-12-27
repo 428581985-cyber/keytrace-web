@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.7.1";
+export const APP_VERSION = "v1.7.2";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -10,6 +10,16 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
     version: APP_VERSION,
+    date: "2026-12-28",
+    zh: [
+      "新增三层「本地防丢保护」（零云端、零登录）：① 自动向浏览器申请持久存储权限并在新增 50 轮未备份时温和提醒；② 连接本机 Windows 桌面端时，每次练习与修改设置自动原子镜像至硬盘 .keytrace/web-backup.json（保留 .bak 容灾），清缓存或换浏览器后自动提示「一键恢复」；③ 个人资料页支持绑定本地/网盘同步目录中的 JSON 备份文件，练完自动静默写入。",
+    ],
+    en: [
+      "Added 3-layer Local Anti-Loss Protection (zero cloud, no account): (1) automatic browser persistent storage request + gentle backup reminder every 50 new lessons; (2) automatic atomic disk mirroring to ~/.keytrace/web-backup.json (.bak failover) via KeyTrace Desktop with one-click recovery if browser storage is cleared; (3) optional File System Access auto-backup file binding in Profile (works with local or OneDrive/iCloud sync folders).",
+    ],
+  },
+  {
+    version: "v1.7.1",
     date: "2026-12-27",
     zh: [
       "大幅优化首屏与二次打开速度：Service Worker 导航升级为缓存优先并后台静默更新（二次打开近乎瞬开），核心练习页直出并提前预加载语言包以减少网络往返，静态资源全面启用 1 年 immutable 缓存。",
