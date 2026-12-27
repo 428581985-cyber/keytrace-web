@@ -31,20 +31,17 @@ export type PageInfo = {
 
 export namespace Pages {
   const meta: Meta[] = [
-    { property: "fb:app_id", content: "545353762151265" },
     { property: "og:type", content: "website" },
-    { property: "og:url", content: "https://www.keybr.com/" },
-    { property: "og:site_name", content: "keybr.com - Typing lessons" },
-    { property: "og:title", content: "keybr.com - Typing lessons" },
+    { property: "og:url", content: "https://app.keytrace.me/" },
+    { property: "og:site_name", content: "KeyTrace" },
+    { property: "og:title", content: "在线打字练习 - KeyTrace" },
     {
       property: "og:description",
       content:
-        "Teaching the world to type at the speed of thought! Typing lessons that work.",
+        "免费开源的在线自适应打字练习，支持中文全拼、双拼声韵解耦、英文盲打、代码符号与数字训练。",
     },
-    { property: "og:image", content: "https://www.keybr.com/cover.png" },
-    { name: "twitter:card", content: "summary" },
-    { name: "twitter:site", content: "@keybrcom" },
-    { name: "twitter:creator", content: "@keybrcom" },
+    { property: "og:image", content: "https://keytrace.me/og-cover.jpg" },
+    { name: "twitter:card", content: "summary_large_image" },
   ];
 
   export const account = {
