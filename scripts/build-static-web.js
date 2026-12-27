@@ -66,6 +66,9 @@ function renderHtml({
   locale,
   title,
   description,
+  canonicalUrl,
+  noindex = false,
+  alternates = [],
   styles,
   scripts,
   favicons,
@@ -88,7 +91,23 @@ function renderHtml({
     .replaceAll(">", "\\u003e")
     .replaceAll("&", "\\u0026");
 
-  const canonicalUrl = locale === "en" ? `${BASE_URL}en/` : BASE_URL;
+  const resolvedCanonical =
+    canonicalUrl ?? (locale === "en" ? `${BASE_URL}en/` : BASE_URL);
+  const robotsTag = noindex
+    ? '\n    <meta name="robots" content="noindex, nofollow" />'
+    : "";
+  const canonicalTag = noindex
+    ? ""
+    : `\n    <link rel="canonical" href="${resolvedCanonical}" />`;
+  const alternateTags =
+    !noindex && alternates.length > 0
+      ? `\n${alternates
+          .map(
+            ({ hreflang, href }) =>
+              `    <link rel="alternate" hreflang="${hreflang}" href="${href}" />`,
+          )
+          .join("\n")}`
+      : "";
   const cssTags = styles
     .map((href) => `    <link rel="stylesheet" href="${href}" />`)
     .join("\n");
@@ -111,20 +130,16 @@ function renderHtml({
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>
-    <meta name="description" content="${description}" />
+    <meta name="description" content="${description}" />${robotsTag}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="KeyTrace" />
     <meta property="og:title" content="${title}" />
     <meta property="og:description" content="${description}" />
-    <meta property="og:url" content="${canonicalUrl}" />
+    <meta property="og:url" content="${resolvedCanonical}" />
     <meta name="theme-color" content="#222526" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="KeyTrace" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="canonical" href="${canonicalUrl}" />
-    <link rel="alternate" hreflang="zh-Hans" href="${BASE_URL}" />
-    <link rel="alternate" hreflang="en" href="${BASE_URL}en/" />
-    <link rel="alternate" hreflang="x-default" href="${BASE_URL}" />
+    <link rel="manifest" href="/manifest.webmanifest" />${canonicalTag}${alternateTags}
     <script>${THEME_PREFS_INLINE_SCRIPT}</script>
 ${cssTags}${faviconTags ? `\n${faviconTags}` : ""}${appleTouchTag}
     <script id="page-data">var __PAGE_DATA__ = ${pageDataJson};</script>
@@ -249,17 +264,31 @@ async function main() {
       !src.endsWith("manifest.json"),
   });
 
+  const sharedRenderAssets = { styles, scripts, favicons, appleTouchIcon };
+  const homeAlternates = [
+    { hreflang: "zh-Hans", href: BASE_URL },
+    { hreflang: "en", href: `${BASE_URL}en/` },
+    { hreflang: "x-default", href: BASE_URL },
+  ];
+  const helpAlternates = [
+    { hreflang: "zh-Hans", href: `${BASE_URL}help` },
+    { hreflang: "en", href: `${BASE_URL}en/help` },
+    { hreflang: "x-default", href: `${BASE_URL}help` },
+  ];
+
+  // Emit dedicated static HTML entry files for each valid SPA route so Cloudflare Pages
+  // serves them directly with HTTP 200 (no _redirects 308 quirks) while any unknown URL
+  // (such as legacy /profile/example4) falls through to 404.html with HTTP 404.
   await writeFile(
     join(OUT_DIR, "index.html"),
     renderHtml({
+      ...sharedRenderAssets,
       locale: "zh-hans",
       title: "在线打字练习 - KeyTrace",
       description:
         "免登录即开即练：支持中文全拼、双拼声韵解耦、英文盲打、13 门编程语言代码符号与数字练习。练习进度保存在浏览器本地，可选搭配 Windows 桌面端同步日常薄弱键位。",
-      styles,
-      scripts,
-      favicons,
-      appleTouchIcon,
+      canonicalUrl: BASE_URL,
+      alternates: homeAlternates,
     }),
     "utf8",
   );
@@ -267,14 +296,95 @@ async function main() {
   await writeFile(
     join(OUT_DIR, "en", "index.html"),
     renderHtml({
+      ...sharedRenderAssets,
       locale: "en",
       title: "Adaptive Online Typing Practice - KeyTrace",
       description:
         "Start adaptive touch typing immediately with zero sign-up: Chinese Pinyin & Shuangpin, English, 13 code languages, and numbers. Practice progress is stored locally in your browser, with optional Windows desktop sync.",
-      styles,
-      scripts,
-      favicons,
-      appleTouchIcon,
+      canonicalUrl: `${BASE_URL}en/`,
+      alternates: homeAlternates,
+    }),
+    "utf8",
+  );
+
+  await writeFile(
+    join(OUT_DIR, "help.html"),
+    renderHtml({
+      ...sharedRenderAssets,
+      locale: "zh-hans",
+      title: "打字练习使用指南 - KeyTrace",
+      description:
+        "了解 KeyTrace 自适应打字练习算法、标准指法分区与渐进式键位解锁说明。",
+      canonicalUrl: `${BASE_URL}help`,
+      alternates: helpAlternates,
+    }),
+    "utf8",
+  );
+
+  await writeFile(
+    join(OUT_DIR, "en", "help.html"),
+    renderHtml({
+      ...sharedRenderAssets,
+      locale: "en",
+      title: "Typing Practice Guide - KeyTrace",
+      description:
+        "Learn how KeyTrace adaptive typing lessons, finger placement zones, and progressive key unlocking work.",
+      canonicalUrl: `${BASE_URL}en/help`,
+      alternates: helpAlternates,
+    }),
+    "utf8",
+  );
+
+  await writeFile(
+    join(OUT_DIR, "profile.html"),
+    renderHtml({
+      ...sharedRenderAssets,
+      locale: "zh-hans",
+      title: "练习记录 - KeyTrace",
+      description: "查看你的本地打字速度、准确率趋势与各键位掌握度统计。",
+      canonicalUrl: `${BASE_URL}profile`,
+      noindex: true,
+    }),
+    "utf8",
+  );
+
+  await writeFile(
+    join(OUT_DIR, "en", "profile.html"),
+    renderHtml({
+      ...sharedRenderAssets,
+      locale: "en",
+      title: "Typing Profile & Stats - KeyTrace",
+      description:
+        "View your local typing speed, accuracy trends, and per-key mastery statistics.",
+      canonicalUrl: `${BASE_URL}en/profile`,
+      noindex: true,
+    }),
+    "utf8",
+  );
+
+  await writeFile(
+    join(OUT_DIR, "keytrace.html"),
+    renderHtml({
+      ...sharedRenderAssets,
+      locale: "zh-hans",
+      title: "日常打字统计 - KeyTrace",
+      description: "连接本机 KeyTrace 桌面端查看脱敏后的日常弱键与节奏统计。",
+      canonicalUrl: `${BASE_URL}keytrace`,
+      noindex: true,
+    }),
+    "utf8",
+  );
+
+  await writeFile(
+    join(OUT_DIR, "en", "keytrace.html"),
+    renderHtml({
+      ...sharedRenderAssets,
+      locale: "en",
+      title: "Daily Typing Monitor - KeyTrace",
+      description:
+        "Connect to local KeyTrace Desktop to inspect anonymized real-world weak-key statistics.",
+      canonicalUrl: `${BASE_URL}en/keytrace`,
+      noindex: true,
     }),
     "utf8",
   );
@@ -435,29 +545,6 @@ async function main() {
   if (await exists(icoPath)) {
     await cp(icoPath, join(OUT_DIR, "favicon.ico"));
   }
-
-  // Only rewrite known SPA routes; unknown URLs (such as legacy /profile/example4)
-  // fall through to 404.html with a real HTTP 404 status on Cloudflare Pages.
-  await writeFile(
-    join(OUT_DIR, "_redirects"),
-    [
-      "/help /index.html 200",
-      "/help/ /index.html 200",
-      "/profile /index.html 200",
-      "/profile/ /index.html 200",
-      "/keytrace /index.html 200",
-      "/keytrace/ /index.html 200",
-      "/en /en/index.html 200",
-      "/en/help /en/index.html 200",
-      "/en/help/ /en/index.html 200",
-      "/en/profile /en/index.html 200",
-      "/en/profile/ /en/index.html 200",
-      "/en/keytrace /en/index.html 200",
-      "/en/keytrace/ /en/index.html 200",
-      "",
-    ].join("\n"),
-    "utf8",
-  );
 
   console.log(`Built static web app in ${OUT_DIR}`);
 }
