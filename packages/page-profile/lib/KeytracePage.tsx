@@ -174,10 +174,38 @@ type KeyTraceDashboardData = {
   readonly recentCommits: readonly KeyTraceCommitItem[];
 };
 
+function isValidWeakKeyForTab(
+  entry: KeyTraceWeakKey,
+  keyTab: WeakKeyLangTab,
+  activeLayoutId: KeyTraceLayoutId,
+): boolean {
+  if (keyTab === "symbols") {
+    return true;
+  }
+  const cp = entry.codePoint;
+  const isLetter =
+    (cp >= 0x41 && cp <= 0x5a) ||
+    (cp >= 0x61 && cp <= 0x7a) ||
+    /^[A-Za-z]$/.test(entry.letter);
+  if (isLetter) {
+    return true;
+  }
+  if (
+    keyTab === "zh" &&
+    (activeLayoutId === "zh-sp-ms" || activeLayoutId === "zh-sp-sg") &&
+    (cp === 0x3b || entry.letter === ";")
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function hasAnyZhWeakKeys(
   weakKeys: KeyTraceDashboardData["weakKeys"],
 ): boolean {
-  return ZH_LAYOUT_IDS.some((id) => (weakKeys[id]?.length ?? 0) > 0);
+  return ZH_LAYOUT_IDS.some((id) =>
+    (weakKeys[id] ?? []).some((entry) => isValidWeakKeyForTab(entry, "zh", id)),
+  );
 }
 
 function pickAutoKeyTab(
@@ -753,7 +781,11 @@ function WeakKeysSection({
   const list =
     keyTab === "symbols"
       ? (weakKeys.symbols ?? []).slice(0, 12)
-      : (weakKeys[activeLayoutId] ?? []).slice(0, 12);
+      : (weakKeys[activeLayoutId] ?? [])
+          .filter((entry) =>
+            isValidWeakKeyForTab(entry, keyTab, activeLayoutId),
+          )
+          .slice(0, 12);
   const boostedKeys = list
     .filter((k) => (k.trainingWeight ?? 1) > 1.05)
     .slice(0, 3);
@@ -765,7 +797,9 @@ function WeakKeysSection({
       ? (ZH_LAYOUT_IDS.map((id) => ({
           id,
           name: formatZhSchemeName(Layout.ALL.get(id)),
-          count: weakKeys[id]?.length ?? 0,
+          count: (weakKeys[id] ?? []).filter((entry) =>
+            isValidWeakKeyForTab(entry, "zh", id),
+          ).length,
         })).find((entry) => entry.count > 0) ?? null)
       : null;
 

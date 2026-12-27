@@ -2162,11 +2162,36 @@ export async function analyzeKeyTraceDashboard(
     daily,
     apps,
     weakKeys: {
-      "zh-sp": buildWeakKeys(recentBuckets, "zh-sp", latestDay),
-      "zh-sp-zrm": buildWeakKeys(recentBuckets, "zh-sp-zrm", latestDay),
-      "zh-sp-ms": buildWeakKeys(recentBuckets, "zh-sp-ms", latestDay),
-      "zh-sp-sg": buildWeakKeys(recentBuckets, "zh-sp-sg", latestDay),
-      "zh-qp": buildWeakKeys(recentBuckets, "zh-qp", latestDay),
+      "zh-sp": buildWeakKeys(
+        recentBuckets,
+        "zh-sp",
+        latestDay,
+        isAsciiLetterCodePoint,
+      ),
+      "zh-sp-zrm": buildWeakKeys(
+        recentBuckets,
+        "zh-sp-zrm",
+        latestDay,
+        isAsciiLetterCodePoint,
+      ),
+      "zh-sp-ms": buildWeakKeys(
+        recentBuckets,
+        "zh-sp-ms",
+        latestDay,
+        (cp) => isAsciiLetterCodePoint(cp) || cp === 0x003b,
+      ),
+      "zh-sp-sg": buildWeakKeys(
+        recentBuckets,
+        "zh-sp-sg",
+        latestDay,
+        (cp) => isAsciiLetterCodePoint(cp) || cp === 0x003b,
+      ),
+      "zh-qp": buildWeakKeys(
+        recentBuckets,
+        "zh-qp",
+        latestDay,
+        isAsciiLetterCodePoint,
+      ),
       "en-us": buildWeakKeys(
         recentBuckets,
         "en-us",

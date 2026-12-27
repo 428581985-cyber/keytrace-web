@@ -591,3 +591,150 @@ test("renders Shuangpin role filter tabs, role cards, and drills final role toke
     window.localStorage.clear();
   }
 });
+
+test("filters out digits 0-9 from Chinese and English weakKeys even when sent by older desktop bridges", async () => {
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    ({
+      ok: true,
+      json: async () => ({
+        status: {
+          available: true,
+          active: true,
+          lastEventTs: Date.now(),
+          todayDate: "2026-12-27",
+          todayBytes: 1024,
+          daysAvailable: 14,
+          imeName: "shuangpin/xiaohe",
+        },
+        today: {
+          totalKeys: 500,
+          zhKeys: 300,
+          enKeys: 200,
+          symbolKeys: 0,
+          hits: 500,
+          errors: 10,
+          corrections: 5,
+          accuracy: 0.98,
+          avgWpm: 40,
+          rawWpm: 44,
+          kspc: 1.05,
+          physicalKeys: 525,
+          activeMs: 120000,
+          commits: 80,
+        },
+        overall: {
+          totalKeys: 5000,
+          zhKeys: 3000,
+          enKeys: 2000,
+          symbolKeys: 0,
+          hits: 5000,
+          errors: 100,
+          corrections: 50,
+          accuracy: 0.98,
+          avgWpm: 40,
+          rawWpm: 44,
+          kspc: 1.05,
+          physicalKeys: 5250,
+          activeMs: 1200000,
+          commits: 800,
+        },
+        daily: [],
+        apps: [],
+        weakKeys: {
+          "zh-sp": [
+            {
+              letter: "4",
+              codePoint: 0x34,
+              hits: 161,
+              misses: 1,
+              errorRate: 0.006,
+              medianIkiMs: 2209,
+              avgIkiMs: 2209.5,
+              wpm: 5.8,
+              samples: 100,
+              relativeSlowness: 4.5,
+              trainingWeight: 6.5,
+            },
+            {
+              letter: "t",
+              codePoint: 0x74,
+              hits: 1419,
+              misses: 49,
+              errorRate: 0.035,
+              medianIkiMs: 633,
+              avgIkiMs: 633.7,
+              wpm: 24.7,
+              samples: 500,
+              relativeSlowness: 1.4,
+              trainingWeight: 1.8,
+            },
+          ],
+          "zh-sp-zrm": [],
+          "zh-sp-ms": [],
+          "zh-sp-sg": [],
+          "zh-qp": [],
+          "en-us": [
+            {
+              letter: "1",
+              codePoint: 0x31,
+              hits: 80,
+              misses: 2,
+              errorRate: 0.025,
+              medianIkiMs: 1500,
+              avgIkiMs: 1500,
+              wpm: 8,
+              samples: 60,
+              relativeSlowness: 3.1,
+              trainingWeight: 4.2,
+            },
+            {
+              letter: "q",
+              codePoint: 0x71,
+              hits: 300,
+              misses: 18,
+              errorRate: 0.06,
+              medianIkiMs: 520,
+              avgIkiMs: 520,
+              wpm: 23,
+              samples: 200,
+              relativeSlowness: 1.5,
+              trainingWeight: 2.1,
+            },
+          ],
+          "symbols": [],
+        },
+        recentCorrections: [],
+        recentCommits: [],
+      }),
+    }) as unknown as Response;
+
+  const settings = KeyboardOptions.default()
+    .withLanguage(Language.ZH_SP)
+    .withLayout(Layout.ZH_SP)
+    .save(new Settings());
+
+  const r = render(
+    <FakeIntlProvider>
+      <SettingsContext.Provider value={{ settings, updateSettings: () => {} }}>
+        <FakeResultContext>
+          <KeytracePage onNavigateToPractice={() => {}} />
+        </FakeResultContext>
+      </SettingsContext.Provider>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    isNotNull(await r.findByText(/当前训练加权 Top：t \(1\.8×\)/));
+    isNull(r.queryByText(/4 \(6\.5×\)/));
+    isNull(r.queryByText(/2209\.5/));
+
+    fireEvent.click(r.getByRole("button", { name: "英文" }));
+    isNotNull(await r.findByText(/当前训练加权 Top：q \(2\.1×\)/));
+    isNull(r.queryByText(/1 \(4\.2×\)/));
+  } finally {
+    r.unmount();
+    globalThis.fetch = prevFetch;
+    window.localStorage.clear();
+  }
+});
