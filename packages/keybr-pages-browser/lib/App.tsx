@@ -57,7 +57,10 @@ function sendHostedAppVisitBeacon(): void {
       event: "app_visit",
       ref: document.referrer || "",
     });
-    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.sendBeacon === "function"
+    ) {
       navigator.sendBeacon(
         "https://keytrace.me/api/t",
         new Blob([payload], { type: "text/plain" }),
@@ -123,17 +126,6 @@ function PageRoutes() {
         />
         <Route
           path={Pages.profile.path}
-          element={
-            <Template path={Pages.profile.path}>
-              <Title page={Pages.profile} />
-              <Suspense fallback={<LoadingProgress />}>
-                <ProfilePage />
-              </Suspense>
-            </Template>
-          }
-        />
-        <Route
-          path={`${Pages.profile.path}/:userId`}
           element={
             <Template path={Pages.profile.path}>
               <Title page={Pages.profile} />

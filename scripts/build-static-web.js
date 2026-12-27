@@ -88,6 +88,7 @@ function renderHtml({
     .replaceAll(">", "\\u003e")
     .replaceAll("&", "\\u0026");
 
+  const canonicalUrl = locale === "en" ? `${BASE_URL}en/` : BASE_URL;
   const cssTags = styles
     .map((href) => `    <link rel="stylesheet" href="${href}" />`)
     .join("\n");
@@ -111,11 +112,19 @@ function renderHtml({
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>
     <meta name="description" content="${description}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="KeyTrace" />
+    <meta property="og:title" content="${title}" />
+    <meta property="og:description" content="${description}" />
+    <meta property="og:url" content="${canonicalUrl}" />
     <meta name="theme-color" content="#222526" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="KeyTrace" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="canonical" href="${locale === "en" ? `${BASE_URL}en/` : BASE_URL}" />
+    <link rel="canonical" href="${canonicalUrl}" />
+    <link rel="alternate" hreflang="zh-Hans" href="${BASE_URL}" />
+    <link rel="alternate" hreflang="en" href="${BASE_URL}en/" />
+    <link rel="alternate" hreflang="x-default" href="${BASE_URL}" />
     <script>${THEME_PREFS_INLINE_SCRIPT}</script>
 ${cssTags}${faviconTags ? `\n${faviconTags}` : ""}${appleTouchTag}
     <script id="page-data">var __PAGE_DATA__ = ${pageDataJson};</script>
@@ -123,6 +132,72 @@ ${jsTags}
   </head>
   <body>
     <div id="root"></div>
+  </body>
+</html>
+`;
+}
+
+function renderNotFoundHtml() {
+  return `<!doctype html>
+<html lang="zh-hans">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>页面不存在 (404) - KeyTrace</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#222526" />
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: #1c1f21;
+        color: #e6e8ea;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      main {
+        max-width: 480px;
+        width: 100%;
+        padding: 32px;
+        border: 1px solid #30363a;
+        border-radius: 10px;
+        background: #23272a;
+      }
+      .code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 13px;
+        color: #7fae8f;
+        letter-spacing: 0.08em;
+      }
+      h1 { margin: 10px 0 12px; font-size: 22px; }
+      p { margin: 0 0 20px; color: #a7b0b5; line-height: 1.65; font-size: 14px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+      a {
+        display: inline-block;
+        padding: 9px 16px;
+        border-radius: 6px;
+        text-decoration: none;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .primary { background: #7fae8f; color: #16201a; }
+      .secondary { border: 1px solid #3c4449; color: #d5dce0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="code">HTTP 404</div>
+      <h1>页面不存在 / Page Not Found</h1>
+      <p>你访问的链接无效或已下线。请返回 KeyTrace 在线打字练习首页，或访问官网了解更多功能。</p>
+      <div class="actions">
+        <a class="primary" href="/">开始打字练习</a>
+        <a class="secondary" href="/en/">Practice (EN)</a>
+        <a class="secondary" href="https://keytrace.me/">访问官网</a>
+      </div>
+    </main>
   </body>
 </html>
 `;
@@ -178,9 +253,9 @@ async function main() {
     join(OUT_DIR, "index.html"),
     renderHtml({
       locale: "zh-hans",
-      title: "KeyTrace Web — 科学自适应打字练习（本地存储）",
+      title: "在线打字练习 - KeyTrace",
       description:
-        "免登录即开即练：支持双拼声韵独立解锁、模糊音绑定对练、13 门编程语言代码与本福特数字练习，数据 100% 存在浏览器本地。",
+        "免登录即开即练：支持中文全拼、双拼声韵解耦、英文盲打、13 门编程语言代码符号与数字练习。练习进度保存在浏览器本地，可选搭配 Windows 桌面端同步日常薄弱键位。",
       styles,
       scripts,
       favicons,
@@ -193,14 +268,101 @@ async function main() {
     join(OUT_DIR, "en", "index.html"),
     renderHtml({
       locale: "en",
-      title: "KeyTrace Web — Adaptive Touch Typing Trainer (Local-First)",
+      title: "Adaptive Online Typing Practice - KeyTrace",
       description:
-        "Start practicing immediately with zero sign-up. Progress is stored locally in your browser; upgrade anytime to KeyTrace Desktop for real-world telemetry.",
+        "Start adaptive touch typing immediately with zero sign-up: Chinese Pinyin & Shuangpin, English, 13 code languages, and numbers. Practice progress is stored locally in your browser, with optional Windows desktop sync.",
       styles,
       scripts,
       favicons,
       appleTouchIcon,
     }),
+    "utf8",
+  );
+
+  await writeFile(join(OUT_DIR, "404.html"), renderNotFoundHtml(), "utf8");
+
+  await writeFile(
+    join(OUT_DIR, "robots.txt"),
+    [
+      "User-agent: *",
+      "Allow: /",
+      "Disallow: /_/",
+      "",
+      `Sitemap: ${BASE_URL}sitemap.xml`,
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+
+  await writeFile(
+    join(OUT_DIR, "sitemap.xml"),
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+      "  <url>",
+      `    <loc>${BASE_URL}</loc>`,
+      `    <xhtml:link rel="alternate" hreflang="zh-Hans" href="${BASE_URL}" />`,
+      `    <xhtml:link rel="alternate" hreflang="en" href="${BASE_URL}en/" />`,
+      `    <xhtml:link rel="alternate" hreflang="x-default" href="${BASE_URL}" />`,
+      "    <changefreq>weekly</changefreq>",
+      "    <priority>1.0</priority>",
+      "  </url>",
+      "  <url>",
+      `    <loc>${BASE_URL}en/</loc>`,
+      `    <xhtml:link rel="alternate" hreflang="zh-Hans" href="${BASE_URL}" />`,
+      `    <xhtml:link rel="alternate" hreflang="en" href="${BASE_URL}en/" />`,
+      `    <xhtml:link rel="alternate" hreflang="x-default" href="${BASE_URL}" />`,
+      "    <changefreq>weekly</changefreq>",
+      "    <priority>0.9</priority>",
+      "  </url>",
+      "  <url>",
+      `    <loc>${BASE_URL}help</loc>`,
+      `    <xhtml:link rel="alternate" hreflang="zh-Hans" href="${BASE_URL}help" />`,
+      `    <xhtml:link rel="alternate" hreflang="en" href="${BASE_URL}en/help" />`,
+      "    <changefreq>monthly</changefreq>",
+      "    <priority>0.6</priority>",
+      "  </url>",
+      "  <url>",
+      `    <loc>${BASE_URL}en/help</loc>`,
+      `    <xhtml:link rel="alternate" hreflang="zh-Hans" href="${BASE_URL}help" />`,
+      `    <xhtml:link rel="alternate" hreflang="en" href="${BASE_URL}en/help" />`,
+      "    <changefreq>monthly</changefreq>",
+      "    <priority>0.5</priority>",
+      "  </url>",
+      "</urlset>",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+
+  await writeFile(
+    join(OUT_DIR, "_headers"),
+    [
+      "/profile",
+      "  X-Robots-Tag: noindex, nofollow",
+      "",
+      "/profile/*",
+      "  X-Robots-Tag: noindex, nofollow",
+      "",
+      "/keytrace",
+      "  X-Robots-Tag: noindex, nofollow",
+      "",
+      "/keytrace/*",
+      "  X-Robots-Tag: noindex, nofollow",
+      "",
+      "/en/profile",
+      "  X-Robots-Tag: noindex, nofollow",
+      "",
+      "/en/profile/*",
+      "  X-Robots-Tag: noindex, nofollow",
+      "",
+      "/en/keytrace",
+      "  X-Robots-Tag: noindex, nofollow",
+      "",
+      "/en/keytrace/*",
+      "  X-Robots-Tag: noindex, nofollow",
+      "",
+    ].join("\n"),
     "utf8",
   );
 
@@ -274,9 +436,26 @@ async function main() {
     await cp(icoPath, join(OUT_DIR, "favicon.ico"));
   }
 
+  // Only rewrite known SPA routes; unknown URLs (such as legacy /profile/example4)
+  // fall through to 404.html with a real HTTP 404 status on Cloudflare Pages.
   await writeFile(
     join(OUT_DIR, "_redirects"),
-    ["/en/* /en/index.html 200", "/* /index.html 200", ""].join("\n"),
+    [
+      "/help /index.html 200",
+      "/help/ /index.html 200",
+      "/profile /index.html 200",
+      "/profile/ /index.html 200",
+      "/keytrace /index.html 200",
+      "/keytrace/ /index.html 200",
+      "/en /en/index.html 200",
+      "/en/help /en/index.html 200",
+      "/en/help/ /en/index.html 200",
+      "/en/profile /en/index.html 200",
+      "/en/profile/ /en/index.html 200",
+      "/en/keytrace /en/index.html 200",
+      "/en/keytrace/ /en/index.html 200",
+      "",
+    ].join("\n"),
     "utf8",
   );
 
