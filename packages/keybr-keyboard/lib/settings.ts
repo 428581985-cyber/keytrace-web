@@ -3,12 +3,14 @@ import {
   enumProp,
   itemProp,
   type Settings,
+  stringProp,
   xitemProp,
 } from "@keybr/settings";
 import { Geometry, ZoneMod } from "./geometry.ts";
 import { isZhLanguage, Language } from "./language.ts";
 import { isZhLayout, Layout, ZH_SCHEME_LAYOUTS } from "./layout.ts";
 import { nullMod } from "./mod.ts";
+import { syncActiveCustomShuangpinJson } from "./zhPinyinSchemes.ts";
 
 export enum Emulation {
   /**
@@ -32,12 +34,19 @@ export const keyboardProps = {
   language: itemProp("keyboard.language", Language.ALL, Language.EN),
   layout: xitemProp("keyboard.layout", Layout.ALL, Layout.EN_US),
   zhScheme: xitemProp("keyboard.zhScheme", ZH_SCHEME_LAYOUTS, Layout.ZH_QP),
+  zhCustomScheme: stringProp("keyboard.zhCustomScheme", ""),
   geometry: itemProp("keyboard.geometry", Geometry.ALL, Geometry.ANSI_101),
   zones: itemProp("keyboard.zones", ZoneMod.ALL, ZoneMod.STANDARD),
   emulation: enumProp("keyboard.emulation", Emulation, Emulation.Forward),
   colors: booleanProp("keyboard.colors", true),
   pointers: booleanProp("keyboard.pointers", true),
 } as const;
+
+export function syncCustomShuangpinFromSettings(settings: Settings): number {
+  return syncActiveCustomShuangpinJson(
+    settings.get(keyboardProps.zhCustomScheme),
+  );
+}
 
 export class KeyboardOptions {
   static default(): KeyboardOptions {

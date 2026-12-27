@@ -12,6 +12,7 @@ import {
 } from "@keybr/widget";
 import { type ReactNode } from "react";
 import { FormattedMessage, type IntlShape, useIntl } from "react-intl";
+import { TargetSpeedProp } from "./TargetSpeedProp.tsx";
 
 function formatCodeFlagLabel(
   formatMessage: IntlShape["formatMessage"],
@@ -129,6 +130,7 @@ export function CodeLessonSettings({
               />
             </Description>
           </Explainer>
+          <TargetSpeedProp />
         </FieldSet>
       </div>
     </>

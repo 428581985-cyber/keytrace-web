@@ -18,6 +18,10 @@ import {
 import { createPortal } from "react-dom";
 import { useIntl } from "react-intl";
 import { APP_VERSION } from "./changelog.ts";
+import {
+  deriveFeedbackTitle,
+  recordSubmittedIssue,
+} from "./feedback-tracker.ts";
 import * as styles from "./FeedbackButton.module.less";
 
 const FEEDBACK_ENDPOINT = "https://keytrace.me/api/feedback";
@@ -309,9 +313,17 @@ export function FeedbackButton({
           : typeof data?.url === "string" && data.url
             ? data.url
             : GITHUB_ISSUES_URL;
+      const issueNumber =
+        typeof data?.issueNumber === "number" ? data.issueNumber : null;
+      if (issueNumber != null) {
+        recordSubmittedIssue({
+          number: issueNumber,
+          title: deriveFeedbackTitle(trimmedBody),
+          url: resolvedUrl,
+        });
+      }
       setSuccess({
-        issueNumber:
-          typeof data?.issueNumber === "number" ? data.issueNumber : null,
+        issueNumber,
         url: resolvedUrl,
         contactStored: Boolean(data?.contactProvided && data?.contactSaved),
       });
@@ -459,6 +471,13 @@ export function FeedbackButton({
                       </a>
                     )}
                   </p>
+                  {success.issueNumber != null && (
+                    <p className={styles.note}>
+                      {isZh
+                        ? `已自动加入版本号（${APP_VERSION}）面板的「我的反馈」中，问题解决后会仅向你弹窗提醒。`
+                        : `Added to "My Feedback" inside the ${APP_VERSION} version panel — you'll be notified once it's resolved.`}
+                    </p>
+                  )}
                   {success.contactStored && (
                     <p className={styles.note}>
                       {isZh

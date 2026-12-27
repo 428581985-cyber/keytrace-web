@@ -54,8 +54,8 @@
 }
 
 .dialog {
-  inline-size: min(36rem, 100%);
-  max-block-size: 80vb;
+  inline-size: min(38rem, 100%);
+  max-block-size: 82vb;
   padding: 1.25rem 1.5rem;
   border: var(--separator-border);
   border-radius: 0.5rem;
@@ -69,7 +69,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-block-end: 1rem;
+  margin-block-end: 0.75rem;
   padding-block-end: 0.6rem;
   border-block-end: var(--separator-border);
 }
@@ -93,6 +93,50 @@
   &:focus-visible {
     color: var(--text-color);
   }
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-block-end: 1rem;
+  padding-block-end: 0.6rem;
+  border-block-end: var(--separator-border);
+}
+
+.tabButton {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  padding: 0.3rem 0.75rem;
+  border: var(--separator-border);
+  border-radius: 0.25rem;
+  color: var(--Name-color);
+  background: transparent;
+  font: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text-color);
+  }
+}
+
+.tabButtonActive {
+  border-color: var(--LessonKey--hit__color, #7fae8f);
+  color: var(--text-color);
+  background-color: rgba(127, 174, 143, 0.14);
+  font-weight: 600;
+}
+
+.tabCount {
+  padding: 0.05rem 0.35rem;
+  border-radius: 0.2rem;
+  color: var(--Value-color);
+  background-color: rgba(128, 128, 128, 0.18);
+  font-family: var(--monospace-font-family);
+  font-size: 0.78rem;
+  line-height: 1.2;
 }
 
 .release + .release {
@@ -128,4 +172,324 @@
 
 .list li + li {
   margin-block-start: 0.25rem;
+}
+
+.issueLink {
+  color: var(--LessonKey--hit__color, #7fae8f);
+  font-family: var(--monospace-font-family);
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+.feedbackPane {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.feedbackIntro {
+  margin: 0;
+  color: var(--Name-color);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.trackerControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.manualForm {
+  display: flex;
+  flex: 1 1 16rem;
+  gap: 0.45rem;
+}
+
+.manualInput {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding: 0.35rem 0.6rem;
+  border: var(--separator-border);
+  border-radius: 0.25rem;
+  color: var(--text-color);
+  background-color: var(--background-color);
+  font: inherit;
+  font-size: 0.92rem;
+}
+
+.actionButton {
+  padding: 0.35rem 0.75rem;
+  border: var(--separator-border);
+  border-radius: 0.25rem;
+  color: var(--text-color);
+  background: transparent;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    border-color: var(--LessonKey--hit__color, #7fae8f);
+  }
+}
+
+.feedbackNotice {
+  margin: 0;
+  color: var(--LessonKey--hit__color, #7fae8f);
+  font-size: 0.88rem;
+}
+
+.feedbackNoticeError {
+  color: #e07a7a;
+}
+
+.emptyState {
+  padding: 1.1rem;
+  border: var(--separator-border);
+  border-radius: 0.35rem;
+  color: var(--Name-color);
+  font-size: 0.92rem;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.issueCards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.issueCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.75rem 0.85rem;
+  border: var(--separator-border);
+  border-radius: 0.35rem;
+  background-color: rgba(128, 128, 128, 0.06);
+}
+
+.issueCardHead {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.issueCardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.statusBadge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.statusResolved {
+  color: #7fae8f;
+  background-color: rgba(127, 174, 143, 0.18);
+}
+
+.statusOpen {
+  color: #d7a65c;
+  background-color: rgba(215, 166, 92, 0.16);
+}
+
+.statusClosed {
+  color: var(--Name-color);
+  background-color: rgba(128, 128, 128, 0.18);
+}
+
+.demoTag {
+  display: inline-block;
+  padding: 0.05rem 0.35rem;
+  border: 1px dashed var(--LessonKey--hit__color, #7fae8f);
+  border-radius: 0.2rem;
+  color: var(--LessonKey--hit__color, #7fae8f);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.issueDate {
+  color: var(--Name-color);
+  font-size: 0.82rem;
+}
+
+.removeButton {
+  padding: 0 0.3rem;
+  border: none;
+  color: var(--Name-color);
+  background: transparent;
+  font: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text-color);
+  }
+}
+
+.issueCardTitle {
+  color: var(--text-color);
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.45;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+.resolvedToast {
+  display: flex;
+  position: fixed;
+  inset-inline-end: 1.5rem;
+  inset-block-end: 1.5rem;
+  z-index: 950;
+  flex-direction: column;
+  gap: 0.55rem;
+  inline-size: min(27rem, calc(100vi - 2rem));
+  padding: 0.95rem 1.05rem;
+  border: var(--separator-border);
+  border-inline-start: 3px solid var(--LessonKey--hit__color, #7fae8f);
+  border-radius: 0.45rem;
+  color: var(--text-color);
+  background-color: var(--Surface__background-color, var(--background-color));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.toastHeader {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.toastTitle {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  color: var(--text-color);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.toastIcon {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  color: var(--LessonKey--hit__color, #7fae8f);
+  fill: currentColor;
+}
+
+.toastClose {
+  padding: 0 0.3rem;
+  border: none;
+  color: var(--Name-color);
+  background: transparent;
+  font: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text-color);
+  }
+}
+
+.toastIssueLine {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.45;
+}
+
+.toastIssueTitle {
+  color: var(--text-color);
+  font-weight: 500;
+}
+
+.toastSubtext {
+  margin: 0;
+  color: var(--Name-color);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.toastActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+  margin-block-start: 0.15rem;
+}
+
+.toastPrimaryButton {
+  padding: 0.32rem 0.75rem;
+  border: 1px solid var(--LessonKey--hit__color, #7fae8f);
+  border-radius: 0.25rem;
+  color: var(--text-color);
+  background-color: rgba(127, 174, 143, 0.18);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background-color: rgba(127, 174, 143, 0.28);
+  }
+}
+
+.toastLink {
+  color: var(--LessonKey--hit__color, #7fae8f);
+  font-size: 0.9rem;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+.toastDismissButton {
+  margin-inline-start: auto;
+  padding: 0.2rem 0.45rem;
+  border: none;
+  color: var(--Name-color);
+  background: transparent;
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text-color);
+  }
 }

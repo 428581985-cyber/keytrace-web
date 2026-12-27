@@ -20,15 +20,20 @@ import {
 } from "./settings.ts";
 import { getZhKeyLabelsForLayout, ZH_KEY_LABELS } from "./zhKeyLabels.ts";
 import {
+  createCustomShuangpinConfig,
   decodeShuangpinSlotCodePoint,
   encodePinyinSyllable,
   encodeShuangpinSlotCodePoint,
+  getCustomShuangpinRevision,
   getShuangpinRoleSlots,
   getShuangpinRoleSoundLabel,
   getZhKeyLabelsForScheme,
   getZhSchemeExampleText,
   isConsonantInitialKey,
   isShuangpinSlotCodePoint,
+  parseCustomShuangpinJson,
+  serializeCustomShuangpinConfig,
+  setActiveCustomShuangpinScheme,
 } from "./zhPinyinSchemes.ts";
 
 describe("zhPinyinSchemes encoder", () => {
@@ -420,5 +425,73 @@ describe("shuangpin role slots", () => {
     equal(getShuangpinRoleSoundLabel("zh-sp", "a", "initial"), null);
     equal(getShuangpinRoleSoundLabel("zh-sp-ms", ";", "initial"), null);
     equal(getShuangpinRoleSoundLabel("zh-sp-ms", ";", "final"), "ing");
+  });
+
+  it("encodes Shoudao, Smart ABC, Ziguang, and Pinyin++ presets accurately", () => {
+    // 首道双拼 (https://shoudaoshuangpin.github.io/)
+    equal(encodePinyinSyllable("shuang", "zh-sp-sd"), "ex");
+    equal(encodePinyinSyllable("zhong", "zh-sp-sd"), "vh");
+    equal(encodePinyinSyllable("mei", "zh-sp-sd"), "mm");
+    equal(encodePinyinSyllable("tian", "zh-sp-sd"), "tn");
+    equal(encodePinyinSyllable("jue", "zh-sp-sd"), "jl");
+    equal(encodePinyinSyllable("lve", "zh-sp-sd"), "lb");
+    equal(encodePinyinSyllable("e", "zh-sp-sd"), "ue");
+    equal(encodePinyinSyllable("ei", "zh-sp-sd"), "ui");
+    equal(encodePinyinSyllable("eng", "zh-sp-sd"), "uf");
+    equal(encodePinyinSyllable("ang", "zh-sp-sd"), "ay");
+    equal(layoutUsesSemicolon(Layout.ZH_SP_SD), false);
+
+    // 智能 ABC 双拼
+    equal(encodePinyinSyllable("zhong", "zh-sp-abc"), "as");
+    equal(encodePinyinSyllable("chi", "zh-sp-abc"), "ei");
+    equal(encodePinyinSyllable("shuang", "zh-sp-abc"), "vt");
+    equal(encodePinyinSyllable("an", "zh-sp-abc"), "oj");
+    equal(encodePinyinSyllable("jue", "zh-sp-abc"), "jm");
+    equal(layoutUsesSemicolon(Layout.ZH_SP_ABC), false);
+
+    // 紫光双拼
+    equal(encodePinyinSyllable("zhong", "zh-sp-zg"), "uh");
+    equal(encodePinyinSyllable("chi", "zh-sp-zg"), "ai");
+    equal(encodePinyinSyllable("shuang", "zh-sp-zg"), "ig");
+    equal(encodePinyinSyllable("xing", "zh-sp-zg"), "x;");
+    equal(encodePinyinSyllable("an", "zh-sp-zg"), "or");
+    equal(layoutUsesSemicolon(Layout.ZH_SP_ZG), true);
+
+    // 拼音加加双拼
+    equal(encodePinyinSyllable("zhong", "zh-sp-jj"), "vy");
+    equal(encodePinyinSyllable("chi", "zh-sp-jj"), "ui");
+    equal(encodePinyinSyllable("shuang", "zh-sp-jj"), "ih");
+    equal(encodePinyinSyllable("xing", "zh-sp-jj"), "xq");
+    equal(encodePinyinSyllable("an", "zh-sp-jj"), "af");
+    equal(encodePinyinSyllable("er", "zh-sp-jj"), "eq");
+    equal(layoutUsesSemicolon(Layout.ZH_SP_JJ), false);
+  });
+
+  it("supports custom Shuangpin mapping, serialization, single-initial remapping, and cache invalidation", () => {
+    const revBefore = getCustomShuangpinRevision();
+    const base = createCustomShuangpinConfig("zh-sp-sd", "我的双拼");
+    const customized = {
+      ...base,
+      initials: { ...base.initials, sh: "q", m: "z" },
+      finals: { ...base.finals, ing: ";" },
+      zeroInitialOverrides: { ...(base.zeroInitialOverrides ?? {}), an: "aj" },
+    };
+    const json = serializeCustomShuangpinConfig(customized);
+    const parsed = parseCustomShuangpinJson(json);
+    equal(parsed?.name, "我的双拼");
+    equal(parsed?.initials.sh, "q");
+    equal(parsed?.initials.m, "z");
+    equal(parsed?.finals.ing, ";");
+
+    const revAfter = setActiveCustomShuangpinScheme(parsed);
+    isTrue(revAfter > revBefore);
+    equal(encodePinyinSyllable("shuang", "zh-sp-custom"), "qx");
+    equal(encodePinyinSyllable("mei", "zh-sp-custom"), "zm");
+    equal(encodePinyinSyllable("xing", "zh-sp-custom"), "x;");
+    equal(encodePinyinSyllable("an", "zh-sp-custom"), "aj");
+    equal(layoutUsesSemicolon(Layout.ZH_SP_CUSTOM), true);
+
+    // Restore default custom scheme so other tests stay isolated.
+    setActiveCustomShuangpinScheme(null);
   });
 });

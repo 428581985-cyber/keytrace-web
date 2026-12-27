@@ -1,9 +1,15 @@
 import {
+  getShuangpinScheme,
   getZhSchemeFromLayout,
   type Layout,
   type ZhSchemeId,
 } from "@keybr/keyboard";
 import { Letter } from "@keybr/phonetic-model";
+
+const CUSTOM_CURRICULUM_BASE = "iujdgsvyhlzcbxmkfrewqtnaop";
+const CUSTOM_CURRICULUM_SEMI = "iujdgsvhlybkfemxrnzwotq;cap";
+const CUSTOM_KEYBOARD_BASE = "iujdgslhyfvkarwbxmezqtcnop";
+const CUSTOM_KEYBOARD_SEMI = "iujdgshlkvfybaer;xmqtwzonpc";
 
 /**
  * Lexicon-verified progressive key-unlock sequences for standalone Chinese
@@ -19,6 +25,11 @@ export const ZH_CURRICULUM_ORDER: Readonly<Record<ZhSchemeId, string>> = {
   "zh-sp-zrm": "iujdgsvylhbkxmfretnqzwaocp",
   "zh-sp-ms": "iujdgsvhlybkfemxrnzwotq;cap",
   "zh-sp-sg": "iujdgsvhbylkfermxnzwtoq;cap",
+  "zh-sp-sd": "iujdgseylnkhbmxrfcvtzwaopq",
+  "zh-sp-abc": "iujdgsvhlykfbmxrenzwtaocpq",
+  "zh-sp-zg": "iujdgsrhlybkfemxnvzwtqa;cop",
+  "zh-sp-jj": "iujdgsfvhlkybmxrenzwtaocpq",
+  "zh-sp-custom": CUSTOM_CURRICULUM_BASE,
   "zh-qp": "inagjdxuyoeblhzscqtwmfrvkp",
 };
 
@@ -32,6 +43,11 @@ export const ZH_KEYBOARD_ORDER: Readonly<Record<ZhSchemeId, string>> = {
   "zh-sp-zrm": "iujdgshlkvfybarexmtqnwzopc",
   "zh-sp-ms": "iujdgshlkvfybaer;xmqtwzonpc",
   "zh-sp-sg": "iujdgshlkyfvbaer;xmtqwzonpc",
+  "zh-sp-sd": "iujdgslhfkyeanrvbxmctwzopq",
+  "zh-sp-abc": "iujdgshlkfvybarexmtnwzcpoq",
+  "zh-sp-zg": "iujdgshlkfyrbaevxmtwnzq;cop",
+  "zh-sp-jj": "iujdgshlkfvybarexmtnwzcpoq",
+  "zh-sp-custom": CUSTOM_KEYBOARD_BASE,
   "zh-qp": "inagjdluhsoyezfxbckqwtmrvp",
 };
 
@@ -44,9 +60,19 @@ export function orderZhLetters(
   if (scheme == null) {
     return Letter.frequencyOrder(letters);
   }
-  const sequence = keyboardOrder
+  let sequence = keyboardOrder
     ? ZH_KEYBOARD_ORDER[scheme]
     : ZH_CURRICULUM_ORDER[scheme];
+  if (scheme === "zh-sp-custom") {
+    const usesSemicolon = getShuangpinScheme("zh-sp-custom")?.usesSemicolon;
+    sequence = keyboardOrder
+      ? usesSemicolon
+        ? CUSTOM_KEYBOARD_SEMI
+        : CUSTOM_KEYBOARD_BASE
+      : usesSemicolon
+        ? CUSTOM_CURRICULUM_SEMI
+        : CUSTOM_CURRICULUM_BASE;
+  }
   const rank = new Map<number, number>();
   for (let i = 0; i < sequence.length; i++) {
     rank.set(sequence.codePointAt(i)!, i);

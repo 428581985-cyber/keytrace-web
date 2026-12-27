@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.6.0";
+export const APP_VERSION = "v1.7.0";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -10,6 +10,24 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
     version: APP_VERSION,
+    date: "2026-12-27",
+    zh: [
+      "新增 4 套主流与新锐双拼内置预设：首道双拼（#3、#4）、拼音加加双拼、智能 ABC 双拼与紫光双拼，内置方案扩充至 8 套并按热度排序。",
+      "新增交互式「自定义双拼」键位编辑器：复用练习页虚拟键盘，点选任意按键即可自由绑定/取消全部声母、34 个韵母与 12 组零声母规则，支持动态例词预览与保存前完整性校验；用户定制的方案会自动置顶显示。",
+      "代码模式新增独立目标打字速度标准（默认 25 WPM），与中文、英文目标速度三套独立保存并随模式自动切换。",
+      "个人资料页「下载数据 / 导入数据」升级为完整备份（keytrace-backup.json），同时包含历史打字记录与全部个人设置（含自定义双拼键位），并向下兼容旧版纯数据文件。",
+      "侧边栏新增免 GitHub 登录的应用内「反馈建议」弹窗，并在版本号面板内新增「我的反馈」Issue 状态追踪与修复专属提醒。",
+    ],
+    en: [
+      "Added 4 new built-in Shuangpin presets — Shoudao (#3, #4), Pinyin++, Smart ABC, and Ziguang — expanding built-in schemes to 8, ordered by popularity.",
+      "Added interactive Custom Shuangpin editor reusing the virtual keyboard: click any key to assign/unbind initials, all 34 finals, and 12 zero-initial rules with dynamic word preview and completeness validation.",
+      "Added an independent target typing speed setting for Code mode (25 WPM default), saved separately from Chinese and English target speeds.",
+      "Upgraded Profile Download/Import data to full backups (keytrace-backup.json) preserving both typing history and all user settings (including custom Shuangpin mappings), while staying compatible with legacy files.",
+      "Added an in-app guest Feedback modal requiring no GitHub account, plus per-submitter Issue status tracking and resolved-issue popups inside the version dialog.",
+    ],
+  },
+  {
+    version: "v1.6.0",
     date: "2026-12-22",
     zh: [
       "全面升级「零明文隐私架构」：网页端改为仅从本机桌面端读取脱敏键位聚合统计（/v1/summary 与 /v1/sync），监控面板移除打字原文与上屏片段展示，浏览器 F12 抓包亦无任何打字明文。",

@@ -1,9 +1,44 @@
 import { Result, useResults } from "@keybr/result";
 import { resultFromJson, type ResultJson } from "@keybr/result-io";
+import { Settings, useSettings } from "@keybr/settings";
 import { Button, Field, FieldList, Icon } from "@keybr/widget";
 import { mdiDeleteForever, mdiDownload, mdiUpload } from "@mdi/js";
 import { useRef } from "react";
 import { useIntl } from "react-intl";
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value != null && typeof value === "object" && !Array.isArray(value);
+}
+
+export type KeyTraceBackupFile = {
+  readonly version: 2;
+  readonly exportedAt: string;
+  readonly results: readonly Result[];
+  readonly settings: Record<string, unknown>;
+};
+
+export function parseBackupPayload(parsed: unknown): {
+  readonly rawResults: readonly unknown[];
+  readonly rawSettings: Record<string, unknown> | null;
+} | null {
+  if (Array.isArray(parsed)) {
+    return { rawResults: parsed, rawSettings: null };
+  }
+  if (!isPlainRecord(parsed)) {
+    return null;
+  }
+  const hasResults = Array.isArray(parsed.results);
+  const hasSettings = isPlainRecord(parsed.settings);
+  if (!hasResults && !hasSettings) {
+    return null;
+  }
+  return {
+    rawResults: hasResults ? (parsed.results as readonly unknown[]) : [],
+    rawSettings: hasSettings
+      ? (parsed.settings as Record<string, unknown>)
+      : null,
+  };
+}
 
 export function FooterSection() {
   const { formatMessage, locale } = useIntl();
@@ -22,10 +57,11 @@ export function FooterSection() {
             id: "t_Download_data",
             defaultMessage: "Download data",
           })}
-          title={formatMessage({
-            id: "profile.download.description",
-            defaultMessage: "Download all your typing data in JSON format.",
-          })}
+          title={
+            isZh
+              ? "导出全部历史打字数据与个人设置（含目标速度、双拼方案与自定义键位）为 JSON 备份。"
+              : "Download all your typing data and settings (including target speeds and custom Shuangpin mappings) as a JSON backup."
+          }
           onClick={() => {
             handleDownloadData();
           }}
@@ -51,8 +87,8 @@ export function FooterSection() {
           label={isZh ? "导入数据" : "Import data"}
           title={
             isZh
-              ? "从导出的 typing-data.json 文件导入历史练习数据并自动去重合并。"
-              : "Import typing history from a typing-data.json backup and merge automatically."
+              ? "从导出的 JSON 备份文件导入历史练习数据并恢复用户设置（兼容旧版纯数据文件）。"
+              : "Import typing history and restore user settings from a JSON backup (compatible with legacy typing-data.json files)."
           }
           onClick={() => {
             fileInputRef.current?.click();
@@ -90,28 +126,36 @@ function useCommands() {
   const { formatMessage, locale } = useIntl();
   const isZh = locale.startsWith("zh");
   const { results, replaceResults, clearResults } = useResults();
+  const { settings, updateSettings } = useSettings();
   return {
     handleDownloadData: () => {
-      const json = JSON.stringify(results);
+      const payload: KeyTraceBackupFile = {
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        results,
+        settings: settings.toJSON(),
+      };
+      const json = JSON.stringify(payload, null, 2);
       const blob = new Blob([json], { type: "application/json" });
-      download(blob, "typing-data.json");
+      download(blob, "keytrace-backup.json");
     },
     handleImportData: async (file: File) => {
       try {
         const text = await file.text();
         const parsed: unknown = JSON.parse(text);
-        if (!Array.isArray(parsed)) {
+        const backup = parseBackupPayload(parsed);
+        if (backup == null) {
           window.alert(
             isZh
-              ? "文件格式不正确，请选择有效的 typing-data.json 文件。"
-              : "Invalid file format. Please choose a valid typing-data.json file.",
+              ? "文件格式不正确，请选择有效的备份 JSON 文件。"
+              : "Invalid file format. Please choose a valid JSON backup file.",
           );
           return;
         }
 
         const seen = new Set(results.map(resultDedupKey));
         const imported: Result[] = [];
-        for (const item of parsed) {
+        for (const item of backup.rawResults) {
           if (item == null || typeof item !== "object") {
             continue;
           }
@@ -125,7 +169,13 @@ function useCommands() {
           }
         }
 
-        if (imported.length === 0) {
+        let settingsRestored = false;
+        if (backup.rawSettings != null) {
+          updateSettings(new Settings(backup.rawSettings));
+          settingsRestored = true;
+        }
+
+        if (imported.length === 0 && !settingsRestored) {
           window.alert(
             isZh
               ? "未发现新的有效练习记录（可能已全部导入过）。"
@@ -134,20 +184,39 @@ function useCommands() {
           return;
         }
 
-        const merged = [...results, ...imported].sort(
-          (a, b) => a.timeStamp - b.timeStamp,
-        );
-        replaceResults(merged);
-        try {
-          window.localStorage.removeItem("keybr.keytrace.lastSyncedTs");
-        } catch {
-          // Ignore storage restrictions.
+        let mergedCount = results.length;
+        if (imported.length > 0) {
+          const merged = [...results, ...imported].sort(
+            (a, b) => a.timeStamp - b.timeStamp,
+          );
+          mergedCount = merged.length;
+          replaceResults(merged);
+          try {
+            window.localStorage.removeItem("keybr.keytrace.lastSyncedTs");
+          } catch {
+            // Ignore storage restrictions.
+          }
         }
-        window.alert(
-          isZh
-            ? `成功导入 ${imported.length} 条历史练习记录（当前共 ${merged.length} 条）。`
-            : `Imported ${imported.length} typing records (${merged.length} total).`,
-        );
+
+        if (imported.length > 0 && settingsRestored) {
+          window.alert(
+            isZh
+              ? `成功导入 ${imported.length} 条历史练习记录（当前共 ${mergedCount} 条），并已恢复用户设置。`
+              : `Imported ${imported.length} typing records (${mergedCount} total) and restored user settings.`,
+          );
+        } else if (imported.length > 0) {
+          window.alert(
+            isZh
+              ? `成功导入 ${imported.length} 条历史练习记录（当前共 ${mergedCount} 条）。`
+              : `Imported ${imported.length} typing records (${mergedCount} total).`,
+          );
+        } else {
+          window.alert(
+            isZh
+              ? "已恢复用户设置（历史练习记录无新增）。"
+              : "Restored user settings (no new typing records to import).",
+          );
+        }
       } catch {
         window.alert(
           isZh

@@ -7,6 +7,8 @@ import { render, waitFor } from "@testing-library/react";
 import { IntlProvider } from "react-intl";
 import { MemoryRouter } from "react-router";
 import { equal, isNotNull, isNull } from "rich-assert";
+import { APP_VERSION } from "./changelog.ts";
+import { TRACKED_ISSUES_STORAGE_KEY } from "./feedback-tracker.ts";
 import { NavMenu } from "./NavMenu.tsx";
 
 const pageData: PageData = {
@@ -548,7 +550,7 @@ test("submits the feedback form to keytrace.me and shows the created issue", asy
     const envInfo = captured.body?.envInfo as Record<string, unknown>;
     isNotNull(envInfo);
     equal(envInfo.pagePath, "/profile");
-    equal(envInfo.appVersion, "v1.6.0");
+    equal(envInfo.appVersion, APP_VERSION);
     equal(envInfo.desktopStatus, "disconnected");
 
     // The success panel links to the created issue and confirms the private
@@ -566,8 +568,17 @@ test("submits the feedback form to keytrace.me and shows the created issue", asy
       issueLink.getAttribute("href"),
       "https://github.com/428581985-cyber/keytrace-web/issues/42",
     );
+
+    // Submitting feedback automatically records the issue for per-submitter tracking.
+    const stored = JSON.parse(
+      window.localStorage.getItem(TRACKED_ISSUES_STORAGE_KEY) ?? "[]",
+    ) as Array<{ number: number; state: string }>;
+    equal(stored.length, 1);
+    equal(stored[0]?.number, 42);
+    equal(stored[0]?.state, "open");
   } finally {
     r.unmount();
+    window.localStorage.removeItem(TRACKED_ISSUES_STORAGE_KEY);
     globalThis.fetch = prevFetch;
   }
 });
@@ -685,5 +696,257 @@ test("shows one-time feedback onboarding tip and permanently dismisses on close"
   } finally {
     r2.unmount();
     window.localStorage.removeItem("keybr.feedbackTipDismissed.v1");
+  }
+});
+
+test("changelog v1.7.0 renders clickable GitHub links for both #3 and #4", async () => {
+  window.localStorage.removeItem("keybr.lastSeenVersion");
+  window.localStorage.removeItem(TRACKED_ISSUES_STORAGE_KEY);
+  const r = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+
+  try {
+    const btn = r.container.querySelector(
+      '[data-changelog-button="true"]',
+    ) as HTMLButtonElement;
+    isNotNull(btn);
+    btn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const links = Array.from(
+      document.body.querySelectorAll('[role="dialog"] a'),
+    );
+    const issue3 = links.find(
+      (a) =>
+        a.getAttribute("href") ===
+        "https://github.com/428581985-cyber/keytrace-web/issues/3",
+    );
+    const issue4 = links.find(
+      (a) =>
+        a.getAttribute("href") ===
+        "https://github.com/428581985-cyber/keytrace-web/issues/4",
+    );
+    isNotNull(issue3);
+    isNotNull(issue4);
+  } finally {
+    r.unmount();
+    window.localStorage.removeItem("keybr.lastSeenVersion");
+  }
+});
+
+test("shows exclusive resolved-issue popup for submitter and permanently dismisses", async () => {
+  const prevFetch = globalThis.fetch;
+  window.localStorage.setItem(
+    TRACKED_ISSUES_STORAGE_KEY,
+    JSON.stringify([
+      {
+        number: 3,
+        title: "建议增加首道双拼",
+        url: "https://github.com/428581985-cyber/keytrace-web/issues/3",
+        createdAt: "2026-12-27T08:00:00.000Z",
+        state: "open",
+        stateReason: null,
+        updatedAt: null,
+        closedAt: null,
+        lastCheckedAt: null,
+        notifiedClosed: false,
+      },
+      {
+        number: 4,
+        title: "重复提交的首道双拼",
+        url: "https://github.com/428581985-cyber/keytrace-web/issues/4",
+        createdAt: "2026-12-27T08:05:00.000Z",
+        state: "open",
+        stateReason: null,
+        updatedAt: null,
+        closedAt: null,
+        lastCheckedAt: null,
+        notifiedClosed: false,
+      },
+    ]),
+  );
+
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/health")) throw new Error("No desktop");
+    if (String(url).startsWith("https://keytrace.me/api/feedback-status")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          issues: [
+            {
+              number: 3,
+              title: "[IME][中文/双拼] 建议增加首道双拼",
+              state: "closed",
+              stateReason: "completed",
+              url: "https://github.com/428581985-cyber/keytrace-web/issues/3",
+              updatedAt: "2026-12-27T11:00:00.000Z",
+              closedAt: "2026-12-27T11:00:00.000Z",
+            },
+            {
+              number: 4,
+              title: "[Bug][中文/双拼] 双拼能否加上首道双拼？",
+              state: "closed",
+              stateReason: "duplicate",
+              url: "https://github.com/428581985-cyber/keytrace-web/issues/4",
+              updatedAt: "2026-12-27T11:00:00.000Z",
+              closedAt: "2026-12-27T11:00:00.000Z",
+            },
+          ],
+          notFound: [],
+        }),
+      } as unknown as Response;
+    }
+    throw new Error("unexpected fetch: " + String(url));
+  };
+
+  const r = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+
+  try {
+    await waitFor(() =>
+      isNotNull(
+        document.body.querySelector('[data-resolved-issue-toast="true"]'),
+      ),
+    );
+    const toast = document.body.querySelector(
+      '[data-resolved-issue-toast="true"]',
+    );
+    // Only completed (#3) triggers the popup; duplicate (#4) does not.
+    isNotNull(toast?.textContent?.includes("你反馈的问题已解决"));
+    isNotNull(toast?.textContent?.includes("#3"));
+    equal(Boolean(toast?.textContent?.includes("2 个问题")), false);
+
+    const dismissBtn = toast?.querySelector(
+      '[data-resolved-toast-dismiss="true"]',
+    ) as HTMLButtonElement;
+    isNotNull(dismissBtn);
+    dismissBtn.click();
+
+    await waitFor(() =>
+      isNull(document.body.querySelector('[data-resolved-issue-toast="true"]')),
+    );
+
+    const stored = JSON.parse(
+      window.localStorage.getItem(TRACKED_ISSUES_STORAGE_KEY) ?? "[]",
+    ) as Array<{ number: number; notifiedClosed: boolean }>;
+    equal(stored.find((i) => i.number === 3)?.notifiedClosed, true);
+  } finally {
+    r.unmount();
+    window.localStorage.removeItem(TRACKED_ISSUES_STORAGE_KEY);
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test("allows manually tracking and removing an issue inside the version dialog", async () => {
+  const prevFetch = globalThis.fetch;
+  window.localStorage.removeItem(TRACKED_ISSUES_STORAGE_KEY);
+
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/health")) throw new Error("No desktop");
+    if (String(url).startsWith("https://keytrace.me/api/feedback-status")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          issues: [
+            {
+              number: 4,
+              title: "[Bug][中文/双拼] 双拼能否加上首道双拼？",
+              state: "closed",
+              stateReason: "not_planned",
+              url: "https://github.com/428581985-cyber/keytrace-web/issues/4",
+              updatedAt: "2026-12-27T09:00:00.000Z",
+              closedAt: "2026-12-27T10:00:00.000Z",
+            },
+          ],
+          notFound: [],
+        }),
+      } as unknown as Response;
+    }
+    throw new Error("unexpected fetch: " + String(url));
+  };
+
+  const r = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+
+  try {
+    const versionBtn = r.container.querySelector(
+      '[data-changelog-button="true"]',
+    ) as HTMLButtonElement;
+    isNotNull(versionBtn);
+    versionBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const feedbackTab = document.body.querySelector(
+      '[data-changelog-tab="feedback"]',
+    ) as HTMLButtonElement;
+    isNotNull(feedbackTab);
+    feedbackTab.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const input = document.body.querySelector(
+      '[data-track-issue-input="true"]',
+    ) as HTMLInputElement;
+    isNotNull(input);
+    setNativeValue(input, "#4");
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+
+    const form = input.closest("form") as HTMLFormElement;
+    isNotNull(form);
+    form.dispatchEvent(
+      new window.Event("submit", { bubbles: true, cancelable: true }),
+    );
+
+    await waitFor(() =>
+      isNotNull(document.body.querySelector('[data-tracked-issue="4"]')),
+    );
+    const card = document.body.querySelector('[data-tracked-issue="4"]');
+    isNotNull(card?.textContent?.includes("双拼能否加上首道双拼"));
+    isNotNull(card?.textContent?.includes("已关闭"));
+    isNull(document.body.querySelector('[data-resolved-issue-toast="true"]'));
+
+    const removeBtn = card?.querySelector(
+      '[data-remove-tracked-issue="4"]',
+    ) as HTMLButtonElement;
+    isNotNull(removeBtn);
+    removeBtn.click();
+
+    await waitFor(() =>
+      isNull(document.body.querySelector('[data-tracked-issue="4"]')),
+    );
+  } finally {
+    r.unmount();
+    window.localStorage.removeItem(TRACKED_ISSUES_STORAGE_KEY);
+    globalThis.fetch = prevFetch;
   }
 });

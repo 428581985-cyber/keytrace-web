@@ -182,6 +182,11 @@ test("SettingsScreen integrates ZH scheme/target speed/fuzzy pinyin, isolates Nu
     });
     const commentsCheckbox = r.getByLabelText("Comments") as HTMLInputElement;
     fireEvent.click(commentsCheckbox);
+    const codeSpeedSlider = r.container.querySelector(
+      '[data-settings-field="target-speed"] input[type="range"]',
+    ) as HTMLInputElement;
+    isNotNull(codeSpeedSlider);
+    fireEvent.change(codeSpeedSlider, { target: { value: "160" } });
 
     // Switch to Keyboard & General -> toggle Colored keys without losing Code selection.
     fireEvent.click(r.getByText("Keyboard & General"));
@@ -196,6 +201,7 @@ test("SettingsScreen integrates ZH scheme/target speed/fuzzy pinyin, isolates Nu
     equal(committedSettings.get(keyboardProps.zhScheme), Layout.ZH_SP_MS);
     equal(committedSettings.get(lessonProps.zhTargetSpeed), 160);
     equal(committedSettings.get(lessonProps.targetSpeed), 250);
+    equal(committedSettings.get(lessonProps.codeTargetSpeed), 160);
     equal(committedSettings.get(lessonProps.numbers.benford), false);
     equal(committedSettings.get(lessonProps.code.syntax), Syntax.TYPESCRIPT);
     equal(committedSettings.get(lessonProps.code.syntaxChosen), true);
@@ -204,6 +210,170 @@ test("SettingsScreen integrates ZH scheme/target speed/fuzzy pinyin, isolates Nu
       true,
     );
     equal(committedSettings.get(keyboardProps.colors), !prevColors);
+  } finally {
+    r.unmount();
+  }
+});
+
+test("selecting Other (Custom Shuangpin) jumps to Custom Shuangpin tab and persists custom mapping on Done", async () => {
+  PhoneticModelLoader.loader = FakePhoneticModel.loader;
+  let committedSettings = KeyboardOptions.default()
+    .withLanguage(Language.ZH_SP)
+    .withLayout(Layout.ZH_SP)
+    .save(new Settings())
+    .set(keyboardProps.zhScheme, Layout.ZH_SP);
+
+  function Harness() {
+    const [settings, setSettings] = useState(committedSettings);
+    return (
+      <FakeIntlProvider>
+        <SettingsContext.Provider
+          value={{
+            settings,
+            updateSettings: (next) => {
+              committedSettings = next;
+              setSettings(next);
+            },
+          }}
+        >
+          <FakeResultContext initialResults={[]}>
+            <SettingsScreen />
+          </FakeResultContext>
+        </SettingsContext.Provider>
+      </FakeIntlProvider>
+    );
+  }
+
+  const r = render(<Harness />);
+
+  try {
+    const schemeField = await waitFor(() => {
+      const el = r.container.querySelector('[data-settings-field="zh-scheme"]');
+      if (el == null) {
+        throw new Error("waiting for zh-scheme field");
+      }
+      return el;
+    });
+    const schemeTrigger = within(schemeField as HTMLElement).getByText(
+      "Xiaohe Shuangpin",
+    );
+    fireEvent.click(schemeTrigger);
+
+    // Should list expanded presets including Shoudao, Smart ABC, Ziguang, Pinyin++, and Other.
+    isNotNull(await r.findByRole("menuitem", { name: "Shoudao Shuangpin" }));
+    isNotNull(await r.findByRole("menuitem", { name: "Smart ABC Shuangpin" }));
+    isNotNull(await r.findByRole("menuitem", { name: "Ziguang Shuangpin" }));
+    isNotNull(await r.findByRole("menuitem", { name: "Pinyin++ Shuangpin" }));
+    const customItem = await r.findByRole("menuitem", {
+      name: "Other (Custom Shuangpin)",
+    });
+    fireEvent.click(customItem);
+
+    // Automatically navigates to the dedicated Custom Shuangpin tab with Cancel button (first-time create).
+    await waitFor(() => {
+      isNotNull(
+        r.container.querySelector('[data-settings-section="custom-shuangpin"]'),
+      );
+    });
+    isNotNull(r.container.querySelector('[data-custom-tab-cancel="true"]'));
+    isNull(r.container.querySelector('[data-custom-tab-delete="true"]'));
+
+    // Customize sh -> e by clicking KeyE on the reused VirtualKeyboard, then clicking the `sh` chip.
+    const keyE = r.container.querySelector('[data-key="KeyE"]');
+    isNotNull(keyE);
+    fireEvent.click(keyE!);
+
+    const shChip = r.container.querySelector(
+      '[data-custom-initial="sh"]',
+    ) as HTMLButtonElement;
+    isNotNull(shChip);
+    fireEvent.click(shChip);
+
+    const preview = r.container.querySelector(
+      '[data-custom-shuangpin-preview="true"]',
+    );
+    isNotNull(preview?.textContent?.includes("euru"));
+
+    // Clicking an active chip again unbinds it and shows unbound warning;
+    // clicking Done while unbound blocks submission and displays validation error.
+    fireEvent.click(shChip);
+    isNotNull(r.container.querySelector('[data-custom-unbound="true"]'));
+    fireEvent.click(r.getByText("Done"));
+    isNotNull(
+      r.container.querySelector('[data-settings-validation-error="true"]'),
+    );
+    equal(committedSettings.get(keyboardProps.zhScheme), Layout.ZH_SP);
+
+    // Rebinding clears warning; clicking Done on Custom Shuangpin tab commits & jumps back to Chinese tab
+    // with the new custom scheme placed first and selected by default.
+    fireEvent.click(shChip);
+    isNull(r.container.querySelector('[data-custom-unbound="true"]'));
+    isNull(
+      r.container.querySelector('[data-settings-validation-error="true"]'),
+    );
+
+    fireEvent.click(r.getByText("Done"));
+    const zhSchemeAfter = await waitFor(() => {
+      const el = r.container.querySelector('[data-settings-field="zh-scheme"]');
+      if (el == null) {
+        throw new Error("waiting for zh-scheme after Done");
+      }
+      return el;
+    });
+    equal(committedSettings.get(keyboardProps.zhScheme), Layout.ZH_SP_CUSTOM);
+    equal(
+      committedSettings.get(keyboardProps.zhCustomScheme).includes('"sh":"e"'),
+      true,
+    );
+
+    // Full Pinyin is first, followed by custom scheme, then mainstream Shuangpin by popularity.
+    const triggerAfter = within(zhSchemeAfter as HTMLElement).getByText(
+      "自定义双拼",
+    );
+    fireEvent.click(triggerAfter);
+    const itemsAfter = await r.findAllByRole("menuitem");
+    equal(itemsAfter[0].textContent, "Full Pinyin");
+    equal(itemsAfter[1].textContent, "自定义双拼");
+    equal(itemsAfter[2].textContent, "Xiaohe Shuangpin");
+    equal(itemsAfter[3].textContent, "Ziranma Shuangpin");
+    equal(itemsAfter[4].textContent, "Microsoft Shuangpin");
+    equal(itemsAfter[5].textContent, "Sogou Shuangpin");
+    equal(itemsAfter[6].textContent, "Pinyin++ Shuangpin");
+    equal(itemsAfter[7].textContent, "Smart ABC Shuangpin");
+    equal(itemsAfter[8].textContent, "Ziguang Shuangpin");
+    equal(itemsAfter[9].textContent, "Shoudao Shuangpin");
+    equal(itemsAfter[10].textContent, "Other (Custom Shuangpin)");
+
+    // Close menu, click Edit -> enters Custom Shuangpin tab with Delete button (edit mode), then Delete works.
+    fireEvent.click(triggerAfter);
+    const editBtn = r.container.querySelector(
+      '[data-custom-scheme-edit="true"]',
+    ) as HTMLButtonElement;
+    isNotNull(editBtn);
+    isNotNull(r.container.querySelector('[data-custom-scheme-delete="true"]'));
+
+    fireEvent.click(editBtn);
+    await waitFor(() => {
+      isNotNull(r.container.querySelector('[data-custom-tab-delete="true"]'));
+    });
+    isNull(r.container.querySelector('[data-custom-tab-cancel="true"]'));
+
+    const tabDeleteBtn = r.container.querySelector(
+      '[data-custom-tab-delete="true"]',
+    ) as HTMLButtonElement;
+    const prevConfirm = window.confirm;
+    window.confirm = () => true;
+    try {
+      fireEvent.click(tabDeleteBtn);
+    } finally {
+      window.confirm = prevConfirm;
+    }
+
+    await waitFor(() => {
+      isNotNull(r.container.querySelector('[data-settings-section="zh"]'));
+      isNull(r.container.querySelector('[data-custom-scheme-delete="true"]'));
+      isNull(r.container.querySelector('[data-custom-scheme-edit="true"]'));
+    });
   } finally {
     r.unmount();
   }

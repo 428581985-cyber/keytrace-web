@@ -231,11 +231,11 @@
 - `0xf2`:
 - `0xf3`:
 - `0xf4`:
-- `0xf5`:
-- `0xf6`:
-- `0xf7`:
-- `0xf8`:
-- `0xf9`:
+- `0xf5`: Chinese (SP)/China (Custom)
+- `0xf6`: Chinese (SP)/China (Pinyin++)
+- `0xf7`: Chinese (SP)/China (Ziguang)
+- `0xf8`: Chinese (SP)/China (ABC)
+- `0xf9`: Chinese (SP)/China (Shoudao)
 - `0xfa`: Chinese (SP)/China (Sogou)
 - `0xfb`: Chinese (SP)/China (Microsoft)
 - `0xfc`: Chinese (SP)/China (Ziranma)
@@ -243,7 +243,7 @@
 - `0xfe`: Chinese (SP)/China
 - `0xff`:
 
-103 allocated identifiers
+108 allocated identifiers
 
-137 free identifiers
+132 free identifiers
 

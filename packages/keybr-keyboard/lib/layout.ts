@@ -92,6 +92,81 @@ export class Layout implements XEnumItem {
       Geometry.MATRIX,
     ),
   );
+  static readonly ZH_SP_SD = new Layout(
+    /* id= */ "zh-sp-sd",
+    /* xid= */ 0xf9,
+    /* name= */ "{CN} (Shoudao)",
+    /* family= */ "zh-sp-sd",
+    /* language= */ Language.ZH_SP,
+    /* emulate= */ false,
+    /* geometries= */ new Enum(
+      Geometry.ANSI_101,
+      Geometry.ANSI_101_FULL,
+      Geometry.ISO_102,
+      Geometry.ISO_102_FULL,
+      Geometry.MATRIX,
+    ),
+  );
+  static readonly ZH_SP_ABC = new Layout(
+    /* id= */ "zh-sp-abc",
+    /* xid= */ 0xf8,
+    /* name= */ "{CN} (ABC)",
+    /* family= */ "zh-sp-abc",
+    /* language= */ Language.ZH_SP,
+    /* emulate= */ false,
+    /* geometries= */ new Enum(
+      Geometry.ANSI_101,
+      Geometry.ANSI_101_FULL,
+      Geometry.ISO_102,
+      Geometry.ISO_102_FULL,
+      Geometry.MATRIX,
+    ),
+  );
+  static readonly ZH_SP_ZG = new Layout(
+    /* id= */ "zh-sp-zg",
+    /* xid= */ 0xf7,
+    /* name= */ "{CN} (Ziguang)",
+    /* family= */ "zh-sp-zg",
+    /* language= */ Language.ZH_SP,
+    /* emulate= */ false,
+    /* geometries= */ new Enum(
+      Geometry.ANSI_101,
+      Geometry.ANSI_101_FULL,
+      Geometry.ISO_102,
+      Geometry.ISO_102_FULL,
+      Geometry.MATRIX,
+    ),
+  );
+  static readonly ZH_SP_JJ = new Layout(
+    /* id= */ "zh-sp-jj",
+    /* xid= */ 0xf6,
+    /* name= */ "{CN} (Pinyin++)",
+    /* family= */ "zh-sp-jj",
+    /* language= */ Language.ZH_SP,
+    /* emulate= */ false,
+    /* geometries= */ new Enum(
+      Geometry.ANSI_101,
+      Geometry.ANSI_101_FULL,
+      Geometry.ISO_102,
+      Geometry.ISO_102_FULL,
+      Geometry.MATRIX,
+    ),
+  );
+  static readonly ZH_SP_CUSTOM = new Layout(
+    /* id= */ "zh-sp-custom",
+    /* xid= */ 0xf5,
+    /* name= */ "{CN} (Custom)",
+    /* family= */ "zh-sp-custom",
+    /* language= */ Language.ZH_SP,
+    /* emulate= */ false,
+    /* geometries= */ new Enum(
+      Geometry.ANSI_101,
+      Geometry.ANSI_101_FULL,
+      Geometry.ISO_102,
+      Geometry.ISO_102_FULL,
+      Geometry.MATRIX,
+    ),
+  );
   static readonly ZH_QP = new Layout(
     /* id= */ "zh-qp",
     /* xid= */ 0xfd,
@@ -1490,6 +1565,11 @@ export class Layout implements XEnumItem {
     Layout.ZH_SP_ZRM,
     Layout.ZH_SP_MS,
     Layout.ZH_SP_SG,
+    Layout.ZH_SP_SD,
+    Layout.ZH_SP_ABC,
+    Layout.ZH_SP_ZG,
+    Layout.ZH_SP_JJ,
+    Layout.ZH_SP_CUSTOM,
     Layout.ZH_QP,
     Layout.EN_US,
     Layout.EN_DVORAK,
@@ -1665,6 +1745,11 @@ export const ZH_SCHEME_LAYOUTS = new XEnum<Layout>(
   Layout.ZH_SP_ZRM,
   Layout.ZH_SP_MS,
   Layout.ZH_SP_SG,
+  Layout.ZH_SP_SD,
+  Layout.ZH_SP_ABC,
+  Layout.ZH_SP_ZG,
+  Layout.ZH_SP_JJ,
+  Layout.ZH_SP_CUSTOM,
   Layout.ZH_QP,
 );
 
@@ -1674,6 +1759,11 @@ export function getZhSchemeFromLayout(layout: Layout): ZhSchemeId | null {
     case "zh-sp-zrm":
     case "zh-sp-ms":
     case "zh-sp-sg":
+    case "zh-sp-sd":
+    case "zh-sp-abc":
+    case "zh-sp-zg":
+    case "zh-sp-jj":
+    case "zh-sp-custom":
     case "zh-qp":
       return layout.id;
     default:

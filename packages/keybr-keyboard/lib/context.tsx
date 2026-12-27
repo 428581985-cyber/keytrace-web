@@ -2,7 +2,7 @@ import { useSettings } from "@keybr/settings";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { type Keyboard } from "./keyboard.ts";
 import { loadKeyboard } from "./load.ts";
-import { KeyboardOptions } from "./settings.ts";
+import { KeyboardOptions, syncCustomShuangpinFromSettings } from "./settings.ts";
 
 export const KeyboardContext = createContext<Keyboard>(null!);
 
@@ -30,6 +30,7 @@ export function KeyboardProvider({
   readonly options?: KeyboardOptions;
 }): ReactNode {
   const { settings } = useSettings();
+  const customRevision = syncCustomShuangpinFromSettings(settings);
   const effectiveOptions = options ?? KeyboardOptions.from(settings);
   const { language, layout, geometry, zones } = effectiveOptions;
   const stableOptions = useMemo(
@@ -41,7 +42,10 @@ export function KeyboardProvider({
         .withZones(zones),
     [language, layout, geometry, zones],
   );
-  const keyboard = useMemo(() => loadKeyboard(stableOptions), [stableOptions]);
+  const keyboard = useMemo(() => {
+    void customRevision;
+    return loadKeyboard(stableOptions);
+  }, [stableOptions, customRevision]);
   return (
     <KeyboardContext.Provider value={keyboard}>
       {children}

@@ -1,4 +1,8 @@
-import { encodePinyinSyllable, type ZhShuangpinSchemeId } from "@keybr/keyboard";
+import {
+  encodePinyinSyllable,
+  getCustomShuangpinRevision,
+  type ZhShuangpinSchemeId,
+} from "@keybr/keyboard";
 import { ZH_QP_LEXICON, ZH_QP_SYLLABLE_TO_CHARS } from "./zh-quanpin-lexicon.ts";
 
 type DerivedShuangpinLexicon = {
@@ -8,6 +12,7 @@ type DerivedShuangpinLexicon = {
 };
 
 const cache = new Map<ZhShuangpinSchemeId, DerivedShuangpinLexicon>();
+let cachedCustomRevision = -1;
 
 function deriveShuangpinLexicon(
   schemeId: ZhShuangpinSchemeId,
@@ -75,6 +80,13 @@ function deriveShuangpinLexicon(
 }
 
 function getLexicon(schemeId: ZhShuangpinSchemeId): DerivedShuangpinLexicon {
+  if (schemeId === "zh-sp-custom") {
+    const rev = getCustomShuangpinRevision();
+    if (rev !== cachedCustomRevision) {
+      cache.delete("zh-sp-custom");
+      cachedCustomRevision = rev;
+    }
+  }
   return cache.get(schemeId) ?? deriveShuangpinLexicon(schemeId);
 }
 

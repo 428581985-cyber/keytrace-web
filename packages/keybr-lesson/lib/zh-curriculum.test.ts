@@ -17,6 +17,11 @@ const SCHEMES: readonly {
   { id: "zh-sp-zrm", layout: Layout.ZH_SP_ZRM, usesSemicolon: false },
   { id: "zh-sp-ms", layout: Layout.ZH_SP_MS, usesSemicolon: true },
   { id: "zh-sp-sg", layout: Layout.ZH_SP_SG, usesSemicolon: true },
+  { id: "zh-sp-sd", layout: Layout.ZH_SP_SD, usesSemicolon: false },
+  { id: "zh-sp-abc", layout: Layout.ZH_SP_ABC, usesSemicolon: false },
+  { id: "zh-sp-zg", layout: Layout.ZH_SP_ZG, usesSemicolon: true },
+  { id: "zh-sp-jj", layout: Layout.ZH_SP_JJ, usesSemicolon: false },
+  { id: "zh-sp-custom", layout: Layout.ZH_SP_CUSTOM, usesSemicolon: false },
   { id: "zh-qp", layout: Layout.ZH_QP, usesSemicolon: false },
 ];
 

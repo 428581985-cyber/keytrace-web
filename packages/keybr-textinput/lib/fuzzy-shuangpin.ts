@@ -99,12 +99,33 @@ export function matchesFuzzyShuangpin(
   if (offsetInWord % 2 === 0) {
     return (
       (fuzzy.zhZ &&
-        matchesPair(expected, actual, cpOf(scheme.initials.zh), CP_Z)) ||
+        matchesPair(
+          expected,
+          actual,
+          cpOf(scheme.initials.zh),
+          cpOf(scheme.initials.z ?? "z"),
+        )) ||
       (fuzzy.chC &&
-        matchesPair(expected, actual, cpOf(scheme.initials.ch), CP_C)) ||
+        matchesPair(
+          expected,
+          actual,
+          cpOf(scheme.initials.ch),
+          cpOf(scheme.initials.c ?? "c"),
+        )) ||
       (fuzzy.shS &&
-        matchesPair(expected, actual, cpOf(scheme.initials.sh), CP_S)) ||
-      (fuzzy.lN && matchesPair(expected, actual, CP_L, CP_N))
+        matchesPair(
+          expected,
+          actual,
+          cpOf(scheme.initials.sh),
+          cpOf(scheme.initials.s ?? "s"),
+        )) ||
+      (fuzzy.lN &&
+        matchesPair(
+          expected,
+          actual,
+          cpOf(scheme.initials.l ?? "l"),
+          cpOf(scheme.initials.n ?? "n"),
+        ))
     );
   }
 
@@ -235,10 +256,30 @@ export function getShuangpinFuzzyPartner(
   const pairs: readonly (readonly [boolean, CodePoint, CodePoint, string])[] =
     role === "initial"
       ? [
-          [Boolean(fuzzy.zhZ), cpOf(scheme.initials.zh), CP_Z, "zh ↔ z"],
-          [Boolean(fuzzy.chC), cpOf(scheme.initials.ch), CP_C, "ch ↔ c"],
-          [Boolean(fuzzy.shS), cpOf(scheme.initials.sh), CP_S, "sh ↔ s"],
-          [Boolean(fuzzy.lN), CP_L, CP_N, "l ↔ n"],
+          [
+            Boolean(fuzzy.zhZ),
+            cpOf(scheme.initials.zh),
+            cpOf(scheme.initials.z ?? "z"),
+            "zh ↔ z",
+          ],
+          [
+            Boolean(fuzzy.chC),
+            cpOf(scheme.initials.ch),
+            cpOf(scheme.initials.c ?? "c"),
+            "ch ↔ c",
+          ],
+          [
+            Boolean(fuzzy.shS),
+            cpOf(scheme.initials.sh),
+            cpOf(scheme.initials.s ?? "s"),
+            "sh ↔ s",
+          ],
+          [
+            Boolean(fuzzy.lN),
+            cpOf(scheme.initials.l ?? "l"),
+            cpOf(scheme.initials.n ?? "n"),
+            "l ↔ n",
+          ],
         ]
       : [
           [

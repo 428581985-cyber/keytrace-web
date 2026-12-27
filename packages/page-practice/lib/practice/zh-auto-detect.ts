@@ -47,6 +47,30 @@ export const SHUANGPIN_SCHEME_CHOICES: readonly ShuangpinSchemeChoice[] = [
     labelZh: "搜狗双拼",
     labelEn: "Sogou",
   },
+  {
+    layout: Layout.ZH_SP_SD,
+    schemeId: "zh-sp-sd",
+    labelZh: "首道双拼",
+    labelEn: "Shoudao",
+  },
+  {
+    layout: Layout.ZH_SP_ABC,
+    schemeId: "zh-sp-abc",
+    labelZh: "智能 ABC",
+    labelEn: "Smart ABC",
+  },
+  {
+    layout: Layout.ZH_SP_ZG,
+    schemeId: "zh-sp-zg",
+    labelZh: "紫光双拼",
+    labelEn: "Ziguang",
+  },
+  {
+    layout: Layout.ZH_SP_JJ,
+    schemeId: "zh-sp-jj",
+    labelZh: "拼音加加",
+    labelEn: "Pinyin++",
+  },
 ];
 
 export type FuzzyPairDescriptor = {
