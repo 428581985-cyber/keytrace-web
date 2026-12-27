@@ -1,6 +1,7 @@
 # <img src="assets/keytrace.svg" alt="KeyTrace" width="32" height="32" align="absmiddle" /> KeyTrace Web
 
-> **面向真实输入瓶颈的自适应触键训练平台** —— 在经典 [keybr.com](https://github.com/aradzie/keybr.com) 引擎基础上，彻底重构**中文双拼声母/韵母解耦建模**、**13 种编程语言符号弱点靶向训练**、**Benford 分布数字训练**，并可与桌面端 [KeyTrace](https://github.com/428581985-cyber/keytrace) 构成**日常打字数据闭环**。
+> **KeyTrace** 是一个免费、开源的在线打字练习网站（[app.keytrace.me](https://app.keytrace.me/)），支持中文全拼、双拼（含小鹤/自然码/微软/搜狗/首道及自定义双拼）、英文盲打、13 门编程语言代码符号与数字键练习。配合可选的 Windows 桌面工具 [KeyTrace](https://github.com/428581985-cyber/keytrace)，可以根据日常输入中的错键和迟滞情况安排针对性练习。  
+> **本仓库为在线练习端与自适应训练引擎**（基于 [keybr.com](https://github.com/aradzie/keybr.com) 引擎深度重构）。
 
 **简体中文** · [English](README.en.md) · 🌐 **[官方网站 (keytrace.me)](https://keytrace.me)** · ⚡ **[在线直接练习 (app.keytrace.me)](https://app.keytrace.me)** · 💬 **[提交 Issue](https://github.com/428581985-cyber/keytrace-web/issues)**
 

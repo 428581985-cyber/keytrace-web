@@ -52,7 +52,36 @@ test("Title updates document.title and toggles robots noindex on tool pages", ()
   try {
     equal(document.title, "Adaptive Online Typing Practice - KeyTrace");
     isNull(document.head.querySelector('meta[name="robots"]'));
+    equal(
+      document.head
+        .querySelector('link[rel="canonical"]')
+        ?.getAttribute("href"),
+      "https://app.keytrace.me/en/",
+    );
   } finally {
     rPractice.unmount();
+  }
+
+  const rHelp = render(
+    <FakeIntlProvider>
+      <Title page={Pages.help} />
+    </FakeIntlProvider>,
+  );
+  try {
+    equal(document.title, "打字练习使用指南 - KeyTrace");
+    equal(
+      document.head
+        .querySelector('link[rel="canonical"]')
+        ?.getAttribute("href"),
+      "https://app.keytrace.me/help",
+    );
+    isNotNull(
+      document.head
+        .querySelector('meta[name="description"]')
+        ?.getAttribute("content")
+        ?.includes("指法"),
+    );
+  } finally {
+    rHelp.unmount();
   }
 });

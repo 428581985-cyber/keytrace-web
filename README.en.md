@@ -1,6 +1,7 @@
 # <img src="assets/keytrace.svg" alt="KeyTrace" width="32" height="32" align="absmiddle" /> KeyTrace Web
 
-> **An adaptive touch-typing trainer grounded in motor-learning science** — uniting [keybr.com](https://github.com/aradzie/keybr.com)'s phonetic drill engine with **Chinese Shuangpin Initial/Final role decoupling**, **13-language Code symbol targeting**, **Benford-distributed Numbers**, and an optional **local real-world keystroke closed-loop** via [KeyTrace](https://github.com/428581985-cyber/keytrace).
+> **KeyTrace** is a free, open-source adaptive online typing trainer ([app.keytrace.me/en/](https://app.keytrace.me/en/)) supporting Chinese Pinyin & Shuangpin, English touch typing, 13 code languages, and numbers. Paired with the optional Windows desktop companion [KeyTrace](https://github.com/428581985-cyber/keytrace), real-world typos and hesitations feed directly back into your practice.  
+> **This repository is the web trainer and adaptive drill engine** (built upon [keybr.com](https://github.com/aradzie/keybr.com)).
 
 [简体中文](README.md) · **English** · 🌐 **[Official Website (keytrace.me)](https://keytrace.me)** · ⚡ **[Practice Online (app.keytrace.me)](https://app.keytrace.me)** · 💬 **[Issues](https://github.com/428581985-cyber/keytrace-web/issues)**
 
