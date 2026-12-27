@@ -1,4 +1,5 @@
 import { ErrorHandler } from "@keybr/debug";
+import { loadIntl } from "@keybr/intl";
 import {
   getPageData,
   LoadingProgress,
@@ -14,11 +15,14 @@ import { createRoot } from "react-dom/client";
 import { useIntl } from "react-intl";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { IntlLoader } from "./loader/IntlLoader.tsx";
+import PracticePage from "./pages/practice.tsx";
 import { Template } from "./Template.tsx";
 import { ThemeProvider } from "./themes/ThemeProvider.tsx";
 import { Title } from "./Title.tsx";
 
 export function main() {
+  // Start fetching the active locale bundle immediately in parallel with React boot.
+  void loadIntl(getPageData().locale).catch(() => {});
   const container =
     document.querySelector(Root.selector) ?? querySelector("#root");
   createRoot(container).render(<App />);
@@ -26,7 +30,6 @@ export function main() {
 
 const HelpPage = lazy(() => import("./pages/help.tsx"));
 const KeytracePage = lazy(() => import("./pages/keytrace.tsx"));
-const PracticePage = lazy(() => import("./pages/practice.tsx"));
 const ProfilePage = lazy(() => import("./pages/profile.tsx"));
 
 function sendHostedAppVisitBeacon(): void {

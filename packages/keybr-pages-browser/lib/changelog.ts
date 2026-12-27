@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.7.0";
+export const APP_VERSION = "v1.7.1";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -10,6 +10,20 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
     version: APP_VERSION,
+    date: "2026-12-27",
+    zh: [
+      "大幅优化首屏与二次打开速度：Service Worker 导航升级为缓存优先并后台静默更新（二次打开近乎瞬开），核心练习页直出并提前预加载语言包以减少网络往返，静态资源全面启用 1 年 immutable 缓存。",
+      "修复键盘监控页「中文 / 英文」薄弱键卡片混入数字 0–9 的问题，仅展示真实字母及对应双拼键位。",
+      "全面重写「帮助」使用指南与练习引导幻灯片中文文案，移除失效的旧版示例资料链接；新增 URL 参数直达指定练习模式与双拼方案（如 ?mode=shuangpin&scheme=shoudao）。",
+    ],
+    en: [
+      "Significantly sped up initial and repeat loads: upgraded Service Worker navigation to stale-while-revalidate for near-instant repeat visits, eliminated lazy-chunk waterfall on the main practice route with locale preloading, and enabled 1-year immutable caching for hashed assets.",
+      "Fixed digits 0–9 leaking into Chinese/English weak-key cards on the KeyTrace Monitor page.",
+      "Rewrote Chinese Help guide and onboarding tour copy naturally, removed broken legacy example profile links, and added direct URL entry for practice modes and Shuangpin schemes.",
+    ],
+  },
+  {
+    version: "v1.7.0",
     date: "2026-12-27",
     zh: [
       "新增 4 套主流与新锐双拼内置预设：首道双拼（#3、#4）、拼音加加双拼、智能 ABC 双拼与紫光双拼，内置方案扩充至 8 套并按热度排序。",

@@ -71,6 +71,7 @@ function renderHtml({
   alternates = [],
   styles,
   scripts,
+  preloadScripts = [],
   favicons,
   appleTouchIcon,
 }) {
@@ -120,6 +121,9 @@ function renderHtml({
   const appleTouchTag = appleTouchIcon
     ? `\n    <link rel="apple-touch-icon" sizes="180x180" href="${appleTouchIcon}" />`
     : "";
+  const preloadTags = preloadScripts
+    .map((src) => `    <link rel="preload" as="script" href="${src}" />`)
+    .join("\n");
   const jsTags = scripts
     .map((src) => `    <script defer src="${src}"></script>`)
     .join("\n");
@@ -141,7 +145,7 @@ function renderHtml({
     <meta name="apple-mobile-web-app-title" content="KeyTrace" />
     <link rel="manifest" href="/manifest.webmanifest" />${canonicalTag}${alternateTags}
     <script>${THEME_PREFS_INLINE_SCRIPT}</script>
-${cssTags}${faviconTags ? `\n${faviconTags}` : ""}${appleTouchTag}
+${cssTags}${faviconTags ? `\n${faviconTags}` : ""}${appleTouchTag}${preloadTags ? `\n${preloadTags}` : ""}
     <script id="page-data">var __PAGE_DATA__ = ${pageDataJson};</script>
 ${jsTags}
   </head>
@@ -249,6 +253,14 @@ async function main() {
       : null;
   const icon192 = assetsMap["/assets/icon-192.png"];
   const icon512 = assetsMap["/assets/icon-512.png"];
+  const zhMessagesChunk =
+    typeof assetsMap["/assets/messages-zh-hans.js"] === "string"
+      ? assetsMap["/assets/messages-zh-hans.js"]
+      : null;
+  const enMessagesChunk =
+    typeof assetsMap["/assets/messages-en.js"] === "string"
+      ? assetsMap["/assets/messages-en.js"]
+      : null;
 
   await rm(OUT_DIR, { recursive: true, force: true });
   await mkdir(join(OUT_DIR, "assets"), { recursive: true });
@@ -276,13 +288,22 @@ async function main() {
     { hreflang: "x-default", href: `${BASE_URL}help` },
   ];
 
+  const zhRenderAssets = {
+    ...sharedRenderAssets,
+    preloadScripts: zhMessagesChunk ? [zhMessagesChunk] : [],
+  };
+  const enRenderAssets = {
+    ...sharedRenderAssets,
+    preloadScripts: enMessagesChunk ? [enMessagesChunk] : [],
+  };
+
   // Emit dedicated static HTML entry files for each valid SPA route so Cloudflare Pages
   // serves them directly with HTTP 200 (no _redirects 308 quirks) while any unknown URL
   // (such as legacy /profile/example4) falls through to 404.html with HTTP 404.
   await writeFile(
     join(OUT_DIR, "index.html"),
     renderHtml({
-      ...sharedRenderAssets,
+      ...zhRenderAssets,
       locale: "zh-hans",
       title: "在线打字练习 - KeyTrace",
       description:
@@ -296,7 +317,7 @@ async function main() {
   await writeFile(
     join(OUT_DIR, "en", "index.html"),
     renderHtml({
-      ...sharedRenderAssets,
+      ...enRenderAssets,
       locale: "en",
       title: "Adaptive Online Typing Practice - KeyTrace",
       description:
@@ -310,7 +331,7 @@ async function main() {
   await writeFile(
     join(OUT_DIR, "help.html"),
     renderHtml({
-      ...sharedRenderAssets,
+      ...zhRenderAssets,
       locale: "zh-hans",
       title: "打字练习使用指南 - KeyTrace",
       description:
@@ -324,7 +345,7 @@ async function main() {
   await writeFile(
     join(OUT_DIR, "en", "help.html"),
     renderHtml({
-      ...sharedRenderAssets,
+      ...enRenderAssets,
       locale: "en",
       title: "Typing Practice Guide - KeyTrace",
       description:
@@ -338,7 +359,7 @@ async function main() {
   await writeFile(
     join(OUT_DIR, "profile.html"),
     renderHtml({
-      ...sharedRenderAssets,
+      ...zhRenderAssets,
       locale: "zh-hans",
       title: "练习记录 - KeyTrace",
       description: "查看你的本地打字速度、准确率趋势与各键位掌握度统计。",
@@ -351,7 +372,7 @@ async function main() {
   await writeFile(
     join(OUT_DIR, "en", "profile.html"),
     renderHtml({
-      ...sharedRenderAssets,
+      ...enRenderAssets,
       locale: "en",
       title: "Typing Profile & Stats - KeyTrace",
       description:
@@ -365,7 +386,7 @@ async function main() {
   await writeFile(
     join(OUT_DIR, "keytrace.html"),
     renderHtml({
-      ...sharedRenderAssets,
+      ...zhRenderAssets,
       locale: "zh-hans",
       title: "日常打字统计 - KeyTrace",
       description: "连接本机 KeyTrace 桌面端查看脱敏后的日常弱键与节奏统计。",
@@ -378,7 +399,7 @@ async function main() {
   await writeFile(
     join(OUT_DIR, "en", "keytrace.html"),
     renderHtml({
-      ...sharedRenderAssets,
+      ...enRenderAssets,
       locale: "en",
       title: "Daily Typing Monitor - KeyTrace",
       description:
@@ -448,6 +469,12 @@ async function main() {
   await writeFile(
     join(OUT_DIR, "_headers"),
     [
+      "/assets/*",
+      "  Cache-Control: public, max-age=31536000, immutable",
+      "",
+      "/sw.js",
+      "  Cache-Control: public, max-age=0, must-revalidate",
+      "",
       "/profile",
       "  X-Robots-Tag: noindex, nofollow",
       "",
@@ -527,6 +554,8 @@ async function main() {
       [
         ...scripts,
         ...styles,
+        zhMessagesChunk,
+        enMessagesChunk,
         ...favicons.map((icon) => icon.href),
         appleTouchIcon,
       ].filter(Boolean),
