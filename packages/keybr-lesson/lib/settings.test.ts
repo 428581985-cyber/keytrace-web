@@ -25,7 +25,7 @@ import {
   toLessonTextInputSettings,
 } from "./settings.ts";
 
-test("zhTargetSpeed bounds and default", () => {
+test("zhTargetSpeed and codeTargetSpeed bounds and defaults", () => {
   const s = new Settings();
   equal(s.get(lessonProps.zhTargetSpeed), 125);
   equal(
@@ -34,6 +34,15 @@ test("zhTargetSpeed bounds and default", () => {
   );
   equal(
     s.set(lessonProps.zhTargetSpeed, 999).get(lessonProps.zhTargetSpeed),
+    750,
+  );
+  equal(s.get(lessonProps.codeTargetSpeed), 125);
+  equal(
+    s.set(lessonProps.codeTargetSpeed, 10).get(lessonProps.codeTargetSpeed),
+    50,
+  );
+  equal(
+    s.set(lessonProps.codeTargetSpeed, 999).get(lessonProps.codeTargetSpeed),
     750,
   );
 });

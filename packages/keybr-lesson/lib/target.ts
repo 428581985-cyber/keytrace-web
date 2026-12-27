@@ -7,16 +7,24 @@ import {
 } from "@keybr/keyboard";
 import { speedToTime } from "@keybr/result";
 import { type NumberProp, type Settings } from "@keybr/settings";
+import { LessonType } from "./lessontype.ts";
 import { isAsciiOnlyLessonType, lessonProps } from "./settings.ts";
+
+function isExplicitZh(languageOrLayout?: Language | Layout): boolean {
+  if (languageOrLayout == null) {
+    return false;
+  }
+  return "language" in languageOrLayout
+    ? isZhLayout(languageOrLayout)
+    : isZhLanguage(languageOrLayout);
+}
 
 export function isZhTargetContext(
   settings: Settings,
   languageOrLayout?: Language | Layout,
 ): boolean {
   if (languageOrLayout != null) {
-    return "language" in languageOrLayout
-      ? isZhLayout(languageOrLayout)
-      : isZhLanguage(languageOrLayout);
+    return isExplicitZh(languageOrLayout);
   }
   if (isAsciiOnlyLessonType(settings.get(lessonProps.type))) {
     return false;
@@ -25,13 +33,27 @@ export function isZhTargetContext(
   return isZhLanguage(options.language) || isZhLayout(options.layout);
 }
 
+export function isCodeTargetContext(
+  settings: Settings,
+  languageOrLayout?: Language | Layout,
+): boolean {
+  if (isExplicitZh(languageOrLayout)) {
+    return false;
+  }
+  return settings.get(lessonProps.type) === LessonType.CODE;
+}
+
 export function getTargetSpeedProp(
   settings: Settings,
   languageOrLayout?: Language | Layout,
 ): NumberProp {
-  return isZhTargetContext(settings, languageOrLayout)
-    ? lessonProps.zhTargetSpeed
-    : lessonProps.targetSpeed;
+  if (isZhTargetContext(settings, languageOrLayout)) {
+    return lessonProps.zhTargetSpeed;
+  }
+  if (isCodeTargetContext(settings, languageOrLayout)) {
+    return lessonProps.codeTargetSpeed;
+  }
+  return lessonProps.targetSpeed;
 }
 
 export class Target {

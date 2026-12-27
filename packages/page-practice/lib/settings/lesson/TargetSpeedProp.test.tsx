@@ -77,7 +77,9 @@ test("edits EN and ZH target speeds independently and resets both to defaults", 
     // Default English context: targetSpeed=175 (35.0wpm), min=75, max=750.
     isNotNull(r.queryByText("Target typing speed (English):"));
     isNotNull(
-      r.queryByText(/Chinese and English target typing speeds are saved/),
+      r.queryByText(
+        /Chinese, English, and Code target typing speeds are saved/,
+      ),
     );
     const sliderEn = r.getByRole("slider") as HTMLInputElement;
     equal(sliderEn.min, "75");
@@ -137,7 +139,7 @@ test("uses legacy target speed label for non-EN non-ZH languages", () => {
   }
 });
 
-test("uses English target speed label and prop when in Code/Numbers mode under ZH layout", () => {
+test("uses independent Code target speed label and prop when in Code mode under ZH layout", () => {
   let latest = KeyboardOptions.default()
     .withLanguage(Language.ZH_SP)
     .withLayout(Layout.ZH_SP_MS)
@@ -156,12 +158,13 @@ test("uses English target speed label and prop when in Code/Numbers mode under Z
   );
 
   try {
-    isNotNull(r.queryByText("Target typing speed (English):"));
+    isNotNull(r.queryByText("Target typing speed (Code):"));
     const slider = r.getByRole("slider") as HTMLInputElement;
-    equal(slider.min, "75");
-    equal(slider.value, "175");
-    fireEvent.change(slider, { target: { value: "210" } });
-    equal(latest.get(lessonProps.targetSpeed), 210);
+    equal(slider.min, "50");
+    equal(slider.value, "125");
+    fireEvent.change(slider, { target: { value: "160" } });
+    equal(latest.get(lessonProps.codeTargetSpeed), 160);
+    equal(latest.get(lessonProps.targetSpeed), 175);
     equal(latest.get(lessonProps.zhTargetSpeed), 125);
   } finally {
     r.unmount();

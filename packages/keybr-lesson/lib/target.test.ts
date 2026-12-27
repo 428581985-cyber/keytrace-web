@@ -4,7 +4,12 @@ import { Settings } from "@keybr/settings";
 import { equal, throws } from "rich-assert";
 import { LessonType } from "./lessontype.ts";
 import { lessonProps } from "./settings.ts";
-import { getTargetSpeedProp, isZhTargetContext, Target } from "./target.ts";
+import {
+  getTargetSpeedProp,
+  isCodeTargetContext,
+  isZhTargetContext,
+  Target,
+} from "./target.ts";
 
 test("time to confidence", () => {
   const settings = new Settings().set(lessonProps.targetSpeed, /* 50WPM */ 250);
@@ -55,14 +60,26 @@ test("independent EN and ZH target speed resolution", () => {
   equal(new Target(activeZh).targetSpeed, 95);
   equal(new Target(activeZh, Layout.EN_US).targetSpeed, 220);
 
-  // ASCII-only lesson types (NUMBERS/CODE) force EN target speed even under ZH settings,
-  // while an explicit ZH layout/language override still resolves to ZH.
-  for (const asciiType of [LessonType.NUMBERS, LessonType.CODE]) {
-    const zhAscii = activeZh.set(lessonProps.type, asciiType);
-    equal(isZhTargetContext(zhAscii), false);
-    equal(getTargetSpeedProp(zhAscii), lessonProps.targetSpeed);
-    equal(new Target(zhAscii).targetSpeed, 220);
-    equal(isZhTargetContext(zhAscii, Layout.ZH_SP_MS), true);
-    equal(new Target(zhAscii, Layout.ZH_SP_MS).targetSpeed, 95);
-  }
+  // NUMBERS forces EN target speed even under ZH settings;
+  // CODE uses its own independent codeTargetSpeed;
+  // an explicit ZH layout/language override still resolves to ZH.
+  const zhNumbers = activeZh.set(lessonProps.type, LessonType.NUMBERS);
+  equal(isZhTargetContext(zhNumbers), false);
+  equal(isCodeTargetContext(zhNumbers), false);
+  equal(getTargetSpeedProp(zhNumbers), lessonProps.targetSpeed);
+  equal(new Target(zhNumbers).targetSpeed, 220);
+  equal(isZhTargetContext(zhNumbers, Layout.ZH_SP_MS), true);
+  equal(new Target(zhNumbers, Layout.ZH_SP_MS).targetSpeed, 95);
+
+  const zhCode = activeZh
+    .set(lessonProps.type, LessonType.CODE)
+    .set(lessonProps.codeTargetSpeed, 140);
+  equal(isZhTargetContext(zhCode), false);
+  equal(isCodeTargetContext(zhCode), true);
+  equal(getTargetSpeedProp(zhCode), lessonProps.codeTargetSpeed);
+  equal(new Target(zhCode).targetSpeed, 140);
+  equal(new Target(zhCode, Layout.EN_US).targetSpeed, 140);
+  equal(isZhTargetContext(zhCode, Layout.ZH_SP_MS), true);
+  equal(isCodeTargetContext(zhCode, Layout.ZH_SP_MS), false);
+  equal(new Target(zhCode, Layout.ZH_SP_MS).targetSpeed, 95);
 });

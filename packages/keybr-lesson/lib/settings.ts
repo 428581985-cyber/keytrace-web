@@ -132,6 +132,10 @@ export const lessonProps = {
     min: 50,
     max: 750,
   }),
+  codeTargetSpeed: numberProp("lesson.codeTargetSpeed", 125, {
+    min: 50,
+    max: 750,
+  }),
   keytraceMode: keytraceModeProp,
   dailyGoal: numberProp("lesson.dailyGoal", 30, { min: 0, max: 120 }),
 } as const;
