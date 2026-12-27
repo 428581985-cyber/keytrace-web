@@ -13,6 +13,13 @@
 [![Local-First](https://img.shields.io/badge/Privacy-100%25%20Local--First-teal.svg)](#privacy--licensing)
 [![Companion](https://img.shields.io/badge/Companion-KeyTrace%20(MIT)-orange.svg)](https://github.com/428581985-cyber/keytrace)
 
+<p align="center">
+  <a href="https://www.bilibili.com/video/BV1vhS7zUECh/">
+    <img src="assets/keytrace-video.webp" width="680" alt="How everyday typing shapes your next practice session" />
+  </a><br />
+  <a href="https://www.bilibili.com/video/BV1vhS7zUECh/">▶ Watch the KeyTrace Official Film on Bilibili (1:28, Chinese text)</a> · <a href="https://keytrace.me/">Play directly on keytrace.me</a>
+</p>
+
 > [!NOTE]
 > **AGPL-3.0 Derivative Notice**
 > Derived from [aradzie/keybr.com](https://github.com/aradzie/keybr.com) (Copyright Aliaksandr Radzivanovich, GNU AGPL v3.0; modified 2026) and released under GNU Affero General Public License v3.0. Runs completely offline on SQLite as a standalone trainer or pairs seamlessly with the MIT-licensed Windows collector [428581985-cyber/keytrace](https://github.com/428581985-cyber/keytrace).

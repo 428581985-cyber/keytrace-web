@@ -13,6 +13,13 @@
 [![Local-First](https://img.shields.io/badge/Privacy-100%25%20Local--First-teal.svg)](#隐私与开源许可)
 [![Companion](https://img.shields.io/badge/Companion-KeyTrace%20(MIT)-orange.svg)](https://github.com/428581985-cyber/keytrace)
 
+<p align="center">
+  <a href="https://www.bilibili.com/video/BV1vhS7zUECh/">
+    <img src="assets/keytrace-video.webp" width="680" alt="让日常打字决定下一次练什么" />
+  </a><br />
+  <a href="https://www.bilibili.com/video/BV1vhS7zUECh/">▶ 在 B 站观看 KeyTrace 宣传片（1:28）</a> · <a href="https://keytrace.me/">在官网直接播放（keytrace.me）</a>
+</p>
+
 > [!NOTE]
 > **AGPL-3.0 衍生声明 / Derivative Notice**
 > 本项目基于 [aradzie/keybr.com](https://github.com/aradzie/keybr.com)（原作者 Aliaksandr Radzivanovich，GNU AGPL v3.0）进行二次开发（修改年份：2026），并继续依据 GNU Affero General Public License v3.0 开源。支持完全本地离线独立运行，也可与 MIT 开源的桌面采集器 [428581985-cyber/keytrace](https://github.com/428581985-cyber/keytrace) 联动形成闭环训练。
