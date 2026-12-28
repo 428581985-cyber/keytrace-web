@@ -8,7 +8,6 @@
 [![Website](https://img.shields.io/badge/Website-keytrace.me-10b981.svg)](https://keytrace.me)
 [![Online App](https://img.shields.io/badge/Practice%20Online-app.keytrace.me-059669.svg)](https://app.keytrace.me)
 [![CI](https://github.com/428581985-cyber/keytrace-web/actions/workflows/ci.yml/badge.svg)](https://github.com/428581985-cyber/keytrace-web/actions/workflows/ci.yml)
-[![Release](https://github.com/428581985-cyber/keytrace-web/actions/workflows/release.yml/badge.svg)](https://github.com/428581985-cyber/keytrace-web/actions/workflows/release.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/Node.js-24%2B%20%2F%2026%20LTS-339933.svg)](https://nodejs.org/)
 [![Local-First](https://img.shields.io/badge/Privacy-100%25%20Local--First-teal.svg)](#privacy--licensing)
