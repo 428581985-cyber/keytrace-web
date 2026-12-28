@@ -1,5 +1,11 @@
 import { Icon } from "@keybr/widget";
-import { mdiCheckCircleOutline, mdiHistory } from "@mdi/js";
+import {
+  mdiCheckCircleOutline,
+  mdiClockOutline,
+  mdiHistory,
+  mdiProgressWrench,
+  mdiStarOutline,
+} from "@mdi/js";
 import { clsx } from "clsx";
 import {
   type FormEvent,
@@ -16,9 +22,9 @@ import { APP_VERSION, CHANGELOG_ENTRIES } from "./changelog.ts";
 import * as styles from "./ChangelogButton.module.less";
 import {
   addManualTrackedIssue,
-  getUnnotifiedResolvedIssues,
-  isIssueResolved,
+  getUnnotifiedStageIssues,
   ISSUES_BASE_URL,
+  ISSUES_REPO_URL,
   loadTrackedIssues,
   markIssuesNotified,
   removeTrackedIssue,
@@ -27,7 +33,9 @@ import {
   subscribeTrackedIssues,
   syncTrackedIssuesStatus,
   type TrackedFeedbackIssue,
+  type TrackedIssueStage,
 } from "./feedback-tracker.ts";
+import { getBottomRightToastContainer } from "./toast-stack.ts";
 
 const LAST_SEEN_VERSION_KEY = "keybr.lastSeenVersion";
 const ISSUE_REF_RE = /(#\d+)/g;
@@ -91,14 +99,81 @@ function formatIssueDate(iso: string | null): string | null {
 function getStatusBadge(
   issue: TrackedFeedbackIssue,
   isZh: boolean,
-): { readonly label: string; readonly kind: "open" | "resolved" | "closed" } {
-  if (issue.state === "open") {
-    return { label: isZh ? "处理中" : "Open", kind: "open" };
+): { readonly label: string; readonly stage: TrackedIssueStage } {
+  switch (issue.stage) {
+    case "todo":
+      return { label: isZh ? "待办中" : "Todo", stage: "todo" };
+    case "in_progress":
+      return { label: isZh ? "正在处理" : "In progress", stage: "in_progress" };
+    case "completed":
+      return { label: isZh ? "已解决" : "Completed", stage: "completed" };
+    case "closed":
+      return { label: isZh ? "已关闭" : "Closed", stage: "closed" };
+    case "submitted":
+    default:
+      return { label: isZh ? "已提交" : "Submitted", stage: "submitted" };
   }
-  if (isIssueResolved(issue)) {
-    return { label: isZh ? "已解决" : "Resolved", kind: "resolved" };
+}
+
+function getToastCopy(
+  primary: TrackedFeedbackIssue,
+  totalCount: number,
+  isZh: boolean,
+): {
+  readonly icon: string;
+  readonly heading: string;
+  readonly subtext: string;
+  readonly showStarCta: boolean;
+} {
+  if (primary.stage === "completed") {
+    return {
+      icon: mdiCheckCircleOutline,
+      heading:
+        totalCount > 1
+          ? isZh
+            ? `你关注的 ${totalCount} 条反馈有新进展（已解决）`
+            : `${totalCount} tracked issues updated (Completed)`
+          : isZh
+            ? "你反馈的问题已解决"
+            : "Your tracked issue is completed",
+      subtext: isZh
+        ? "该反馈已处理完成，欢迎刷新体验！如果帮到了你，点个 Star 就是最大的鼓励。"
+        : "This issue is done — refresh to try it out! If KeyTrace helps you, a GitHub Star means a lot.",
+      showStarCta: true,
+    };
   }
-  return { label: isZh ? "已关闭" : "Closed", kind: "closed" };
+  if (primary.stage === "in_progress") {
+    return {
+      icon: mdiProgressWrench,
+      heading:
+        totalCount > 1
+          ? isZh
+            ? `你关注的 ${totalCount} 条反馈正在处理中`
+            : `${totalCount} tracked issues in progress`
+          : isZh
+            ? "你关注的反馈正在处理中"
+            : "Your tracked issue is in progress",
+      subtext: isZh
+        ? "开发者正在积极处理该问题，完成后会第一时间再次提醒你。"
+        : "This issue is actively being worked on — we'll let you know once it's done.",
+      showStarCta: false,
+    };
+  }
+  return {
+    icon: mdiClockOutline,
+    heading:
+      totalCount > 1
+        ? isZh
+          ? `你关注的 ${totalCount} 条反馈已加入待办`
+          : `${totalCount} tracked issues added to Todo`
+        : isZh
+          ? "你关注的反馈已加入待办"
+          : "Your tracked issue is in Todo",
+    subtext: isZh
+      ? "该反馈已排入开发待办列表，进入处理或完成后会自动提示最新状态。"
+      : "Queued in the roadmap — we'll notify you as its latest status advances.",
+    showStarCta: false,
+  };
 }
 
 export function ChangelogButton(): ReactNode {
@@ -137,10 +212,16 @@ export function ChangelogButton(): ReactNode {
     };
   }, []);
 
-  const unnotifiedResolved = useMemo(
-    () => getUnnotifiedResolvedIssues(trackedIssues),
-    [trackedIssues],
-  );
+  // Only show the latest unnotified stage (completed takes visual priority if multiple changed).
+  const unnotifiedIssues = useMemo(() => {
+    const list = getUnnotifiedStageIssues(trackedIssues);
+    if (list.length <= 1) {
+      return list;
+    }
+    const rank = (s: TrackedIssueStage) =>
+      s === "completed" ? 3 : s === "in_progress" ? 2 : 1;
+    return [...list].sort((a, b) => rank(b.stage) - rank(a.stage));
+  }, [trackedIssues]);
 
   const runSync = useCallback(
     async (targetNumbers?: readonly number[], silent = false) => {
@@ -220,8 +301,8 @@ export function ChangelogButton(): ReactNode {
     };
   }, [open]);
 
-  const markVisibleResolvedAsNotified = useCallback(() => {
-    const ids = getUnnotifiedResolvedIssues(loadTrackedIssues()).map(
+  const markVisibleStagesAsNotified = useCallback(() => {
+    const ids = getUnnotifiedStageIssues(loadTrackedIssues()).map(
       (item) => item.number,
     );
     if (ids.length > 0) {
@@ -237,19 +318,19 @@ export function ChangelogButton(): ReactNode {
       setFeedbackNotice(null);
       writeLastSeenVersion(APP_VERSION);
       if (tab === "feedback") {
-        markVisibleResolvedAsNotified();
+        markVisibleStagesAsNotified();
         const real = loadTrackedIssues().filter((item) => !item.isDemo);
         if (real.length > 0) {
           void runSync(undefined, false);
         }
       }
     },
-    [markVisibleResolvedAsNotified, runSync],
+    [markVisibleStagesAsNotified, runSync],
   );
 
   const handleOpenButton = () => {
     const initialTab: DialogTab =
-      unnotifiedResolved.length > 0 ? "feedback" : "changelog";
+      unnotifiedIssues.length > 0 ? "feedback" : "changelog";
     openDialog(initialTab);
   };
 
@@ -257,7 +338,7 @@ export function ChangelogButton(): ReactNode {
     setActiveTab(tab);
     setFeedbackNotice(null);
     if (tab === "feedback") {
-      markVisibleResolvedAsNotified();
+      markVisibleStagesAsNotified();
     }
   };
 
@@ -267,8 +348,8 @@ export function ChangelogButton(): ReactNode {
     if (num == null) {
       setFeedbackNotice({
         text: isZh
-          ? "请输入有效的 Issue 编号（例如 #3 或 3）。"
-          : "Enter a valid issue number (e.g. #3 or 3).",
+          ? "请输入有效的 Issue 编号（例如 #5 或 5）。"
+          : "Enter a valid issue number (e.g. #5 or 5).",
         isError: true,
       });
       return;
@@ -278,8 +359,12 @@ export function ChangelogButton(): ReactNode {
     await runSync([num], false);
   };
 
-  const hasUnreadDot = hasUnreadVersion || unnotifiedResolved.length > 0;
-  const primaryResolved = unnotifiedResolved[0] ?? null;
+  const hasUnreadDot = hasUnreadVersion || unnotifiedIssues.length > 0;
+  const primaryUpdate = unnotifiedIssues[0] ?? null;
+  const toastCopy =
+    primaryUpdate != null
+      ? getToastCopy(primaryUpdate, unnotifiedIssues.length, isZh)
+      : null;
 
   return (
     <>
@@ -305,30 +390,35 @@ export function ChangelogButton(): ReactNode {
         )}
       </button>
 
-      {primaryResolved != null &&
+      {primaryUpdate != null &&
+        toastCopy != null &&
         !open &&
         typeof document !== "undefined" &&
         createPortal(
           <aside
-            className={styles.resolvedToast}
+            className={clsx(
+              styles.resolvedToast,
+              primaryUpdate.stage === "in_progress" && styles.toastInProgress,
+              primaryUpdate.stage === "todo" && styles.toastTodo,
+            )}
             data-resolved-issue-toast="true"
+            data-toast-stage={primaryUpdate.stage}
             role="status"
             aria-live="polite"
           >
             <div className={styles.toastHeader}>
               <span className={styles.toastTitle}>
                 <Icon
-                  className={styles.toastIcon}
-                  shape={mdiCheckCircleOutline}
+                  className={clsx(
+                    styles.toastIcon,
+                    primaryUpdate.stage === "in_progress" &&
+                      styles.toastIconInProgress,
+                    primaryUpdate.stage === "todo" && styles.toastIconTodo,
+                  )}
+                  shape={toastCopy.icon}
                 />
-                {unnotifiedResolved.length > 1
-                  ? isZh
-                    ? `你反馈的 ${unnotifiedResolved.length} 个问题已解决`
-                    : `${unnotifiedResolved.length} of your issues were resolved`
-                  : isZh
-                    ? "你反馈的问题已解决"
-                    : "Your reported issue is resolved"}
-                {primaryResolved.isDemo && (
+                {toastCopy.heading}
+                {primaryUpdate.isDemo && (
                   <span className={styles.demoTag}>
                     {isZh ? "本地模拟" : "Demo"}
                   </span>
@@ -339,7 +429,7 @@ export function ChangelogButton(): ReactNode {
                 className={styles.toastClose}
                 data-resolved-toast-close="true"
                 aria-label={isZh ? "关闭提醒" : "Dismiss notification"}
-                onClick={markVisibleResolvedAsNotified}
+                onClick={markVisibleStagesAsNotified}
               >
                 ×
               </button>
@@ -347,23 +437,32 @@ export function ChangelogButton(): ReactNode {
             <p className={styles.toastIssueLine}>
               <a
                 className={styles.issueLink}
-                href={primaryResolved.url}
+                href={primaryUpdate.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={markVisibleResolvedAsNotified}
+                onClick={markVisibleStagesAsNotified}
               >
-                #{primaryResolved.number}
+                #{primaryUpdate.number}
               </a>{" "}
               <span className={styles.toastIssueTitle}>
-                {primaryResolved.title}
+                {primaryUpdate.title}
               </span>
             </p>
-            <p className={styles.toastSubtext}>
-              {isZh
-                ? "该问题已处理完成，欢迎更新体验或查看详情。"
-                : "This issue has been fixed — feel free to try it out or view details."}
-            </p>
+            <p className={styles.toastSubtext}>{toastCopy.subtext}</p>
             <div className={styles.toastActions}>
+              {toastCopy.showStarCta && (
+                <a
+                  className={styles.toastStarButton}
+                  data-resolved-toast-star="true"
+                  href={ISSUES_REPO_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={markVisibleStagesAsNotified}
+                >
+                  <Icon className={styles.starIcon} shape={mdiStarOutline} />
+                  {isZh ? "点个 Star" : "Star on GitHub"}
+                </a>
+              )}
               <button
                 type="button"
                 className={styles.toastPrimaryButton}
@@ -372,28 +471,28 @@ export function ChangelogButton(): ReactNode {
                   openDialog("feedback");
                 }}
               >
-                {isZh ? "在版本面板查看" : "View in version panel"}
+                {isZh ? "查看追踪列表" : "View tracked"}
               </button>
               <a
                 className={styles.toastLink}
-                href={primaryResolved.url}
+                href={primaryUpdate.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={markVisibleResolvedAsNotified}
+                onClick={markVisibleStagesAsNotified}
               >
-                {isZh ? "GitHub 详情 →" : "GitHub details →"}
+                {isZh ? "GitHub 详情 →" : "GitHub →"}
               </a>
               <button
                 type="button"
                 className={styles.toastDismissButton}
                 data-resolved-toast-dismiss="true"
-                onClick={markVisibleResolvedAsNotified}
+                onClick={markVisibleStagesAsNotified}
               >
                 {isZh ? "知道了" : "Got it"}
               </button>
             </div>
           </aside>,
-          document.body,
+          getBottomRightToastContainer(),
         )}
 
       {open &&
@@ -468,7 +567,7 @@ export function ChangelogButton(): ReactNode {
                       {trackedIssues.length}
                     </span>
                   )}
-                  {unnotifiedResolved.length > 0 && (
+                  {unnotifiedIssues.length > 0 && (
                     <span className={styles.unreadDot} aria-hidden="true" />
                   )}
                 </button>
@@ -499,8 +598,8 @@ export function ChangelogButton(): ReactNode {
                 >
                   <p className={styles.feedbackIntro}>
                     {isZh
-                      ? "你通过应用内「反馈建议」提交的问题会自动记录在此。问题解决后，仅向你本人弹出一次提醒；也可手动输入 Issue 编号追踪进度。"
-                      : "Issues you submit via in-app Feedback are tracked here automatically. Only your browser gets notified when they are resolved — or track any issue number manually below."}
+                      ? "你提交的反馈或手动输入编号关注的 Issue 都会自动追踪最新状态（待办中 → 正在处理 → 已解决），状态推进时只提示一次最新进展，绝不重复打扰。"
+                      : "Issues you submit or track by number below automatically monitor their latest status (Todo → In progress → Completed) and only notify you once per new stage."}
                   </p>
 
                   <div className={styles.trackerControls}>
@@ -520,8 +619,8 @@ export function ChangelogButton(): ReactNode {
                         }}
                         placeholder={
                           isZh
-                            ? "输入 Issue 编号追踪（如 #3）"
-                            : "Track issue # (e.g. #3)"
+                            ? "输入 Issue 编号追踪（如 #5）"
+                            : "Track issue # (e.g. #5)"
                         }
                       />
                       <button
@@ -570,8 +669,8 @@ export function ChangelogButton(): ReactNode {
                   {trackedIssues.length === 0 ? (
                     <div className={styles.emptyState}>
                       {isZh
-                        ? "当前还没有追踪中的反馈。点击左侧「反馈建议」提交后会自动收录，也可以在上方输入 #3 等编号查看实时进展。"
-                        : "No tracked feedback yet. Submit via Feedback in the sidebar to auto-track, or enter an issue number like #3 above."}
+                        ? "当前还没有追踪中的反馈。点击左侧「反馈建议」提交后会自动收录，也可以在上方输入 #5 等编号关注实时进展。"
+                        : "No tracked feedback yet. Submit via Feedback in the sidebar to auto-track, or enter an issue number like #5 above."}
                     </div>
                   ) : (
                     <ul className={styles.issueCards}>
@@ -585,16 +684,21 @@ export function ChangelogButton(): ReactNode {
                             key={issue.number}
                             className={styles.issueCard}
                             data-tracked-issue={issue.number}
+                            data-issue-stage={issue.stage}
                           >
                             <div className={styles.issueCardHead}>
                               <div className={styles.issueCardMeta}>
                                 <span
                                   className={clsx(
                                     styles.statusBadge,
-                                    badge.kind === "resolved" &&
+                                    badge.stage === "completed" &&
                                       styles.statusResolved,
-                                    badge.kind === "open" && styles.statusOpen,
-                                    badge.kind === "closed" &&
+                                    badge.stage === "in_progress" &&
+                                      styles.statusInProgress,
+                                    badge.stage === "todo" && styles.statusTodo,
+                                    badge.stage === "submitted" &&
+                                      styles.statusSubmitted,
+                                    badge.stage === "closed" &&
                                       styles.statusClosed,
                                   )}
                                 >

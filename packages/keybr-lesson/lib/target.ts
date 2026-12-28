@@ -43,6 +43,16 @@ export function isCodeTargetContext(
   return settings.get(lessonProps.type) === LessonType.CODE;
 }
 
+export function isMarkdownTargetContext(
+  settings: Settings,
+  languageOrLayout?: Language | Layout,
+): boolean {
+  if (isExplicitZh(languageOrLayout)) {
+    return false;
+  }
+  return settings.get(lessonProps.type) === LessonType.MARKDOWN;
+}
+
 export function getTargetSpeedProp(
   settings: Settings,
   languageOrLayout?: Language | Layout,
@@ -52,6 +62,9 @@ export function getTargetSpeedProp(
   }
   if (isCodeTargetContext(settings, languageOrLayout)) {
     return lessonProps.codeTargetSpeed;
+  }
+  if (isMarkdownTargetContext(settings, languageOrLayout)) {
+    return lessonProps.markdownTargetSpeed;
   }
   return lessonProps.targetSpeed;
 }

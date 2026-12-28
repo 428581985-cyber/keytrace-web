@@ -1,5 +1,5 @@
 import { getZhSchemeFromLayout, isZhLayout, type KeyId } from "@keybr/keyboard";
-import { CodeLesson, lessonProps } from "@keybr/lesson";
+import { CodeLesson, lessonProps, MarkdownLesson } from "@keybr/lesson";
 import { names } from "@keybr/lesson-ui";
 import { Screen } from "@keybr/pages-shared";
 import { booleanProp, enumProp, Preferences } from "@keybr/settings";
@@ -22,6 +22,9 @@ import { CodeLanguageBar, CodeLanguagePicker } from "./CodeLanguagePicker.tsx";
 import { Controls } from "./Controls.tsx";
 import { Indicators } from "./Indicators.tsx";
 import { DeferredKeyboardPresenter } from "./KeyboardPresenter.tsx";
+import { MarkdownBar } from "./MarkdownBar.tsx";
+import { MarkdownCheatSheet } from "./MarkdownCheatSheet.tsx";
+import { MarkdownPreview } from "./MarkdownPreview.tsx";
 import { PracticeTour } from "./PracticeTour.tsx";
 import * as styles from "./Presenter.module.less";
 import { type LessonState } from "./state/index.ts";
@@ -42,6 +45,7 @@ type State = {
   readonly tour: boolean;
   readonly hideTourOnStart: boolean;
   readonly focus: boolean;
+  readonly cheatSheetOpen: boolean;
 };
 
 enum View {
@@ -103,6 +107,7 @@ export class Presenter extends PureComponent<Props, State> {
     tour: false,
     hideTourOnStart: Preferences.get(propHideTourOnStart),
     focus: false,
+    cheatSheetOpen: false,
   };
 
   override componentDidMount() {
@@ -153,10 +158,48 @@ export class Presenter extends PureComponent<Props, State> {
     const zh = isZhLayout(layout);
     const scheme = getZhSchemeFromLayout(layout) ?? "zh-sp";
     const isCodeLesson = state.lesson instanceof CodeLesson;
+    const isMarkdownLesson = state.lesson instanceof MarkdownLesson;
     const needsCodeChoice = isWaitingForCodeChoice(state);
+    const showMarkdownPreview =
+      isMarkdownLesson && state.settings.get(lessonProps.markdown.showPreview);
+    const inlineFormat =
+      isMarkdownLesson && state.settings.get(lessonProps.markdown.inlineFormat);
+    const previewSource = showMarkdownPreview
+      ? inlineFormat
+        ? lines.text
+        : [...lines.text].slice(0, state.textInput.pos).join("")
+      : "";
 
     const showIndicators = view === View.Normal || view === View.Compact;
     const showKeyboard = view === View.Normal;
+
+    const textAreaInner = (
+      <TextArea
+        focusRef={this.focusRef}
+        header={
+          isCodeLesson ? (
+            <CodeLanguageBar onSelected={this.handleFocusTextArea} />
+          ) : isMarkdownLesson ? (
+            <MarkdownBar
+              onOpenCheatSheet={this.handleOpenCheatSheet}
+              onAfterToggle={this.handleFocusTextArea}
+            />
+          ) : undefined
+        }
+        settings={state.textDisplaySettings}
+        zh={zh}
+        scheme={zh ? scheme : undefined}
+        inlineFormat={inlineFormat}
+        lines={lines}
+        size="X0"
+        demo={tour}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        onKeyDown={handleKeyDown}
+        onKeyUp={handleKeyUp}
+        onInput={handleInput}
+      />
+    );
 
     return (
       <Screen>
@@ -174,25 +217,18 @@ export class Presenter extends PureComponent<Props, State> {
             <CodeLanguagePicker />
           ) : (
             <Zoomer id="TextArea/Normal">
-              <TextArea
-                focusRef={this.focusRef}
-                header={
-                  isCodeLesson ? (
-                    <CodeLanguageBar onSelected={this.handleFocusTextArea} />
-                  ) : undefined
-                }
-                settings={state.textDisplaySettings}
-                zh={zh}
-                scheme={zh ? scheme : undefined}
-                lines={lines}
-                size="X0"
-                demo={tour}
-                onFocus={handleFocus}
-                onBlur={handleBlur}
-                onKeyDown={handleKeyDown}
-                onKeyUp={handleKeyUp}
-                onInput={handleInput}
-              />
+              {showMarkdownPreview ? (
+                <div className={styles.markdownSplit}>
+                  <div className={styles.markdownEditor}>{textAreaInner}</div>
+                  <MarkdownPreview
+                    source={previewSource}
+                    totalLength={lines.text.length}
+                    mode={inlineFormat ? "target" : "live"}
+                  />
+                </div>
+              ) : (
+                textAreaInner
+              )}
             </Zoomer>
           )}
         </div>
@@ -223,6 +259,10 @@ export class Presenter extends PureComponent<Props, State> {
             onClose={handleTourClose}
           />
         )}
+        <MarkdownCheatSheet
+          open={isMarkdownLesson && this.state.cheatSheetOpen}
+          onClose={this.handleCloseCheatSheet}
+        />
       </Screen>
     );
   }
@@ -239,6 +279,16 @@ export class Presenter extends PureComponent<Props, State> {
 
   handleFocusTextArea = () => {
     this.focusRef.current?.focus();
+  };
+
+  handleOpenCheatSheet = () => {
+    this.setState({ cheatSheetOpen: true });
+  };
+
+  handleCloseCheatSheet = () => {
+    this.setState({ cheatSheetOpen: false }, () => {
+      this.focusRef.current?.focus();
+    });
   };
 
   handleKeyDown = (ev: IKeyboardEvent) => {

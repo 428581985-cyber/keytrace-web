@@ -1,0 +1,251 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  border: var(--separator-border);
+  border-radius: 0.4rem;
+  overflow: hidden;
+  background-color: var(--primary-l1);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 0.8rem;
+  padding-block: 0.35rem;
+  border-block-end: var(--separator-border);
+  font-size: 0.95rem;
+}
+
+.title {
+  color: var(--Name-color);
+  font-weight: 600;
+}
+
+.progress {
+  color: var(--Name-color);
+  opacity: 0.8;
+  font-family: monospace;
+  font-size: 0.9rem;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-inline: 0.85rem;
+  padding-block: 0.5rem;
+  color: var(--text-color);
+  font-size: 1.15rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.body h1,
+.body h2,
+.body h3,
+.body p,
+.body ul,
+.body ol,
+.body blockquote,
+.body pre,
+.body table {
+  margin: 0;
+}
+
+.empty {
+  margin-block: 0.85rem;
+  color: var(--Name-color);
+  opacity: 0.75;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.h1,
+.h2,
+.h3 {
+  margin: 0;
+  color: var(--text-color);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.h1 {
+  padding-block-end: 0.08rem;
+  border-block-end: var(--separator-border);
+  font-size: 1.4rem;
+}
+
+.h2 {
+  font-size: 1.25rem;
+}
+
+.h3 {
+  font-size: 1.12rem;
+}
+
+.paragraph {
+  margin: 0;
+}
+
+.inlineCode {
+  padding-inline: 0.3rem;
+  padding-block: 0.05rem;
+  border-radius: 0.25rem;
+  color: var(--syntax-string);
+  background-color: rgba(128, 128, 128, 0.16);
+  font-family: monospace;
+  font-size: 0.9em;
+}
+
+.link {
+  color: var(--syntax-keyword);
+  text-decoration: underline;
+}
+
+.imageChip {
+  display: inline-block;
+  padding-inline: 0.35rem;
+  padding-block: 0.05rem;
+  border: var(--separator-border);
+  border-radius: 0.25rem;
+  color: var(--Name-color);
+  background-color: var(--background-color);
+  font-size: 0.85em;
+}
+
+.wikilink {
+  padding-inline: 0.25rem;
+  border-radius: 0.2rem;
+  color: var(--syntax-keyword);
+  background-color: rgba(128, 128, 128, 0.14);
+}
+
+.math {
+  padding-inline: 0.3rem;
+  padding-block: 0.05rem;
+  border-radius: 0.25rem;
+  color: var(--syntax-number);
+  background-color: rgba(128, 128, 128, 0.14);
+  font-family: monospace;
+  font-style: italic;
+}
+
+.mathDisplay {
+  display: inline-block;
+  padding-inline: 0.5rem;
+  padding-block: 0.2rem;
+}
+
+.blockquote {
+  margin: 0;
+  padding-inline-start: 0.7rem;
+  border-inline-start: 3px solid var(--accent);
+  color: var(--Name-color);
+}
+
+.callout {
+  display: flex;
+  gap: 0.45rem;
+  align-items: baseline;
+  padding-inline: 0.65rem;
+  padding-block: 0.35rem;
+  border-inline-start: 3px solid var(--syntax-keyword);
+  border-radius: 0.25rem;
+  background-color: rgba(128, 128, 128, 0.1);
+}
+
+.calloutTip {
+  border-inline-start-color: var(--syntax-string);
+}
+
+.calloutWarn {
+  border-inline-start-color: var(--syntax-number);
+}
+
+.calloutBadge {
+  color: var(--syntax-keyword);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.codeBlock {
+  border: var(--separator-border);
+  border-radius: 0.3rem;
+  overflow: hidden;
+  background-color: var(--background-color);
+}
+
+.codeLang {
+  padding-inline: 0.5rem;
+  padding-block: 0.15rem;
+  border-block-end: var(--separator-border);
+  color: var(--Name-color);
+  font-family: monospace;
+  font-size: 0.75rem;
+}
+
+.codePre {
+  margin: 0;
+  padding-inline: 0.6rem;
+  padding-block: 0.4rem;
+  color: var(--syntax-string);
+  font-family: monospace;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.table th,
+.table td {
+  padding-inline: 0.55rem;
+  padding-block: 0.2rem;
+  border: var(--separator-border);
+  text-align: start;
+}
+
+.table th {
+  background-color: rgba(128, 128, 128, 0.1);
+  font-weight: 600;
+}
+
+.list {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.listItem {
+  margin-block: 0.1rem;
+}
+
+.taskItem {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  list-style: none;
+  margin-inline-start: -1.25rem;
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 0.95rem;
+  block-size: 0.95rem;
+  border: 1px solid var(--Name-color);
+  border-radius: 0.2rem;
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.checkboxChecked {
+  border-color: var(--accent);
+  color: var(--Button__color);
+  background-color: var(--accent);
+}

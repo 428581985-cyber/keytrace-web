@@ -116,6 +116,28 @@ export namespace Letter {
     new Letter(/* "`" */ 0x0060, 0.1),
   ];
 
+  // Markdown syntax symbols (subset of programming symbols so KeyTrace symbol stats transfer naturally).
+  export const markdown: readonly Letter[] = [
+    new Letter(/* "#" */ 0x0023, 2.2),
+    new Letter(/* "*" */ 0x002a, 2.1),
+    new Letter(/* "-" */ 0x002d, 2.0),
+    new Letter(/* "`" */ 0x0060, 1.9),
+    new Letter(/* "[" */ 0x005b, 1.6),
+    new Letter(/* "]" */ 0x005d, 1.6),
+    new Letter(/* "(" */ 0x0028, 1.5),
+    new Letter(/* ")" */ 0x0029, 1.5),
+    new Letter(/* ">" */ 0x003e, 1.3),
+    new Letter(/* "|" */ 0x007c, 1.2),
+    new Letter(/* "~" */ 0x007e, 1.0),
+    new Letter(/* "!" */ 0x0021, 0.9),
+    new Letter(/* "/" */ 0x002f, 0.9),
+    new Letter(/* "." */ 0x002e, 0.8),
+    new Letter(/* ":" */ 0x003a, 0.8),
+    new Letter(/* "_" */ 0x005f, 0.7),
+    new Letter(/* "=" */ 0x003d, 0.5),
+    new Letter(/* "$" */ 0x0024, 0.5),
+  ];
+
   export const toLetter = (letter: LetterLike): Letter => {
     return "letter" in letter ? letter.letter : letter;
   };

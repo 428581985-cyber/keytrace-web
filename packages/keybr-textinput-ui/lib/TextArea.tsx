@@ -32,6 +32,7 @@ import {
   useState,
 } from "react";
 import { FormattedMessage } from "react-intl";
+import { MarkdownLines } from "./MarkdownLines.tsx";
 import * as styles from "./TextArea.module.less";
 import { TextLines, type TextLineSize } from "./TextLines.tsx";
 import { ZhLines } from "./ZhLines.tsx";
@@ -45,6 +46,7 @@ export const TextArea = memo(function TextArea({
   demo,
   zh,
   scheme,
+  inlineFormat,
   header,
   moving,
   focusRef,
@@ -63,6 +65,7 @@ export const TextArea = memo(function TextArea({
   /** 中文拼音模式（双拼/全拼）：按词渲染成汉字，可选显示拼音或双拼码 */
   readonly zh?: boolean;
   readonly scheme?: ZhInputScheme;
+  readonly inlineFormat?: boolean;
   readonly header?: ReactNode;
   readonly moving?: boolean;
   readonly focusRef?: RefObject<Focusable | null>;
@@ -162,6 +165,14 @@ export const TextArea = memo(function TextArea({
           settings={settings}
           scheme={zhScheme}
           lines={lines}
+          cursor={!demo && focus}
+          focus={demo || focus}
+        />
+      ) : inlineFormat ? (
+        <MarkdownLines
+          settings={settings}
+          lines={lines}
+          size={size}
           cursor={!demo && focus}
           focus={demo || focus}
         />

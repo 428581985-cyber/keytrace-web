@@ -8,6 +8,23 @@
   margin-block-start: 3rem;
 }
 
+.markdownSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.markdownEditor {
+  min-inline-size: 0;
+}
+
+@media (max-width: 860px) {
+  .markdownSplit {
+    grid-template-columns: 1fr;
+  }
+}
+
 .keyboard {
   margin-block-start: 3rem;
 }

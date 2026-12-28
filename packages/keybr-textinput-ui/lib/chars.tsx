@@ -21,6 +21,7 @@ type CharSpan = {
 export function renderChars(
   settings: TextDisplaySettings,
   chars: readonly Char[],
+  inlineFormat: boolean = false,
 ): ReactNode[] {
   const nodes: ReactNode[] = [];
   let span: CharSpan = { chars: [], attrs: 0, cls: null, errorCount: 0 };
@@ -32,6 +33,7 @@ export function renderChars(
           span,
           /* special= */ false,
           String.fromCodePoint(...span.chars),
+          inlineFormat,
         ),
       );
     }
@@ -57,6 +59,7 @@ export function renderChars(
           span,
           /* special= */ true,
           specialChar(settings.whitespaceStyle, codePoint),
+          inlineFormat,
         ),
       );
     }
@@ -70,9 +73,10 @@ function renderCharSpan(
   span: CharSpan,
   special: boolean,
   text: string,
+  inlineFormat: boolean = false,
 ): ReactNode {
   const className = getClassName(span);
-  const style = getTextStyle(span, special);
+  const style = getTextStyle(span, special, inlineFormat);
   if (span.attrs === Attr.Cursor && span.errorCount > 0) {
     const count = Math.min(maxErrorBadge, span.errorCount);
     if (count >= 2) {

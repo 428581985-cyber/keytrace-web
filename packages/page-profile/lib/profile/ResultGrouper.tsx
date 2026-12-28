@@ -25,9 +25,15 @@ import { type ReactNode, useState } from "react";
 import { useIntl } from "react-intl";
 import * as styles from "./ResultGrouper.module.less";
 
-type ProfileTab = "zh" | "en" | "numbers" | "code";
+type ProfileTab = "zh" | "en" | "numbers" | "code" | "markdown";
 
-const PROFILE_TABS: readonly ProfileTab[] = ["zh", "en", "numbers", "code"];
+const PROFILE_TABS: readonly ProfileTab[] = [
+  "zh",
+  "en",
+  "numbers",
+  "code",
+  "markdown",
+];
 
 export function ResultGrouper({
   children,
@@ -41,12 +47,20 @@ export function ResultGrouper({
   const { results } = useResults();
 
   const textResults = results.filter(
-    (r) => r.textType !== TextType.NUMBERS && r.textType !== TextType.CODE,
+    (r) =>
+      r.textType !== TextType.NUMBERS &&
+      r.textType !== TextType.CODE &&
+      r.textType !== TextType.MARKDOWN,
   );
   const numbersResults = results.filter((r) => r.textType === TextType.NUMBERS);
   const codeResults = results.filter(
     (r) =>
       r.textType === TextType.CODE ||
+      (r.textType === TextType.KEYTRACE && !isZhLayout(r.layout)),
+  );
+  const markdownResults = results.filter(
+    (r) =>
+      r.textType === TextType.MARKDOWN ||
       (r.textType === TextType.KEYTRACE && !isZhLayout(r.layout)),
   );
 
@@ -84,6 +98,9 @@ export function ResultGrouper({
     }
     if (lessonType === LessonType.CODE) {
       return "code";
+    }
+    if (lessonType === LessonType.MARKDOWN) {
+      return "markdown";
     }
     if (isZhLayout(configuredLayout)) {
       return zhResultLayouts.length > 0 || enResultLayouts.length === 0
@@ -231,6 +248,18 @@ export function ResultGrouper({
           <div data-profile-panel="code">
             <KeyboardContext.Provider value={loadKeyboard(Layout.EN_US)}>
               {children(makeKeyStatsMap(Letter.programming, codeResults))}
+            </KeyboardContext.Provider>
+          </div>
+        </Tab>
+        <Tab
+          label={formatMessage({
+            id: "settings.tab.markdownPractice",
+            defaultMessage: "Markdown",
+          })}
+        >
+          <div data-profile-panel="markdown">
+            <KeyboardContext.Provider value={loadKeyboard(Layout.EN_US)}>
+              {children(makeKeyStatsMap(Letter.markdown, markdownResults))}
             </KeyboardContext.Provider>
           </div>
         </Tab>

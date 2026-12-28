@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.7.2";
+export const APP_VERSION = "v1.8.0";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -10,6 +10,20 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
     version: APP_VERSION,
+    date: "2026-12-28",
+    zh: [
+      "新增独立顶级练习模式「Markdown 练习（MD）」（#5）：支持标题、强调/删除线、链接/图片、列表/任务清单/引用、行内/围栏代码块、GFM 表格及可选进阶扩展（LaTeX 公式 / Callout / 双链），默认采用「逐键引导解锁」（20 WPM 独立目标速度，同键连击仅计首击防注水）+ 4 层科学配色 + 类 Notion/Typora「原地成型」实时排版，并内置可选右侧目标排版/实时预览框与左源码→右效果速查卡片。",
+      "全面升级应用内「反馈建议」与版本号「更新日志 / 我的反馈」弹窗：去胶囊统一大号扁平风格，重构为「反馈类型（单选）× 涉及模块（10 项可多选）」；Issue 追踪升级为全生命周期状态监控（待办中 → 正在处理 → 已解决），自动同步 GitHub Project 状态并仅提示最新进展，问题解决后附带温和的 Star 支持入口。",
+      "修复「光标与音效」设置页在代码/数字模式下示例句误用中文拼音渲染导致乱码的问题。",
+    ],
+    en: [
+      "Added a dedicated top-level Markdown practice mode (MD) (#5): supports headings, emphasis/strikethrough, links/images, lists/tasks/blockquotes, inline & fenced code blocks, GFM tables, and optional extended syntax (LaTeX math / callouts / wikilinks), with progressive symbol unlock (independent 20 WPM target speed, first-tap-of-run scoring), 4-tier syntax coloring, Notion/Typora-style live inline formatting, an optional bound side preview pane, and a source-to-result cheat sheet.",
+      "Upgraded the in-app Feedback and Changelog / My Feedback dialogs: larger flat non-pill design, orthogonal multi-select module taxonomy, and full issue lifecycle tracking (Todo → In progress → Completed) synced with GitHub Project status showing only the latest stage update.",
+      "Fixed the Cursor & Sounds settings preview erroneously rendering the English sample sentence through the Chinese Pinyin renderer under Code/Numbers modes.",
+    ],
+  },
+  {
+    version: "v1.7.2",
     date: "2026-12-28",
     zh: [
       "新增三层「本地防丢保护」（零云端、零登录）：① 自动向浏览器申请持久存储权限并在新增 50 轮未备份时温和提醒；② 连接本机 Windows 桌面端时，每次练习与修改设置自动原子镜像至硬盘 .keytrace/web-backup.json（保留 .bak 容灾），清缓存或换浏览器后自动提示「一键恢复」；③ 个人资料页支持绑定本地/网盘同步目录中的 JSON 备份文件，练完自动静默写入。",

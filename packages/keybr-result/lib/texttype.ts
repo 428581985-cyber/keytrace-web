@@ -6,12 +6,14 @@ export class TextType implements XEnumItem {
   static readonly NUMBERS = new TextType("numbers", 3);
   static readonly CODE = new TextType("code", 4);
   static readonly KEYTRACE = new TextType("keytrace", 5);
+  static readonly MARKDOWN = new TextType("markdown", 6);
   static readonly ALL = new XEnum<TextType>(
     TextType.GENERATED,
     TextType.NATURAL,
     TextType.NUMBERS,
     TextType.CODE,
     TextType.KEYTRACE,
+    TextType.MARKDOWN,
   );
 
   private constructor(

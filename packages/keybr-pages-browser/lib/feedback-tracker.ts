@@ -2,12 +2,23 @@ export const TRACKED_ISSUES_STORAGE_KEY = "keybr.myFeedbackIssues.v1";
 export const FEEDBACK_STATUS_ENDPOINT =
   "https://keytrace.me/api/feedback-status";
 export const ISSUES_REPO = "428581985-cyber/keytrace-web";
-export const ISSUES_BASE_URL = `https://github.com/${ISSUES_REPO}/issues/`;
+export const ISSUES_REPO_URL = `https://github.com/${ISSUES_REPO}`;
+export const ISSUES_BASE_URL = `${ISSUES_REPO_URL}/issues/`;
 
 const MAX_TRACKED_ISSUES = 20;
 const AUTO_SYNC_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 
 export type TrackedIssueState = "open" | "closed";
+export type TrackedIssueStage =
+  "submitted" | "todo" | "in_progress" | "completed" | "closed";
+
+const VALID_STAGES: ReadonlySet<string> = new Set([
+  "submitted",
+  "todo",
+  "in_progress",
+  "completed",
+  "closed",
+]);
 
 export type TrackedFeedbackIssue = {
   readonly number: number;
@@ -16,10 +27,14 @@ export type TrackedFeedbackIssue = {
   readonly createdAt: string;
   readonly state: TrackedIssueState;
   readonly stateReason: string | null;
+  readonly projectStatus: string | null;
+  readonly stage: TrackedIssueStage;
   readonly updatedAt: string | null;
   readonly closedAt: string | null;
   readonly lastCheckedAt: number | null;
   readonly notifiedClosed: boolean;
+  readonly lastNotifiedStage: TrackedIssueStage | null;
+  readonly suppressInitialNotify?: boolean;
   readonly isDemo?: boolean;
 };
 
@@ -28,6 +43,8 @@ export type RemoteIssueStatus = {
   readonly title: string;
   readonly state: TrackedIssueState;
   readonly stateReason: string | null;
+  readonly projectStatus: string | null;
+  readonly stage: TrackedIssueStage;
   readonly url: string;
   readonly updatedAt: string | null;
   readonly closedAt: string | null;
@@ -40,6 +57,87 @@ function emitChange(): void {
   for (const listener of listeners) {
     listener();
   }
+}
+
+export function deriveIssueStage({
+  state,
+  stateReason,
+  projectStatus,
+  labels = [],
+}: {
+  readonly state: TrackedIssueState;
+  readonly stateReason: string | null;
+  readonly projectStatus?: string | null;
+  readonly labels?: readonly string[];
+}): TrackedIssueStage {
+  if (state === "closed") {
+    const reason = (stateReason ?? "").toLowerCase();
+    if (reason === "not_planned" || reason === "duplicate") {
+      return "closed";
+    }
+    return "completed";
+  }
+
+  const pStatus = (projectStatus ?? "").trim().toLowerCase();
+  if (pStatus) {
+    if (
+      pStatus.includes("done") ||
+      pStatus.includes("complete") ||
+      pStatus.includes("resolved") ||
+      pStatus.includes("shipped")
+    ) {
+      return "completed";
+    }
+    if (
+      pStatus.includes("progress") ||
+      pStatus.includes("review") ||
+      pStatus.includes("doing") ||
+      pStatus.includes("working") ||
+      pStatus === "wip"
+    ) {
+      return "in_progress";
+    }
+    if (
+      pStatus.includes("todo") ||
+      pStatus.includes("to do") ||
+      pStatus.includes("ready") ||
+      pStatus.includes("backlog") ||
+      pStatus.includes("planned") ||
+      pStatus.includes("queued")
+    ) {
+      return "todo";
+    }
+  }
+
+  for (const rawLabel of labels) {
+    const label = rawLabel.trim().toLowerCase();
+    if (
+      label === "in-progress" ||
+      label === "in progress" ||
+      label === "status:in-progress" ||
+      label === "wip"
+    ) {
+      return "in_progress";
+    }
+    if (
+      label === "todo" ||
+      label === "status:todo" ||
+      label === "planned" ||
+      label === "backlog" ||
+      label === "ready"
+    ) {
+      return "todo";
+    }
+  }
+
+  return "submitted";
+}
+
+function parseStage(raw: unknown): TrackedIssueStage | null {
+  if (typeof raw === "string" && VALID_STAGES.has(raw)) {
+    return raw as TrackedIssueStage;
+  }
+  return null;
 }
 
 export function subscribeTrackedIssues(listener: Listener): () => void {
@@ -83,17 +181,33 @@ function normalizeIssue(raw: unknown): TrackedFeedbackIssue | null {
       ? obj.url.trim()
       : `${ISSUES_BASE_URL}${num}`;
   const state: TrackedIssueState = obj.state === "closed" ? "closed" : "open";
+  const stateReason =
+    typeof obj.stateReason === "string" ? obj.stateReason : null;
+  const projectStatus =
+    typeof obj.projectStatus === "string" && obj.projectStatus.trim()
+      ? obj.projectStatus.trim()
+      : null;
+  const stage =
+    parseStage(obj.stage) ??
+    deriveIssueStage({ state, stateReason, projectStatus });
   const createdAt =
     typeof obj.createdAt === "string" && obj.createdAt
       ? obj.createdAt
       : new Date().toISOString();
+  const notifiedClosed = Boolean(obj.notifiedClosed);
+  const parsedLastNotified = parseStage(obj.lastNotifiedStage);
+  const lastNotifiedStage: TrackedIssueStage | null =
+    parsedLastNotified ?? (notifiedClosed ? "completed" : null);
+
   return {
     number: num,
     title,
     url,
     createdAt,
     state,
-    stateReason: typeof obj.stateReason === "string" ? obj.stateReason : null,
+    stateReason,
+    projectStatus,
+    stage,
     updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : null,
     closedAt: typeof obj.closedAt === "string" ? obj.closedAt : null,
     lastCheckedAt:
@@ -101,7 +215,10 @@ function normalizeIssue(raw: unknown): TrackedFeedbackIssue | null {
       Number.isFinite(obj.lastCheckedAt)
         ? obj.lastCheckedAt
         : null,
-    notifiedClosed: Boolean(obj.notifiedClosed),
+    notifiedClosed,
+    lastNotifiedStage,
+    suppressInitialNotify:
+      obj.suppressInitialNotify === true ? true : undefined,
     isDemo: obj.isDemo === true ? true : undefined,
   };
 }
@@ -190,10 +307,13 @@ export function recordSubmittedIssue({
     createdAt: new Date().toISOString(),
     state: "open",
     stateReason: null,
+    projectStatus: null,
+    stage: "submitted",
     updatedAt: null,
     closedAt: null,
     lastCheckedAt: null,
     notifiedClosed: false,
+    lastNotifiedStage: "submitted",
   };
   const next = [entry, ...existing.filter((item) => item.number !== number)];
   saveTrackedIssues(next);
@@ -233,10 +353,14 @@ export function addManualTrackedIssue(rawInput: string): number | null {
     createdAt: new Date().toISOString(),
     state: "open",
     stateReason: null,
+    projectStatus: null,
+    stage: "submitted",
     updatedAt: null,
     closedAt: null,
     lastCheckedAt: null,
     notifiedClosed: false,
+    lastNotifiedStage: null,
+    suppressInitialNotify: true,
   };
   saveTrackedIssues([entry, ...existing]);
   return num;
@@ -258,9 +382,20 @@ export function markIssuesNotified(numbers: readonly number[]): void {
   const existing = loadTrackedIssues();
   let changed = false;
   const next = existing.map((item) => {
-    if (target.has(item.number) && !item.notifiedClosed) {
+    if (!target.has(item.number)) {
+      return item;
+    }
+    const nextClosed = item.notifiedClosed || item.stage === "completed";
+    if (
+      item.lastNotifiedStage !== item.stage ||
+      item.notifiedClosed !== nextClosed
+    ) {
       changed = true;
-      return { ...item, notifiedClosed: true };
+      return {
+        ...item,
+        lastNotifiedStage: item.stage,
+        notifiedClosed: nextClosed,
+      };
     }
     return item;
   });
@@ -272,17 +407,44 @@ export function markIssuesNotified(numbers: readonly number[]): void {
 export function isIssueResolved(issue: {
   readonly state: TrackedIssueState;
   readonly stateReason: string | null;
+  readonly stage?: TrackedIssueStage;
 }): boolean {
+  if (issue.stage != null) {
+    return issue.stage === "completed";
+  }
   return (
     issue.state === "closed" &&
     (issue.stateReason == null || issue.stateReason === "completed")
   );
 }
 
+export function isNotifiableStage(stage: TrackedIssueStage): boolean {
+  return stage === "todo" || stage === "in_progress" || stage === "completed";
+}
+
+export function getUnnotifiedStageIssues(
+  issues: readonly TrackedFeedbackIssue[],
+): readonly TrackedFeedbackIssue[] {
+  return issues.filter((item) => {
+    if (!isNotifiableStage(item.stage)) {
+      return false;
+    }
+    if (item.stage === "completed" && item.notifiedClosed) {
+      return false;
+    }
+    return item.lastNotifiedStage !== item.stage;
+  });
+}
+
 export function getUnnotifiedResolvedIssues(
   issues: readonly TrackedFeedbackIssue[],
 ): readonly TrackedFeedbackIssue[] {
-  return issues.filter((item) => isIssueResolved(item) && !item.notifiedClosed);
+  return issues.filter(
+    (item) =>
+      isIssueResolved(item) &&
+      !item.notifiedClosed &&
+      item.lastNotifiedStage !== "completed",
+  );
 }
 
 export function shouldAutoSyncTrackedIssues(
@@ -326,15 +488,27 @@ async function fetchViaBackendEndpoint(numbers: readonly number[]): Promise<{
       if (item == null || typeof item !== "object") continue;
       const obj = item as Record<string, unknown>;
       if (typeof obj.number !== "number") continue;
+      const state: TrackedIssueState =
+        obj.state === "closed" ? "closed" : "open";
+      const stateReason =
+        typeof obj.stateReason === "string" ? obj.stateReason : null;
+      const projectStatus =
+        typeof obj.projectStatus === "string" && obj.projectStatus.trim()
+          ? obj.projectStatus.trim()
+          : null;
+      const stage =
+        parseStage(obj.stage) ??
+        deriveIssueStage({ state, stateReason, projectStatus });
       issues.push({
         number: obj.number,
         title:
           typeof obj.title === "string" && obj.title.trim()
             ? obj.title.trim()
             : `#${obj.number}`,
-        state: obj.state === "closed" ? "closed" : "open",
-        stateReason:
-          typeof obj.stateReason === "string" ? obj.stateReason : null,
+        state,
+        stateReason,
+        projectStatus,
+        stage,
         url:
           typeof obj.url === "string" && obj.url.trim()
             ? obj.url.trim()
@@ -384,21 +558,38 @@ async function fetchViaPublicGitHubApi(numbers: readonly number[]): Promise<{
           html_url?: string;
           updated_at?: string | null;
           closed_at?: string | null;
+          labels?: Array<{ name?: string } | string>;
           pull_request?: unknown;
         };
         if (data.pull_request != null || typeof data.number !== "number") {
           notFound.push(num);
           return;
         }
+        const state: TrackedIssueState =
+          data.state === "closed" ? "closed" : "open";
+        const stateReason =
+          typeof data.state_reason === "string" ? data.state_reason : null;
+        const labels = Array.isArray(data.labels)
+          ? data.labels
+              .map((l) =>
+                typeof l === "string"
+                  ? l
+                  : typeof l?.name === "string"
+                    ? l.name
+                    : "",
+              )
+              .filter(Boolean)
+          : [];
         issues.push({
           number: data.number,
           title:
             typeof data.title === "string" && data.title.trim()
               ? data.title.trim()
               : `#${data.number}`,
-          state: data.state === "closed" ? "closed" : "open",
-          stateReason:
-            typeof data.state_reason === "string" ? data.state_reason : null,
+          state,
+          stateReason,
+          projectStatus: null,
+          stage: deriveIssueStage({ state, stateReason, labels }),
           url:
             typeof data.html_url === "string" && data.html_url
               ? data.html_url
@@ -457,17 +648,32 @@ export async function syncTrackedIssuesStatus(
       return item;
     }
     updated += 1;
-    const isReopened = remote.state === "open";
+    const isReopened = remote.state === "open" && item.state === "closed";
+    const suppressFirst = item.suppressInitialNotify === true;
+    const nextLastNotified: TrackedIssueStage | null = suppressFirst
+      ? remote.stage
+      : isReopened
+        ? null
+        : item.lastNotifiedStage;
+    const nextNotifiedClosed = suppressFirst
+      ? remote.stage === "completed"
+      : isReopened
+        ? false
+        : item.notifiedClosed;
     return {
       ...item,
       title: remote.title,
       url: remote.url,
       state: remote.state,
       stateReason: remote.stateReason,
+      projectStatus: remote.projectStatus,
+      stage: remote.stage,
       updatedAt: remote.updatedAt,
       closedAt: remote.closedAt,
       lastCheckedAt: now,
-      notifiedClosed: isReopened ? false : item.notifiedClosed,
+      notifiedClosed: nextNotifiedClosed,
+      lastNotifiedStage: nextLastNotified,
+      suppressInitialNotify: undefined,
     };
   });
 
@@ -491,42 +697,47 @@ export function seedDemoResolvedIssueIfRequested(): boolean {
   }
   const params = new URLSearchParams(window.location.search);
   const raw = params.get("demoResolvedIssue");
-  if (!raw) {
+  const rawStage = params.get("demoIssueStage");
+  if (!raw && !rawStage) {
     return false;
   }
-  const parsedNum = parseIssueNumberInput(raw) ?? 3;
+  const stage: TrackedIssueStage = parseStage(rawStage) ?? "completed";
+  const parsedNum = parseIssueNumberInput(raw ?? "") ?? 5;
   const nowIso = new Date().toISOString();
-  const demoEntry: TrackedFeedbackIssue =
-    parsedNum === 4
-      ? {
-          number: 4,
-          title: "[Bug][中文/双拼] 双拼能否加上首道双拼？",
-          url: `${ISSUES_BASE_URL}4`,
-          createdAt: nowIso,
-          state: "closed",
-          stateReason: "completed",
-          updatedAt: nowIso,
-          closedAt: nowIso,
-          lastCheckedAt: Date.now(),
-          notifiedClosed: false,
-          isDemo: true,
-        }
-      : {
-          number: parsedNum,
-          title:
-            parsedNum === 3
-              ? "[IME][中文/双拼] 建议增加首道双拼"
-              : `模拟反馈问题 #${parsedNum}`,
-          url: `${ISSUES_BASE_URL}${parsedNum}`,
-          createdAt: nowIso,
-          state: "closed",
-          stateReason: "completed",
-          updatedAt: nowIso,
-          closedAt: nowIso,
-          lastCheckedAt: Date.now(),
-          notifiedClosed: false,
-          isDemo: true,
-        };
+  const isClosed = stage === "completed" || stage === "closed";
+  const demoEntry: TrackedFeedbackIssue = {
+    number: parsedNum,
+    title:
+      parsedNum === 5
+        ? "[Feature][代码/MD] 要是能把 Markdown 语法也加进来就好了"
+        : parsedNum === 3
+          ? "[IME][中文/双拼] 建议增加首道双拼"
+          : `模拟反馈问题 #${parsedNum}`,
+    url: `${ISSUES_BASE_URL}${parsedNum}`,
+    createdAt: nowIso,
+    state: isClosed ? "closed" : "open",
+    stateReason:
+      stage === "completed"
+        ? "completed"
+        : stage === "closed"
+          ? "not_planned"
+          : null,
+    projectStatus:
+      stage === "in_progress"
+        ? "In progress"
+        : stage === "todo"
+          ? "Todo"
+          : stage === "completed"
+            ? "Done"
+            : null,
+    stage,
+    updatedAt: nowIso,
+    closedAt: isClosed ? nowIso : null,
+    lastCheckedAt: Date.now(),
+    notifiedClosed: false,
+    lastNotifiedStage: null,
+    isDemo: true,
+  };
 
   const existing = loadTrackedIssues();
   const next = [

@@ -4,6 +4,7 @@ import {
   getTargetSpeedProp,
   isAsciiOnlyLessonType,
   isCodeTargetContext,
+  isMarkdownTargetContext,
   isZhTargetContext,
   lessonProps,
 } from "@keybr/lesson";
@@ -28,6 +29,7 @@ export function TargetSpeedProp(): ReactNode {
   const { settings, updateSettings } = useSettings();
   const isZh = isZhTargetContext(settings);
   const isCode = isCodeTargetContext(settings);
+  const isMarkdown = isMarkdownTargetContext(settings);
   const options = KeyboardOptions.from(settings);
   const prop = getTargetSpeedProp(settings);
   const targetSpeed = settings.get(prop);
@@ -44,6 +46,11 @@ export function TargetSpeedProp(): ReactNode {
             <FormattedMessage
               id="settings.targetSpeed.code.label"
               defaultMessage="Target typing speed (Code):"
+            />
+          ) : isMarkdown ? (
+            <FormattedMessage
+              id="settings.targetSpeed.markdown.label"
+              defaultMessage="Target typing speed (Markdown):"
             />
           ) : options.language === Language.EN ||
             isAsciiOnlyLessonType(settings.get(lessonProps.type)) ? (
@@ -112,7 +119,7 @@ export function TargetSpeedProp(): ReactNode {
         <Description>
           <FormattedMessage
             id="settings.targetSpeed.separateHint"
-            defaultMessage="Chinese, English, and Code target typing speeds are saved separately and switch automatically with the selected mode."
+            defaultMessage="Chinese, English, Code, and Markdown target typing speeds are saved separately and switch automatically with the selected mode."
           />
         </Description>
       </Explainer>

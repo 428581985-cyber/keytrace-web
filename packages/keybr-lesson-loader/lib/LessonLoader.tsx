@@ -21,6 +21,7 @@ import {
   lessonProps,
   LessonType,
   loadZhPinyinEngine,
+  MarkdownLesson,
   NumbersLesson,
   resolveEffectiveKeyboardOptions,
   WordListLesson,
@@ -192,6 +193,12 @@ function useLoader(
         case LessonType.NUMBERS: {
           if (!didCancel) {
             setResult(new NumbersLesson(settings, effectiveKeyboard, model));
+          }
+          break;
+        }
+        case LessonType.MARKDOWN: {
+          if (!didCancel) {
+            setResult(new MarkdownLesson(settings, effectiveKeyboard, model));
           }
           break;
         }

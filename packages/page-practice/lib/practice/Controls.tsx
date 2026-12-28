@@ -49,6 +49,7 @@ export const Controls = memo(function Controls({
   const isEnActive = isText && !isZh;
   const isNumbersActive = lessonType === LessonType.NUMBERS;
   const isCodeActive = lessonType === LessonType.CODE;
+  const isMarkdownActive = lessonType === LessonType.MARKDOWN;
   const zhScheme = resolveZhScheme(settings);
   const zhSchemeName = formatZhSchemeName(zhScheme);
 
@@ -156,6 +157,31 @@ export const Controls = memo(function Controls({
           {formatMessage({
             id: "practice.controls.mode.code",
             defaultMessage: "Code",
+          })}
+        </button>
+        <button
+          type="button"
+          className={clsx(
+            styles.langButton,
+            isMarkdownActive && styles.langButtonActive,
+          )}
+          aria-pressed={isMarkdownActive}
+          title={formatMessage({
+            id: "practice.controls.mode.switchToMarkdown",
+            defaultMessage: "Switch to Markdown practice",
+          })}
+          onMouseDown={(event) => {
+            event.preventDefault();
+          }}
+          onClick={() => {
+            if (!isMarkdownActive) {
+              updateSettings(switchPracticeMode(settings, "markdown"));
+            }
+          }}
+        >
+          {formatMessage({
+            id: "practice.controls.mode.markdown",
+            defaultMessage: "MD",
           })}
         </button>
       </div>

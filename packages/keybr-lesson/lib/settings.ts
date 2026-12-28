@@ -33,6 +33,23 @@ export const DEFAULT_CODE_FLAGS = [
   "types",
 ] as const satisfies readonly string[];
 
+export const MARKDOWN_FLAGS = [
+  "basic",
+  "links",
+  "lists",
+  "codeTable",
+  "extended",
+] as const satisfies readonly string[];
+
+export type MarkdownFlag = (typeof MARKDOWN_FLAGS)[number];
+
+export const DEFAULT_MARKDOWN_FLAGS = [
+  "basic",
+  "links",
+  "lists",
+  "codeTable",
+] as const satisfies readonly MarkdownFlag[];
+
 export const DEFAULT_ZH_CUSTOM_TEXT =
   "银行 行长 重庆 重新 人工智能 机器学习\n" +
   "长风破浪会有时，直挂云帆济沧海。";
@@ -122,6 +139,17 @@ export const lessonProps = {
     flags: flagsProp("lesson.code.flags", Syntax.FLAGS, DEFAULT_CODE_FLAGS),
     syntaxChosen: booleanProp("lesson.code.syntaxChosen", false),
   } as const,
+  markdown: {
+    flags: flagsProp(
+      "lesson.markdown.flags",
+      MARKDOWN_FLAGS,
+      DEFAULT_MARKDOWN_FLAGS,
+    ),
+    progressive: booleanProp("lesson.markdown.progressive", true),
+    minimal: booleanProp("lesson.markdown.minimal", false),
+    showPreview: booleanProp("lesson.markdown.showPreview", false),
+    inlineFormat: booleanProp("lesson.markdown.inlineFormat", true),
+  } as const,
   capitals: numberProp("lesson.capitals", 0, { min: 0, max: 1 }),
   // 中文双拼专用：成语在词表里占多少（0 = 全用普通词，1 = 全成语）
   idioms: numberProp("lesson.idioms", 0.3, { min: 0, max: 1 }),
@@ -133,6 +161,10 @@ export const lessonProps = {
     max: 750,
   }),
   codeTargetSpeed: numberProp("lesson.codeTargetSpeed", 125, {
+    min: 50,
+    max: 750,
+  }),
+  markdownTargetSpeed: numberProp("lesson.markdownTargetSpeed", 100, {
     min: 50,
     max: 750,
   }),
@@ -159,10 +191,14 @@ export function resolvePracticeMode({
   return keytraceAvailable || hasKeyTraceData ? "keytrace" : "standalone";
 }
 
-export type PracticeQuickMode = "zh" | "en" | "numbers" | "code";
+export type PracticeQuickMode = "zh" | "en" | "numbers" | "code" | "markdown";
 
 export function isAsciiOnlyLessonType(type: LessonType): boolean {
-  return type === LessonType.CODE || type === LessonType.NUMBERS;
+  return (
+    type === LessonType.CODE ||
+    type === LessonType.NUMBERS ||
+    type === LessonType.MARKDOWN
+  );
 }
 
 export function isTextLessonType(type: LessonType): boolean {
@@ -198,14 +234,18 @@ export function switchPracticeMode(
   target: PracticeQuickMode,
 ): Settings {
   const currentType = settings.get(lessonProps.type);
-  if (target === "numbers" || target === "code") {
+  if (target === "numbers" || target === "code" || target === "markdown") {
     let next = settings;
     if (isTextLessonType(currentType)) {
       next = next.set(lessonProps.lastTextType, currentType);
     }
     return next.set(
       lessonProps.type,
-      target === "numbers" ? LessonType.NUMBERS : LessonType.CODE,
+      target === "numbers"
+        ? LessonType.NUMBERS
+        : target === "code"
+          ? LessonType.CODE
+          : LessonType.MARKDOWN,
     );
   }
   const next = switchPracticeLanguage(settings, target);

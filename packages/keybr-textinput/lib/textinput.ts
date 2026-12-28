@@ -201,8 +201,15 @@ export class TextInput {
     switch (inputType) {
       case "appendChar":
         return this.appendChar(timeStamp, codePoint, timeToType);
-      case "appendLineBreak":
-        return this.appendChar(timeStamp, 0x0020, timeToType);
+      case "appendLineBreak": {
+        const expected =
+          this.pos < this.length ? this.at(this.pos).codePoint : 0;
+        return this.appendChar(
+          timeStamp,
+          expected === 0x000a ? 0x000a : 0x0020,
+          timeToType,
+        );
+      }
       case "clearChar":
         return this.clearChar();
       case "clearWord":
@@ -417,7 +424,26 @@ export class TextInput {
           : { ...head, attrs: Attr.Cursor };
       chars.push(cursorChar, ...tail);
     }
-    const lines = { text, lines: [{ text, chars }] };
+    const lineList: { readonly text: string; readonly chars: Char[] }[] = [];
+    if (text.includes("\n")) {
+      let currentChars: Char[] = [];
+      let currentText = "";
+      for (const ch of chars) {
+        currentChars.push(ch);
+        currentText += String.fromCodePoint(ch.codePoint);
+        if (ch.codePoint === 0x000a) {
+          lineList.push({ text: currentText, chars: currentChars });
+          currentChars = [];
+          currentText = "";
+        }
+      }
+      if (currentChars.length > 0) {
+        lineList.push({ text: currentText, chars: currentChars });
+      }
+    } else {
+      lineList.push({ text, chars });
+    }
+    const lines = { text, lines: lineList };
     this.#output = { chars, lines, remaining };
   }
 
@@ -647,7 +673,7 @@ export class TextInput {
 
   #isSeparatorAt(index: number): boolean {
     const codePoint = this.at(index).codePoint;
-    if (codePoint === 0x0020) {
+    if (codePoint === 0x0020 || codePoint === 0x000a) {
       return true;
     }
     return (
@@ -845,7 +871,7 @@ export class TextInput {
     // Skip the separator character to position at the beginning of the next word.
     if (this.pos < this.length) {
       const codePoint = this.at(this.pos).codePoint;
-      if (codePoint === 0x0020) {
+      if (codePoint === 0x0020 || codePoint === 0x000a) {
         this.#addStep(
           {
             timeStamp,

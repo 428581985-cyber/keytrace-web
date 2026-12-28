@@ -28,6 +28,7 @@ export const TextLines = memo(function TextLines({
   lineTemplate: LineTemplate,
   cursor,
   focus,
+  inlineFormat = false,
 }: {
   readonly lines: LineList;
   readonly settings?: TextDisplaySettings;
@@ -36,6 +37,7 @@ export const TextLines = memo(function TextLines({
   readonly lineTemplate?: ComponentType<any>;
   readonly cursor: boolean;
   readonly focus: boolean;
+  readonly inlineFormat?: boolean;
 }): ReactNode {
   const className = clsx(
     styles.root,
@@ -46,24 +48,26 @@ export const TextLines = memo(function TextLines({
     size === "X2" && styles.size_X2,
     size === "X3" && styles.size_X3,
   );
-  const children = lines.lines.map(({ text, chars, ...props }: Line) =>
+  const children = lines.lines.map(({ text, chars, ...props }: Line, index) =>
     LineTemplate != null ? (
-      <LineTemplate key={text} {...props}>
+      <LineTemplate key={`${index}:${text}`} {...props}>
         <TextLine
-          key={text}
+          key={`${index}:${text}`}
           settings={settings}
           chars={chars}
           className={className}
           style={settings.font.cssProperties}
+          inlineFormat={inlineFormat}
         />
       </LineTemplate>
     ) : (
       <TextLine
-        key={text}
+        key={`${index}:${text}`}
         settings={settings}
         chars={chars}
         className={className}
         style={settings.font.cssProperties}
+        inlineFormat={inlineFormat}
       />
     ),
   );
@@ -76,11 +80,13 @@ const TextLine = memo(
     chars,
     className,
     style,
+    inlineFormat = false,
   }: {
     readonly settings: TextDisplaySettings;
     readonly chars: readonly Char[];
     readonly className: string;
     readonly style: CSSProperties;
+    readonly inlineFormat?: boolean;
   }): ReactNode {
     const items: Char[][] = [];
     let itemChars: Char[] = [];
@@ -116,7 +122,12 @@ const TextLine = memo(
         dir={settings.language.direction}
       >
         {items.map((chars, index) => (
-          <TextItem key={index} settings={settings} chars={chars} />
+          <TextItem
+            key={index}
+            settings={settings}
+            chars={chars}
+            inlineFormat={inlineFormat}
+          />
         ))}
       </div>
     );
@@ -124,20 +135,28 @@ const TextLine = memo(
   (prevProps, nextProps) =>
     prevProps.settings === nextProps.settings &&
     charArraysAreEqual(prevProps.chars, nextProps.chars) && // deep equality
-    prevProps.className === nextProps.className,
+    prevProps.className === nextProps.className &&
+    prevProps.inlineFormat === nextProps.inlineFormat,
 );
 
 const TextItem = memo(
   function TextItem({
     settings,
     chars,
+    inlineFormat = false,
   }: {
     readonly settings: TextDisplaySettings;
     readonly chars: readonly Char[];
+    readonly inlineFormat?: boolean;
   }): ReactNode {
-    return <span style={textItemStyle}>{renderChars(settings, chars)}</span>;
+    return (
+      <span style={textItemStyle}>
+        {renderChars(settings, chars, inlineFormat)}
+      </span>
+    );
   },
   (prevProps, nextProps) =>
     prevProps.settings === nextProps.settings &&
-    charArraysAreEqual(prevProps.chars, nextProps.chars), // deep equality
+    charArraysAreEqual(prevProps.chars, nextProps.chars) && // deep equality
+    prevProps.inlineFormat === nextProps.inlineFormat,
 );

@@ -1,9 +1,5 @@
 .banner {
   display: flex;
-  position: fixed;
-  inset-inline-end: 1.5rem;
-  inset-block-end: 1.5rem;
-  z-index: 940;
   flex-direction: column;
   gap: 0.55rem;
   inline-size: min(27rem, calc(100vi - 2rem));
@@ -14,6 +10,7 @@
   color: var(--text-color);
   background-color: var(--Surface__background-color, var(--background-color));
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
 }
 
 .header {

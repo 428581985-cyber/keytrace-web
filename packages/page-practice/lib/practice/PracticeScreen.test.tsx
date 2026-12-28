@@ -514,10 +514,10 @@ test("4-way mode switcher [ZH | EN | 123 | Code] preserves zhScheme, restores GU
   try {
     const group = await r.findByRole("group");
     const buttons = [...group.querySelectorAll("button")];
-    equal(buttons.length, 4);
+    equal(buttons.length, 5);
     deepEqual(
       buttons.map((b) => b.textContent),
-      ["ZH", "EN", "123", "Code"],
+      ["ZH", "EN", "123", "Code", "MD"],
     );
     equal(buttons[0].getAttribute("aria-pressed"), "true");
 

@@ -88,10 +88,15 @@ export function TypingSettings({
 function ExampleText() {
   const { settings } = useSettings();
   const keyboard = useKeyboard();
+  const displaySettings = {
+    ...toTextDisplaySettings(settings),
+    language: keyboard.layout.language,
+    layout: keyboard.layout,
+  };
   return (
     <div className={styles.exampleText}>
       <AnimatedText
-        settings={toTextDisplaySettings(settings)}
+        settings={displaySettings}
         text={keyboard.getExampleText()}
       />
     </div>

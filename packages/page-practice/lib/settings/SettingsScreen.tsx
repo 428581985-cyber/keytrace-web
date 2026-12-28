@@ -47,13 +47,14 @@ import { LessonSettings } from "./LessonSettings.tsx";
 import { SpeedUnitProp } from "./MiscSettings.tsx";
 import * as styles from "./SettingsScreen.module.less";
 
-type PracticeTabMode = "zh" | "en" | "numbers" | "code";
+type PracticeTabMode = "zh" | "en" | "numbers" | "code" | "markdown";
 
 const PRACTICE_TABS: readonly PracticeTabMode[] = [
   "zh",
   "en",
   "numbers",
   "code",
+  "markdown",
 ];
 
 const PRACTICE_TAB_INDEX: Record<PracticeTabMode, number> = {
@@ -61,17 +62,19 @@ const PRACTICE_TAB_INDEX: Record<PracticeTabMode, number> = {
   en: 1,
   numbers: 2,
   code: 3,
+  markdown: 4,
 };
 
-const GENERAL_TAB_INDEX = 4;
-const CUSTOM_SHUANGPIN_TAB_INDEX = 5;
+const GENERAL_TAB_INDEX = 5;
+const CUSTOM_SHUANGPIN_TAB_INDEX = 6;
 
 function normalizeSupportedLessonSettings(settings: Settings): Settings {
   const type = settings.get(lessonProps.type);
   const typeSupported =
     type === LessonType.GUIDED ||
     type === LessonType.NUMBERS ||
-    type === LessonType.CODE;
+    type === LessonType.CODE ||
+    type === LessonType.MARKDOWN;
   let normalized = settings;
   if (!typeSupported) {
     normalized = normalized.set(lessonProps.type, LessonType.GUIDED);
@@ -90,6 +93,9 @@ function resolveSettingsPracticeMode(settings: Settings): PracticeTabMode {
   if (type === LessonType.CODE) {
     return "code";
   }
+  if (type === LessonType.MARKDOWN) {
+    return "markdown";
+  }
   return isZhLanguage(KeyboardOptions.from(settings).language) ? "zh" : "en";
 }
 
@@ -98,7 +104,7 @@ function switchSettingsPracticeMode(
   target: PracticeTabMode,
 ): Settings {
   const base = normalizeSupportedLessonSettings(settings);
-  if (target === "numbers" || target === "code") {
+  if (target === "numbers" || target === "code" || target === "markdown") {
     return switchPracticeMode(base, target).set(
       lessonProps.lastTextType,
       LessonType.GUIDED,
@@ -325,6 +331,17 @@ function Content({
       })}
     >
       <div data-settings-section="code">
+        <LessonSettings />
+      </div>
+    </Tab>,
+    <Tab
+      key="markdown"
+      label={formatMessage({
+        id: "settings.tab.markdownPractice",
+        defaultMessage: "Markdown",
+      })}
+    >
+      <div data-settings-section="markdown">
         <LessonSettings />
       </div>
     </Tab>,

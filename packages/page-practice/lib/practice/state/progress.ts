@@ -3,6 +3,7 @@ import {
   CodeLesson,
   type Lesson,
   lessonProps,
+  MarkdownLesson,
   MutableDailyGoal,
   NumbersLesson,
 } from "@keybr/lesson";
@@ -23,7 +24,7 @@ import {
   type LessonEventSource,
 } from "./event-types.ts";
 
-export type LessonModeCategory = "text" | "numbers" | "code";
+export type LessonModeCategory = "text" | "numbers" | "code" | "markdown";
 
 export function getLessonModeCategory(lesson: Lesson): LessonModeCategory {
   if (lesson instanceof NumbersLesson) {
@@ -31,6 +32,9 @@ export function getLessonModeCategory(lesson: Lesson): LessonModeCategory {
   }
   if (lesson instanceof CodeLesson) {
     return "code";
+  }
+  if (lesson instanceof MarkdownLesson) {
+    return "markdown";
   }
   return "text";
 }
@@ -43,6 +47,8 @@ export function getResultModeCategory(
       return "numbers";
     case TextType.CODE:
       return "code";
+    case TextType.MARKDOWN:
+      return "markdown";
     case TextType.GENERATED:
     case TextType.NATURAL:
       return "text";
@@ -56,11 +62,20 @@ export function isResultAcceptedForKeyStats(
   lessonCategory: LessonModeCategory,
   textType: TextType,
 ): boolean {
-  return lessonCategory === "numbers"
-    ? textType === TextType.NUMBERS
-    : lessonCategory === "code"
-      ? textType === TextType.CODE || textType === TextType.KEYTRACE
-      : textType !== TextType.CODE && textType !== TextType.NUMBERS;
+  if (lessonCategory === "numbers") {
+    return textType === TextType.NUMBERS;
+  }
+  if (lessonCategory === "code") {
+    return textType === TextType.CODE || textType === TextType.KEYTRACE;
+  }
+  if (lessonCategory === "markdown") {
+    return textType === TextType.MARKDOWN || textType === TextType.KEYTRACE;
+  }
+  return (
+    textType !== TextType.CODE &&
+    textType !== TextType.NUMBERS &&
+    textType !== TextType.MARKDOWN
+  );
 }
 
 export class Progress {

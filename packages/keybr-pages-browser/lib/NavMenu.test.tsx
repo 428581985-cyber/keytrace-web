@@ -380,7 +380,7 @@ test("renders the in-app feedback button and opens the feedback modal", async ()
       '[data-feedback-category="bug"]',
     );
     equal(activeCategory?.getAttribute("aria-pressed"), "true");
-    const activeArea = dialog?.querySelector('[data-feedback-area="practice"]');
+    const activeArea = dialog?.querySelector('[data-feedback-area="en"]');
     equal(activeArea?.getAttribute("aria-pressed"), "true");
 
     // Escape closes the modal.
@@ -405,8 +405,8 @@ test("auto-selects the affected area from currentPath when opening the feedback 
   const cases: ReadonlyArray<readonly [string, string]> = [
     ["/keytrace", "desktop-monitor"],
     ["/profile", "profile"],
-    ["/", "practice"],
-    ["/practice", "practice"],
+    ["/", "en"],
+    ["/practice", "en"],
     ["/help", "other"],
   ];
 
@@ -944,6 +944,103 @@ test("allows manually tracking and removing an issue inside the version dialog",
     await waitFor(() =>
       isNull(document.body.querySelector('[data-tracked-issue="4"]')),
     );
+  } finally {
+    r.unmount();
+    window.localStorage.removeItem(TRACKED_ISSUES_STORAGE_KEY);
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test("supports multi-select areas and latest-stage in_progress/todo/completed notifications with Star CTA", async () => {
+  const prevFetch = globalThis.fetch;
+  window.localStorage.setItem(
+    TRACKED_ISSUES_STORAGE_KEY,
+    JSON.stringify([
+      {
+        number: 5,
+        title: "要是能把 Markdown 语法也加进来就好了",
+        url: "https://github.com/428581985-cyber/keytrace-web/issues/5",
+        createdAt: "2026-12-28T05:00:00.000Z",
+        state: "open",
+        stateReason: null,
+        projectStatus: null,
+        stage: "submitted",
+        updatedAt: null,
+        closedAt: null,
+        lastCheckedAt: null,
+        notifiedClosed: false,
+        lastNotifiedStage: "submitted",
+      },
+    ]),
+  );
+
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/health")) throw new Error("No desktop");
+    if (String(url).startsWith("https://keytrace.me/api/feedback-status")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          issues: [
+            {
+              number: 5,
+              title: "[Feature][Markdown] 要是能把 Markdown 语法也加进来就好了",
+              state: "open",
+              stateReason: null,
+              projectStatus: "In progress",
+              stage: "in_progress",
+              url: "https://github.com/428581985-cyber/keytrace-web/issues/5",
+              updatedAt: "2026-12-28T06:00:00.000Z",
+              closedAt: null,
+            },
+          ],
+          notFound: [],
+        }),
+      } as unknown as Response;
+    }
+    throw new Error("unexpected fetch: " + String(url));
+  };
+
+  const r = render(
+    <PageDataContext.Provider value={{ ...pageData, keytraceAvailable: false }}>
+      <FakeSettingsContext>
+        <FakeIntlProvider>
+          <MemoryRouter>
+            <NavMenu currentPath="/" />
+          </MemoryRouter>
+        </FakeIntlProvider>
+      </FakeSettingsContext>
+    </PageDataContext.Provider>,
+  );
+
+  try {
+    await waitFor(() =>
+      isNotNull(
+        document.body.querySelector(
+          '[data-resolved-issue-toast="true"][data-toast-stage="in_progress"]',
+        ),
+      ),
+    );
+    const toast = document.body.querySelector(
+      '[data-resolved-issue-toast="true"]',
+    );
+    isNotNull(toast?.textContent?.includes("正在处理中"));
+    isNull(toast?.querySelector('[data-resolved-toast-star="true"]'));
+
+    // Dismissing records lastNotifiedStage = "in_progress".
+    (
+      toast?.querySelector(
+        '[data-resolved-toast-dismiss="true"]',
+      ) as HTMLButtonElement
+    )?.click();
+    await waitFor(() =>
+      isNull(document.body.querySelector('[data-resolved-issue-toast="true"]')),
+    );
+    const stored = JSON.parse(
+      window.localStorage.getItem(TRACKED_ISSUES_STORAGE_KEY) ?? "[]",
+    ) as Array<{ number: number; lastNotifiedStage: string | null }>;
+    equal(stored[0]?.lastNotifiedStage, "in_progress");
   } finally {
     r.unmount();
     window.localStorage.removeItem(TRACKED_ISSUES_STORAGE_KEY);

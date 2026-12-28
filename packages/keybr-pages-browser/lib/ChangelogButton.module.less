@@ -50,74 +50,77 @@
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
-  background-color: rgba(0, 0, 0, 0.55);
+  background-color: rgba(0, 0, 0, 0.6);
 }
 
 .dialog {
-  inline-size: min(38rem, 100%);
-  max-block-size: 82vb;
-  padding: 1.25rem 1.5rem;
+  inline-size: min(58rem, 94vi);
+  max-block-size: 86vb;
+  padding: 1.6rem 2rem;
   border: var(--separator-border);
-  border-radius: 0.5rem;
+  border-radius: 0.45rem;
   overflow-block: auto;
   color: var(--text-color);
   background-color: var(--Surface__background-color, var(--background-color));
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-block-end: 0.75rem;
-  padding-block-end: 0.6rem;
+  margin-block-end: 1.15rem;
+  padding-block-end: 0.8rem;
   border-block-end: var(--separator-border);
 }
 
 .title {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.55rem;
   font-weight: 600;
 }
 
 .closeButton {
-  padding: 0.2rem 0.55rem;
+  padding: 0.35rem 0.9rem;
   border: var(--separator-border);
-  border-radius: 0.25rem;
+  border-radius: 0.3rem;
   color: var(--Name-color);
   background: transparent;
   font: inherit;
+  font-size: 1.1rem;
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
+    border-color: var(--LessonKey--hit__color, #7fae8f);
     color: var(--text-color);
   }
 }
 
 .tabs {
   display: flex;
-  gap: 0.5rem;
-  margin-block-end: 1rem;
-  padding-block-end: 0.6rem;
+  gap: 0.65rem;
+  margin-block-end: 1.25rem;
+  padding-block-end: 0.8rem;
   border-block-end: var(--separator-border);
 }
 
 .tabButton {
   display: inline-flex;
-  gap: 0.35rem;
+  gap: 0.45rem;
   align-items: center;
-  padding: 0.3rem 0.75rem;
+  padding: 0.45rem 1rem;
   border: var(--separator-border);
-  border-radius: 0.25rem;
+  border-radius: 0.3rem;
   color: var(--Name-color);
-  background: transparent;
+  background-color: var(--background-color);
   font: inherit;
-  font-size: 0.92rem;
+  font-size: 1.15rem;
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
+    border-color: var(--LessonKey--hit__color, #7fae8f);
     color: var(--text-color);
   }
 }
@@ -125,53 +128,54 @@
 .tabButtonActive {
   border-color: var(--LessonKey--hit__color, #7fae8f);
   color: var(--text-color);
-  background-color: rgba(127, 174, 143, 0.14);
+  background-color: rgba(127, 174, 143, 0.16);
   font-weight: 600;
 }
 
 .tabCount {
-  padding: 0.05rem 0.35rem;
-  border-radius: 0.2rem;
+  padding: 0.08rem 0.45rem;
+  border-radius: 0.25rem;
   color: var(--Value-color);
   background-color: rgba(128, 128, 128, 0.18);
   font-family: var(--monospace-font-family);
-  font-size: 0.78rem;
-  line-height: 1.2;
+  font-size: 0.95rem;
+  line-height: 1.25;
 }
 
 .release + .release {
-  margin-block-start: 1.1rem;
-  padding-block-start: 0.9rem;
+  margin-block-start: 1.35rem;
+  padding-block-start: 1.15rem;
   border-block-start: var(--separator-border);
 }
 
 .releaseHead {
   display: flex;
-  gap: 0.6rem;
+  gap: 0.8rem;
   align-items: baseline;
-  margin-block-end: 0.45rem;
+  margin-block-end: 0.6rem;
 }
 
 .releaseVersion {
   color: var(--Value-color);
   font-family: var(--monospace-font-family);
+  font-size: 1.25rem;
   font-weight: 600;
 }
 
 .releaseDate {
   color: var(--Name-color);
-  font-size: 0.85rem;
+  font-size: 1.05rem;
 }
 
 .list {
   margin: 0;
-  padding-inline-start: 1.2rem;
-  font-size: 0.92rem;
-  line-height: 1.65;
+  padding-inline-start: 1.45rem;
+  font-size: 1.12rem;
+  line-height: 1.7;
 }
 
 .list li + li {
-  margin-block-start: 0.25rem;
+  margin-block-start: 0.35rem;
 }
 
 .issueLink {
@@ -189,49 +193,54 @@
 .feedbackPane {
   display: flex;
   flex-direction: column;
-  gap: 0.8rem;
+  gap: 1.05rem;
 }
 
 .feedbackIntro {
   margin: 0;
   color: var(--Name-color);
-  font-size: 0.92rem;
-  line-height: 1.55;
+  font-size: 1.1rem;
+  line-height: 1.6;
 }
 
 .trackerControls {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.65rem;
   align-items: center;
 }
 
 .manualForm {
   display: flex;
-  flex: 1 1 16rem;
-  gap: 0.45rem;
+  flex: 1 1 20rem;
+  gap: 0.55rem;
 }
 
 .manualInput {
   flex: 1 1 auto;
   min-inline-size: 0;
-  padding: 0.35rem 0.6rem;
+  padding: 0.5rem 0.8rem;
   border: var(--separator-border);
-  border-radius: 0.25rem;
+  border-radius: 0.3rem;
   color: var(--text-color);
   background-color: var(--background-color);
   font: inherit;
-  font-size: 0.92rem;
+  font-size: 1.1rem;
+
+  &:focus-visible {
+    border-color: var(--LessonKey--hit__color, #7fae8f);
+    outline: 1px solid var(--LessonKey--hit__color, #7fae8f);
+  }
 }
 
 .actionButton {
-  padding: 0.35rem 0.75rem;
+  padding: 0.5rem 1rem;
   border: var(--separator-border);
-  border-radius: 0.25rem;
+  border-radius: 0.3rem;
   color: var(--text-color);
-  background: transparent;
+  background-color: var(--background-color);
   font: inherit;
-  font-size: 0.9rem;
+  font-size: 1.08rem;
   cursor: pointer;
 
   &:disabled {
@@ -248,7 +257,7 @@
 .feedbackNotice {
   margin: 0;
   color: var(--LessonKey--hit__color, #7fae8f);
-  font-size: 0.88rem;
+  font-size: 1.05rem;
 }
 
 .feedbackNoticeError {
@@ -256,19 +265,19 @@
 }
 
 .emptyState {
-  padding: 1.1rem;
+  padding: 1.5rem;
   border: var(--separator-border);
   border-radius: 0.35rem;
   color: var(--Name-color);
-  font-size: 0.92rem;
-  line-height: 1.6;
+  font-size: 1.1rem;
+  line-height: 1.65;
   text-align: center;
 }
 
 .issueCards {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.8rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -277,8 +286,8 @@
 .issueCard {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  padding: 0.75rem 0.85rem;
+  gap: 0.5rem;
+  padding: 0.95rem 1.1rem;
   border: var(--separator-border);
   border-radius: 0.35rem;
   background-color: rgba(128, 128, 128, 0.06);
@@ -286,7 +295,7 @@
 
 .issueCardHead {
   display: flex;
-  gap: 0.5rem;
+  gap: 0.65rem;
   align-items: center;
   justify-content: space-between;
 }
@@ -294,15 +303,16 @@
 .issueCardMeta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.55rem;
   align-items: center;
+  font-size: 1.05rem;
 }
 
 .statusBadge {
   display: inline-block;
-  padding: 0.1rem 0.45rem;
-  border-radius: 0.2rem;
-  font-size: 0.8rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 0.25rem;
+  font-size: 0.98rem;
   font-weight: 600;
   line-height: 1.3;
 }
@@ -312,39 +322,49 @@
   background-color: rgba(127, 174, 143, 0.18);
 }
 
-.statusOpen {
+.statusInProgress {
   color: #d7a65c;
-  background-color: rgba(215, 166, 92, 0.16);
+  background-color: rgba(215, 166, 92, 0.18);
+}
+
+.statusTodo {
+  color: #6ea8dc;
+  background-color: rgba(110, 168, 220, 0.18);
+}
+
+.statusSubmitted {
+  color: var(--Value-color);
+  background-color: rgba(128, 128, 128, 0.16);
 }
 
 .statusClosed {
   color: var(--Name-color);
-  background-color: rgba(128, 128, 128, 0.18);
+  background-color: rgba(128, 128, 128, 0.16);
 }
 
 .demoTag {
   display: inline-block;
-  padding: 0.05rem 0.35rem;
+  padding: 0.1rem 0.45rem;
   border: 1px dashed var(--LessonKey--hit__color, #7fae8f);
-  border-radius: 0.2rem;
+  border-radius: 0.25rem;
   color: var(--LessonKey--hit__color, #7fae8f);
-  font-size: 0.75rem;
+  font-size: 0.9rem;
   font-weight: 500;
   line-height: 1.3;
 }
 
 .issueDate {
   color: var(--Name-color);
-  font-size: 0.82rem;
+  font-size: 0.98rem;
 }
 
 .removeButton {
-  padding: 0 0.3rem;
+  padding: 0.1rem 0.4rem;
   border: none;
   color: var(--Name-color);
   background: transparent;
   font: inherit;
-  font-size: 1.1rem;
+  font-size: 1.35rem;
   line-height: 1;
   cursor: pointer;
 
@@ -356,7 +376,7 @@
 
 .issueCardTitle {
   color: var(--text-color);
-  font-size: 0.96rem;
+  font-size: 1.18rem;
   font-weight: 600;
   line-height: 1.45;
   text-decoration: none;
@@ -369,52 +389,65 @@
 
 .resolvedToast {
   display: flex;
-  position: fixed;
-  inset-inline-end: 1.5rem;
-  inset-block-end: 1.5rem;
-  z-index: 950;
   flex-direction: column;
-  gap: 0.55rem;
-  inline-size: min(27rem, calc(100vi - 2rem));
-  padding: 0.95rem 1.05rem;
+  gap: 0.65rem;
+  inline-size: min(33rem, calc(100vi - 2rem));
+  padding: 1.15rem 1.3rem;
   border: var(--separator-border);
-  border-inline-start: 3px solid var(--LessonKey--hit__color, #7fae8f);
-  border-radius: 0.45rem;
+  border-inline-start: 4px solid var(--LessonKey--hit__color, #7fae8f);
+  border-radius: 0.4rem;
   color: var(--text-color);
   background-color: var(--Surface__background-color, var(--background-color));
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+}
+
+.toastInProgress {
+  border-inline-start-color: #d7a65c;
+}
+
+.toastTodo {
+  border-inline-start-color: #6ea8dc;
 }
 
 .toastHeader {
   display: flex;
-  gap: 0.5rem;
+  gap: 0.6rem;
   align-items: center;
   justify-content: space-between;
 }
 
 .toastTitle {
   display: inline-flex;
-  gap: 0.4rem;
+  gap: 0.45rem;
   align-items: center;
   color: var(--text-color);
-  font-size: 1.05rem;
+  font-size: 1.2rem;
   font-weight: 600;
 }
 
 .toastIcon {
-  inline-size: 1.15rem;
-  block-size: 1.15rem;
+  inline-size: 1.35rem;
+  block-size: 1.35rem;
   color: var(--LessonKey--hit__color, #7fae8f);
   fill: currentColor;
 }
 
+.toastIconInProgress {
+  color: #d7a65c;
+}
+
+.toastIconTodo {
+  color: #6ea8dc;
+}
+
 .toastClose {
-  padding: 0 0.3rem;
+  padding: 0 0.35rem;
   border: none;
   color: var(--Name-color);
   background: transparent;
   font: inherit;
-  font-size: 1.2rem;
+  font-size: 1.4rem;
   line-height: 1;
   cursor: pointer;
 
@@ -426,7 +459,7 @@
 
 .toastIssueLine {
   margin: 0;
-  font-size: 0.98rem;
+  font-size: 1.12rem;
   line-height: 1.45;
 }
 
@@ -438,54 +471,82 @@
 .toastSubtext {
   margin: 0;
   color: var(--Name-color);
-  font-size: 0.9rem;
-  line-height: 1.45;
+  font-size: 1.04rem;
+  line-height: 1.5;
 }
 
 .toastActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: 0.7rem;
   align-items: center;
-  margin-block-start: 0.15rem;
+  margin-block-start: 0.2rem;
+}
+
+.toastStarButton {
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+  padding: 0.38rem 0.85rem;
+  border: 1px solid #d7a65c;
+  border-radius: 0.3rem;
+  color: #d7a65c;
+  background-color: rgba(215, 166, 92, 0.14);
+  font: inherit;
+  font-size: 1.02rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background-color: rgba(215, 166, 92, 0.24);
+  }
+}
+
+.starIcon {
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  fill: currentColor;
 }
 
 .toastPrimaryButton {
-  padding: 0.32rem 0.75rem;
+  padding: 0.38rem 0.85rem;
   border: 1px solid var(--LessonKey--hit__color, #7fae8f);
-  border-radius: 0.25rem;
+  border-radius: 0.3rem;
   color: var(--text-color);
-  background-color: rgba(127, 174, 143, 0.18);
+  background-color: rgba(127, 174, 143, 0.14);
   font: inherit;
-  font-size: 0.9rem;
+  font-size: 1.02rem;
   font-weight: 600;
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    background-color: rgba(127, 174, 143, 0.28);
+    background-color: rgba(127, 174, 143, 0.24);
   }
 }
 
 .toastLink {
-  color: var(--LessonKey--hit__color, #7fae8f);
-  font-size: 0.9rem;
+  color: var(--Value-color);
+  font-size: 1.02rem;
   text-decoration: none;
 
   &:hover,
   &:focus-visible {
+    color: var(--text-color);
     text-decoration: underline;
   }
 }
 
 .toastDismissButton {
   margin-inline-start: auto;
-  padding: 0.2rem 0.45rem;
+  padding: 0.35rem 0.55rem;
   border: none;
   color: var(--Name-color);
   background: transparent;
   font: inherit;
-  font-size: 0.88rem;
+  font-size: 1.02rem;
   cursor: pointer;
 
   &:hover,

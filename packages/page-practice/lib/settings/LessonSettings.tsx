@@ -4,6 +4,7 @@ import {
   type Lesson,
   lessonProps,
   LessonType,
+  MarkdownLesson,
   NumbersLesson,
 } from "@keybr/lesson";
 import { LessonLoader } from "@keybr/lesson-loader";
@@ -12,12 +13,14 @@ import { type ReactNode, useEffect } from "react";
 import { CodeLessonSettings } from "./lesson/CodeLessonSettings.tsx";
 import { GuidedLessonSettings } from "./lesson/GuidedLessonSettings.tsx";
 import { LessonPreview } from "./lesson/LessonPreview.tsx";
+import { MarkdownLessonSettings } from "./lesson/MarkdownLessonSettings.tsx";
 import { NumbersLessonSettings } from "./lesson/NumbersLessonSettings.tsx";
 
 const SUPPORTED_LESSON_TYPES = [
   LessonType.GUIDED,
   LessonType.NUMBERS,
   LessonType.CODE,
+  LessonType.MARKDOWN,
 ] as const;
 
 function renderLessonSettings(lesson: Lesson): ReactNode {
@@ -26,6 +29,9 @@ function renderLessonSettings(lesson: Lesson): ReactNode {
   }
   if (lesson instanceof CodeLesson) {
     return <CodeLessonSettings lesson={lesson} />;
+  }
+  if (lesson instanceof MarkdownLesson) {
+    return <MarkdownLessonSettings lesson={lesson} />;
   }
   return <GuidedLessonSettings lesson={lesson as GuidedLesson} />;
 }

@@ -97,7 +97,14 @@ export class Keyboard {
   }
 
   getCombo(codePoint: CodePoint): KeyCombo | null {
-    return this.combos.get(codePoint) ?? null;
+    const combo = this.combos.get(codePoint);
+    if (combo != null) {
+      return combo;
+    }
+    if (codePoint === 0x000a && this.shapes.has("Enter")) {
+      return new KeyCombo(0x000a, "Enter", KeyModifier.None);
+    }
+    return null;
   }
 
   getShape(id: KeyId): KeyShape | null {

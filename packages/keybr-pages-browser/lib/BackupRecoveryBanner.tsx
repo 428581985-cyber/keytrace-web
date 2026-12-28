@@ -14,6 +14,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useIntl } from "react-intl";
 import * as styles from "./BackupRecoveryBanner.module.less";
+import { getBottomRightToastContainer } from "./toast-stack.ts";
 
 function formatShortDate(iso: string | null): string | null {
   if (!iso) return null;
@@ -91,7 +92,7 @@ export function BackupRecoveryBanner(): ReactNode {
           </button>
         </div>
       </aside>,
-      document.body,
+      getBottomRightToastContainer(),
     );
   }
 
@@ -177,6 +178,6 @@ export function BackupRecoveryBanner(): ReactNode {
         </button>
       </div>
     </aside>,
-    document.body,
+    getBottomRightToastContainer(),
   );
 }

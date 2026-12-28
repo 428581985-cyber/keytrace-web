@@ -1,14 +1,16 @@
 # English
 
-Translated: 416 messages, 4981 words
+Translated: 439 messages, 5105 words
 
 Untranslated: 0 messages, 0 words
 
 # Simplified Chinese
 
-Translated: 414 messages, 4970 words
+Translated: 435 messages, 5092 words
 
-Untranslated: 2 messages, 11 words
+Untranslated: 4 messages, 13 words
 
+* *MD*
+* *Markdown*
 * *KeyTrace Monitor*
 * *Daily typing monitor and real-world typo & keystroke insight...*

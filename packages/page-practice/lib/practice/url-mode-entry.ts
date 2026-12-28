@@ -136,6 +136,8 @@ export function applyUrlModeEntry(
     next = switchPracticeMode(next, "en");
   } else if (mode === "numbers") {
     next = switchPracticeMode(next, "numbers");
+  } else if (mode === "markdown" || mode === "md") {
+    next = switchPracticeMode(next, "markdown");
   } else if (mode === "code") {
     next = switchPracticeMode(next, "code");
     const syntax = resolveCodeSyntaxParam(rawLang);

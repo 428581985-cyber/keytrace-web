@@ -1,4 +1,5 @@
-import { keyboardProps } from "@keybr/keyboard";
+import { isZhLanguage, KeyboardOptions, keyboardProps } from "@keybr/keyboard";
+import { lessonProps, LessonType } from "@keybr/lesson";
 import { probeKeyTraceBridge } from "@keybr/result-loader";
 import { type Settings, SettingsContext } from "@keybr/settings";
 import { Icon } from "@keybr/widget";
@@ -49,50 +50,93 @@ const BODY_MIN_LENGTH = 4;
 const BODY_MAX_LENGTH = 3000;
 const CONTACT_MAX_LENGTH = 120;
 
-type Category = "bug" | "feature" | "ime" | "other";
-type Area = "practice" | "zh-ime" | "desktop-monitor" | "profile" | "other";
+type Category = "bug" | "feature" | "ux" | "other";
+type Area =
+  | "zh-ime"
+  | "en"
+  | "numbers"
+  | "code"
+  | "markdown"
+  | "desktop-monitor"
+  | "profile"
+  | "settings-backup"
+  | "appearance"
+  | "other";
 
-const CATEGORIES: readonly Category[] = ["bug", "feature", "ime", "other"];
+const CATEGORIES: readonly Category[] = ["bug", "feature", "ux", "other"];
 const AREAS: readonly Area[] = [
-  "practice",
   "zh-ime",
+  "en",
+  "numbers",
+  "code",
+  "markdown",
   "desktop-monitor",
   "profile",
+  "settings-backup",
+  "appearance",
   "other",
 ];
 
 const CATEGORY_LABELS: Readonly<
   Record<Category, { readonly zh: string; readonly en: string }>
 > = {
-  bug: { zh: "Bug 反馈", en: "Bug" },
-  feature: { zh: "功能建议", en: "Feature" },
-  ime: { zh: "输入法与双拼", en: "IME & Pinyin" },
+  bug: { zh: "Bug 报告", en: "Bug report" },
+  feature: { zh: "功能建议", en: "Feature request" },
+  ux: { zh: "体验与界面", en: "UX & UI" },
   other: { zh: "其他", en: "Other" },
 };
 
 const AREA_LABELS: Readonly<
   Record<Area, { readonly zh: string; readonly en: string }>
 > = {
-  "practice": { zh: "网页练习", en: "Practice" },
-  "zh-ime": { zh: "中文与双拼", en: "Chinese & IME" },
+  "zh-ime": { zh: "中文与双拼", en: "Chinese & Shuangpin" },
+  "en": { zh: "英文练习", en: "English" },
+  "numbers": { zh: "数字练习", en: "Numbers" },
+  "code": { zh: "代码练习", en: "Code" },
+  "markdown": { zh: "Markdown 练习", en: "Markdown" },
   "desktop-monitor": { zh: "桌面监控端", en: "Desktop Monitor" },
-  "profile": { zh: "统计图表", en: "Stats" },
+  "profile": { zh: "统计与图表", en: "Stats & Charts" },
+  "settings-backup": { zh: "设置与备份", en: "Settings & Backup" },
+  "appearance": { zh: "外观", en: "Appearance" },
   "other": { zh: "其他", en: "Other" },
 };
 
-function defaultAreaForPath(currentPath: string): Area {
+function defaultAreasForContext(
+  currentPath: string,
+  settings: Settings | null | undefined,
+): readonly Area[] {
   const path = typeof currentPath === "string" ? currentPath : "";
   const normalized = path.replace(/^\/(zh-hans|en)(?=\/|$)/, "") || "/";
   if (normalized === "/keytrace" || normalized.startsWith("/keytrace/")) {
-    return "desktop-monitor";
+    return ["desktop-monitor"];
   }
   if (normalized === "/profile" || normalized.startsWith("/profile/")) {
-    return "profile";
+    return ["profile"];
   }
   if (normalized === "/" || normalized.startsWith("/practice")) {
-    return "practice";
+    try {
+      if (settings != null && typeof settings.get === "function") {
+        const type = settings.get(lessonProps.type);
+        if (type === LessonType.CODE) {
+          return ["code"];
+        }
+        if (type === LessonType.MARKDOWN) {
+          return ["markdown"];
+        }
+        if (type === LessonType.NUMBERS) {
+          return ["numbers"];
+        }
+        if (isZhLanguage(KeyboardOptions.from(settings).language)) {
+          return ["zh-ime"];
+        }
+        return ["en"];
+      }
+    } catch {
+      // Fallback safely.
+    }
+    return ["zh-ime"];
   }
-  return "other";
+  return ["other"];
 }
 
 function parsePlatform(): string {
@@ -160,7 +204,9 @@ export function FeedbackButton({
     () => typeof window !== "undefined" && !readFeedbackTipDismissed(),
   );
   const [category, setCategory] = useState<Category>("bug");
-  const [area, setArea] = useState<Area>(() => defaultAreaForPath(currentPath));
+  const [areas, setAreas] = useState<readonly Area[]>(() =>
+    defaultAreasForContext(currentPath, settingsContext?.settings),
+  );
   const [body, setBody] = useState("");
   const [contact, setContact] = useState("");
   const [website, setWebsite] = useState("");
@@ -204,7 +250,7 @@ export function FeedbackButton({
   const handleOpen = useCallback(() => {
     dismissTip();
     setOpen(true);
-    setArea(defaultAreaForPath(currentPath));
+    setAreas(defaultAreasForContext(currentPath, settingsContext?.settings));
     setError(null);
     setSuccess(null);
     setCategory("bug");
@@ -220,7 +266,16 @@ export function FeedbackButton({
         }
         setDesktopVersion(health?.version ?? null);
       });
-  }, [currentPath, dismissTip]);
+  }, [currentPath, dismissTip, settingsContext?.settings]);
+
+  const handleToggleArea = useCallback((target: Area) => {
+    setAreas((prev) => {
+      if (prev.includes(target)) {
+        return prev.length > 1 ? prev.filter((item) => item !== target) : prev;
+      }
+      return [...prev, target];
+    });
+  }, []);
 
   const envInfo = useMemo<EnvInfo>(() => {
     return {
@@ -277,7 +332,8 @@ export function FeedbackButton({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           category,
-          area,
+          area: areas[0] ?? "other",
+          areas,
           body: trimmedBody,
           contact: contact.trim(),
           envInfo,
@@ -474,8 +530,8 @@ export function FeedbackButton({
                   {success.issueNumber != null && (
                     <p className={styles.note}>
                       {isZh
-                        ? `已自动加入版本号（${APP_VERSION}）面板的「我的反馈」中，问题解决后会仅向你弹窗提醒。`
-                        : `Added to "My Feedback" inside the ${APP_VERSION} version panel — you'll be notified once it's resolved.`}
+                        ? `已自动加入版本号（${APP_VERSION}）面板的「我的反馈」中，待办、处理中或解决时都会同步提醒你最新状态。`
+                        : `Added to "My Feedback" inside the ${APP_VERSION} version panel — you'll get notified as its status progresses.`}
                     </p>
                   )}
                   {success.contactStored && (
@@ -505,14 +561,14 @@ export function FeedbackButton({
                     <legend className={styles.legend}>
                       {isZh ? "反馈类型" : "Feedback type"}
                     </legend>
-                    <div className={styles.pills}>
+                    <div className={styles.options}>
                       {CATEGORIES.map((c) => (
                         <button
                           key={c}
                           type="button"
                           className={clsx(
-                            styles.pill,
-                            category === c && styles.pillActive,
+                            styles.optionButton,
+                            category === c && styles.optionButtonActive,
                           )}
                           aria-pressed={category === c}
                           data-feedback-category={c}
@@ -528,26 +584,39 @@ export function FeedbackButton({
 
                   <fieldset className={styles.field}>
                     <legend className={styles.legend}>
-                      {isZh ? "受影响板块" : "Affected area"}
+                      {isZh
+                        ? "涉及模块（可多选）"
+                        : "Related modules (multi-select)"}
                     </legend>
-                    <div className={styles.pills}>
-                      {AREAS.map((a) => (
-                        <button
-                          key={a}
-                          type="button"
-                          className={clsx(
-                            styles.pill,
-                            area === a && styles.pillActive,
-                          )}
-                          aria-pressed={area === a}
-                          data-feedback-area={a}
-                          onClick={() => {
-                            setArea(a);
-                          }}
-                        >
-                          {isZh ? AREA_LABELS[a].zh : AREA_LABELS[a].en}
-                        </button>
-                      ))}
+                    <div className={styles.options}>
+                      {AREAS.map((a) => {
+                        const selected = areas.includes(a);
+                        return (
+                          <button
+                            key={a}
+                            type="button"
+                            className={clsx(
+                              styles.optionButton,
+                              selected && styles.optionButtonActive,
+                            )}
+                            aria-pressed={selected}
+                            data-feedback-area={a}
+                            onClick={() => {
+                              handleToggleArea(a);
+                            }}
+                          >
+                            {selected && (
+                              <span
+                                className={styles.checkMark}
+                                aria-hidden="true"
+                              >
+                                ✓
+                              </span>
+                            )}
+                            {isZh ? AREA_LABELS[a].zh : AREA_LABELS[a].en}
+                          </button>
+                        );
+                      })}
                     </div>
                   </fieldset>
 

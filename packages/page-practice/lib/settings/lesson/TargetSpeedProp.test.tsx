@@ -78,7 +78,7 @@ test("edits EN and ZH target speeds independently and resets both to defaults", 
     isNotNull(r.queryByText("Target typing speed (English):"));
     isNotNull(
       r.queryByText(
-        /Chinese, English, and Code target typing speeds are saved/,
+        /Chinese, English, Code, and Markdown target typing speeds are saved/,
       ),
     );
     const sliderEn = r.getByRole("slider") as HTMLInputElement;

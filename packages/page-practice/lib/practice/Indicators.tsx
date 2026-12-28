@@ -9,6 +9,7 @@ import {
   GuidedLesson,
   type LessonKey,
   lessonProps,
+  MarkdownLesson,
   NumbersLesson,
   Target,
 } from "@keybr/lesson";
@@ -279,14 +280,20 @@ export const Indicators = memo(function Indicators({
           onKeyHoverOut={handleKeyHoverOut}
         />
       )}
-      {!(lesson instanceof CodeLesson || lesson instanceof NumbersLesson) && (
+      {!(
+        lesson instanceof CodeLesson ||
+        lesson instanceof NumbersLesson ||
+        (lesson instanceof MarkdownLesson &&
+          !settings.get(lessonProps.markdown.progressive))
+      ) && (
         <CurrentKeyRow
           lessonKeys={lessonKeys}
           names={names}
           focusedKeyOverride={focusedRole?.lessonKey ?? null}
           roleBadge={roleBadge}
           progressSlot={
-            lesson instanceof GuidedLesson &&
+            (lesson instanceof GuidedLesson ||
+              lesson instanceof MarkdownLesson) &&
             activeKey != null &&
             keyProgress != null ? (
               <span

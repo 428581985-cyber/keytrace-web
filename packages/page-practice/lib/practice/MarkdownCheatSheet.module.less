@@ -1,0 +1,260 @@
+.backdrop {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background-color: rgba(0, 0, 0, 0.62);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(86rem, 94vi);
+  max-block-size: 88vb;
+  border: var(--separator-border);
+  border-radius: 0.6rem;
+  overflow: hidden;
+  color: var(--text-color);
+  background-color: var(--background-color);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 1.6rem;
+  padding-block: 1rem;
+  border-block-end: var(--separator-border);
+  background-color: var(--primary-l1);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
+.closeButton {
+  padding-inline: 1rem;
+  padding-block: 0.4rem;
+  border: var(--separator-border);
+  border-radius: 0.35rem;
+  color: var(--text-color);
+  background-color: var(--background-color);
+  font-family: var(--default-font-family);
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.closeButton:hover {
+  border-color: var(--accent);
+}
+
+.content {
+  padding: 1.35rem 1.6rem;
+  overflow-block: auto;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  border: var(--separator-border);
+  border-radius: 0.45rem;
+  overflow: hidden;
+  background-color: var(--primary-l1);
+}
+
+.cardHead {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-inline: 1rem;
+  padding-block: 0.6rem;
+  border-block-end: var(--separator-border);
+}
+
+.cardTitle {
+  color: var(--text-color);
+  font-size: 1.28rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cardNote {
+  color: var(--Name-color);
+  font-size: 1.05rem;
+  text-align: end;
+}
+
+.cardSplit {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.sourcePane {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-inline-end: var(--separator-border);
+  color: var(--syntax-keyword);
+  background-color: var(--background-color);
+  font-family: monospace;
+  font-size: 1.3rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.spaceDot {
+  color: var(--Name-color);
+  opacity: 0.55;
+}
+
+.previewPane {
+  padding: 0.85rem 1.05rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+
+.previewStack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.demoH1 {
+  font-size: 1.65rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.demoH2 {
+  font-size: 1.42rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.demoH3 {
+  font-size: 1.24rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.demoLink {
+  color: var(--syntax-keyword);
+  text-decoration: underline;
+}
+
+.demoChip {
+  padding-inline: 0.4rem;
+  padding-block: 0.1rem;
+  border: var(--separator-border);
+  border-radius: 0.25rem;
+  font-size: 0.9em;
+}
+
+.demoQuote {
+  padding-inline-start: 0.65rem;
+  border-inline-start: 3px solid var(--accent);
+  color: var(--Name-color);
+}
+
+.demoCallout {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding-inline: 0.65rem;
+  padding-block: 0.25rem;
+  border-inline-start: 3px solid var(--syntax-keyword);
+  border-radius: 0.25rem;
+  background-color: rgba(128, 128, 128, 0.12);
+}
+
+.demoBadge {
+  color: var(--syntax-keyword);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.demoCode {
+  padding-inline: 0.35rem;
+  padding-block: 0.05rem;
+  border-radius: 0.25rem;
+  color: var(--syntax-string);
+  background-color: rgba(128, 128, 128, 0.16);
+  font-family: monospace;
+}
+
+.demoCodeBlock {
+  border: var(--separator-border);
+  border-radius: 0.3rem;
+  overflow: hidden;
+  background-color: var(--background-color);
+}
+
+.demoCodeLang {
+  padding-inline: 0.55rem;
+  padding-block: 0.15rem;
+  border-block-end: var(--separator-border);
+  color: var(--Name-color);
+  font-family: monospace;
+  font-size: 0.95rem;
+}
+
+.demoCodePre {
+  margin: 0;
+  padding: 0.45rem 0.65rem;
+  color: var(--syntax-string);
+  font-family: monospace;
+  font-size: 1.15rem;
+}
+
+.demoTable {
+  border-collapse: collapse;
+  font-size: 1.15rem;
+}
+
+.demoTable th,
+.demoTable td {
+  padding-inline: 0.65rem;
+  padding-block: 0.25rem;
+  border: var(--separator-border);
+}
+
+.demoTable th {
+  background-color: rgba(128, 128, 128, 0.12);
+}
+
+.demoMath {
+  padding-inline: 0.35rem;
+  padding-block: 0.05rem;
+  border-radius: 0.25rem;
+  color: var(--syntax-number);
+  background-color: rgba(128, 128, 128, 0.14);
+  font-family: monospace;
+  font-style: italic;
+}
+
+.demoWiki {
+  padding-inline: 0.35rem;
+  padding-block: 0.05rem;
+  border-radius: 0.25rem;
+  color: var(--syntax-keyword);
+  background-color: rgba(128, 128, 128, 0.14);
+}
