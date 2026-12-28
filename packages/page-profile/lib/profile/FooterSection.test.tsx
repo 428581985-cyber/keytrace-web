@@ -137,3 +137,131 @@ test("FooterSection exports and imports both typing results and user settings", 
     window.alert = prevAlert;
   }
 });
+
+test("FooterSection hides manual reminder and redundant file row when desktop v0.6.2+ mirror is active", async () => {
+  const faker = new ResultFaker();
+  const manyResults: Result[] = [];
+  for (let i = 0; i < 60; i++) {
+    manyResults.push(faker.nextResult({ layout: Layout.EN_US }));
+  }
+
+  const prevFetch = globalThis.fetch;
+  const prevPicker = (window as unknown as Record<string, unknown>)
+    .showSaveFilePicker;
+  (window as unknown as Record<string, unknown>).showSaveFilePicker =
+    async () => ({});
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        ok: true,
+        active: true,
+        version: "v0.6.3",
+        webBackupSupported: true,
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    )) as typeof fetch;
+
+  const view = render(
+    <FakeIntlProvider>
+      <SettingsContext.Provider
+        value={{ settings: new Settings(), updateSettings: () => {} }}
+      >
+        <ResultContext.Provider
+          value={{
+            results: manyResults,
+            appendResults: () => {},
+            replaceResults: () => {},
+            clearResults: () => {},
+          }}
+        >
+          <FooterSection />
+        </ResultContext.Provider>
+      </SettingsContext.Provider>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    await waitFor(() => {
+      isNotNull(view.container.querySelector('[data-vault-desktop="true"]'));
+    });
+    isNull(view.container.querySelector('[data-backup-reminder="true"]'));
+    isNull(
+      view.container.querySelector('[data-desktop-upgrade-reminder="true"]'),
+    );
+    isNull(view.container.querySelector('[data-vault-file-row="true"]'));
+  } finally {
+    view.unmount();
+    globalThis.fetch = prevFetch;
+    if (prevPicker === undefined) {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    } else {
+      (window as unknown as Record<string, unknown>).showSaveFilePicker =
+        prevPicker;
+    }
+  }
+});
+
+test("FooterSection shows desktop upgrade notice instead of manual JSON nag on legacy desktop", async () => {
+  const faker = new ResultFaker();
+  const manyResults: Result[] = [];
+  for (let i = 0; i < 60; i++) {
+    manyResults.push(faker.nextResult({ layout: Layout.EN_US }));
+  }
+
+  const prevFetch = globalThis.fetch;
+  const prevPicker = (window as unknown as Record<string, unknown>)
+    .showSaveFilePicker;
+  (window as unknown as Record<string, unknown>).showSaveFilePicker =
+    async () => ({});
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        ok: true,
+        active: true,
+        version: "v0.6.0",
+        webBackupSupported: false,
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    )) as typeof fetch;
+
+  const view = render(
+    <FakeIntlProvider>
+      <SettingsContext.Provider
+        value={{ settings: new Settings(), updateSettings: () => {} }}
+      >
+        <ResultContext.Provider
+          value={{
+            results: manyResults,
+            appendResults: () => {},
+            replaceResults: () => {},
+            clearResults: () => {},
+          }}
+        >
+          <FooterSection />
+        </ResultContext.Provider>
+      </SettingsContext.Provider>
+    </FakeIntlProvider>,
+  );
+
+  try {
+    await waitFor(() => {
+      isNotNull(
+        view.container.querySelector('[data-vault-desktop-upgrade="true"]'),
+      );
+      isNotNull(
+        view.container.querySelector('[data-desktop-upgrade-reminder="true"]'),
+      );
+    });
+    isNull(view.container.querySelector('[data-backup-reminder="true"]'));
+    isNull(view.container.querySelector('[data-vault-file-row="true"]'));
+  } finally {
+    view.unmount();
+    globalThis.fetch = prevFetch;
+    if (prevPicker === undefined) {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    } else {
+      (window as unknown as Record<string, unknown>).showSaveFilePicker =
+        prevPicker;
+    }
+  }
+});
