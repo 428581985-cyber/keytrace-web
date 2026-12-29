@@ -136,10 +136,8 @@ test("hides KeyTrace link and skips polling when keytraceAvailable is false", ()
     isNull(r.queryByText("键盘监控"));
     isNull(r.queryByText("KeyTrace Monitor"));
     const upgradeLink = r.getByRole("link", { name: "升级桌面监控" });
-    equal(
-      upgradeLink.getAttribute("href"),
-      "https://github.com/428581985-cyber/keytrace/releases/latest",
-    );
+    equal(upgradeLink.getAttribute("href"), "https://keytrace.me/api/download");
+    equal(upgradeLink.hasAttribute("download"), true);
     const websiteLink = r.getByRole("link", { name: "官方网站" });
     equal(websiteLink.getAttribute("href"), "https://keytrace.me/");
     const feedbackButton = r.container.querySelector(
@@ -208,10 +206,7 @@ test("hides upgrade desktop link on non-Windows devices and ignores obsolete ins
     const localLink = winInstalledRender.getByRole("link", {
       name: "升级桌面监控",
     });
-    equal(
-      localLink.getAttribute("href"),
-      "https://github.com/428581985-cyber/keytrace/releases/latest",
-    );
+    equal(localLink.getAttribute("href"), "https://keytrace.me/api/download");
   } finally {
     winInstalledRender.unmount();
     window.localStorage.removeItem("keybr.desktopSuiteInstalled");

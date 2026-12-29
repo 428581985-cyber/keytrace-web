@@ -5,9 +5,16 @@ import {
   type ResultJson,
   resultToJson,
 } from "@keybr/result-io";
-import { type Settings } from "@keybr/settings";
+import { Settings } from "@keybr/settings";
 
 export const BACKUP_REMINDER_THRESHOLD = 50;
+export const BACKUP_ONBOARDING_THRESHOLD = 5;
+export const DESKTOP_DOWNLOAD_DIRECT_URL = "https://keytrace.me/api/download";
+export const DESKTOP_RELEASES_FALLBACK_URL =
+  "https://github.com/428581985-cyber/keytrace/releases/latest";
+export const BACKUP_JSON_FILENAME = "keytrace-backup.json";
+export const BACKUP_PREV_FILENAME = "keytrace-backup.prev.json";
+export const DESKTOP_PENDING_COOLDOWN_MS = 3 * 24 * 60 * 60 * 1000;
 
 const LAST_EXPORTED_COUNT_KEY = "keybr.backup.lastExportedCount.v1";
 const LAST_EXPORTED_AT_KEY = "keybr.backup.lastExportedAt.v1";
@@ -15,10 +22,13 @@ const REMINDER_DISMISSED_COUNT_KEY = "keybr.backup.reminderDismissedCount.v1";
 const LAST_DESKTOP_MIRROR_AT_KEY = "keybr.backup.lastDesktopMirrorAt.v1";
 const LAST_FILE_MIRROR_AT_KEY = "keybr.backup.lastFileMirrorAt.v1";
 const RECOVERY_DISMISSED_AT_KEY = "keybr.backup.recoveryDismissedAt.v1";
+const ONBOARDING_STATUS_KEY = "keybr.backup.onboardingStatus.v1";
+const BROWSER_ONLY_COUNT_KEY = "keybr.backup.browserOnlyCount.v1";
+const DESKTOP_PENDING_AT_KEY = "keybr.backup.desktopPendingAt.v1";
 
 const VAULT_DB_NAME = "keytrace-backup-vault";
 const VAULT_STORE_NAME = "handles";
-const AUTO_BACKUP_HANDLE_KEY = "auto-backup-file";
+const AUTO_BACKUP_HANDLE_KEY = "auto-backup-dir";
 
 export type KeyTraceBackupFile = {
   readonly version: 2;
@@ -36,28 +46,107 @@ export type ParsedBackupPayload = {
 type FileSystemWritableLike = {
   write: (data: string | Blob) => Promise<void>;
   close: () => Promise<void>;
+  abort?: () => Promise<void>;
 };
 
 type FileSystemFileHandleLike = {
-  readonly name: string;
+  getFile: () => Promise<{ text: () => Promise<string> }>;
   createWritable: () => Promise<FileSystemWritableLike>;
-  queryPermission?: (descriptor?: {
-    readonly mode?: "read" | "readwrite";
-  }) => Promise<"granted" | "denied" | "prompt">;
-  requestPermission?: (descriptor?: {
-    readonly mode?: "read" | "readwrite";
-  }) => Promise<"granted" | "denied" | "prompt">;
 };
 
-export type BoundBackupFileInfo = {
+type FileSystemDirectoryHandleLike = {
+  readonly kind: "directory";
+  readonly name: string;
+  getFileHandle: (
+    name: string,
+    options?: { readonly create?: boolean },
+  ) => Promise<FileSystemFileHandleLike>;
+  queryPermission: (descriptor: {
+    readonly mode: "readwrite";
+  }) => Promise<PermissionState>;
+  requestPermission: (descriptor: {
+    readonly mode: "readwrite";
+  }) => Promise<PermissionState>;
+};
+
+export type BackupOs = "windows" | "macos" | "linux" | "mobile";
+export type BackupEnvironment = {
+  readonly os: BackupOs;
+  readonly directoryPickerSupported: boolean;
+};
+export type BoundBackupFolderInfo = {
   readonly name: string;
   readonly permission: "granted" | "prompt" | "denied";
 };
+export type BackupWriteFailureReason =
+  | "unsupported"
+  | "no_folder"
+  | "permission_prompt"
+  | "permission_denied"
+  | "folder_missing"
+  | "drop_guard"
+  | "write_failed";
+export type BackupDropGuardInfo = {
+  readonly diskResultCount: number;
+  readonly localResultCount: number;
+  readonly payload: ParsedBackupPayload;
+};
+export type BackupFolderWriteResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: BackupWriteFailureReason;
+      readonly dropGuard?: BackupDropGuardInfo;
+    };
+export type BackupFolderBindResult =
+  | {
+      readonly ok: true;
+      readonly name: string;
+      readonly existingBackup: ParsedBackupPayload | null;
+      readonly mergedResultCount: number;
+    }
+  | {
+      readonly ok: false;
+      readonly cancelled?: boolean;
+      readonly error:
+        | "unsupported"
+        | "system_dir_blocked"
+        | "incognito_blocked"
+        | "permission_denied"
+        | "write_failed"
+        | "picker_failed";
+    };
+export type BackupOnboardingStatus =
+  "unseen" | "browser_only" | "desktop_pending";
+export type BackupVaultAlert =
+  | null
+  | { readonly type: "folder_missing"; readonly folderName: string }
+  | { readonly type: "permission_denied"; readonly folderName: string }
+  | ({
+      readonly type: "drop_guard";
+      readonly folderName: string;
+    } & BackupDropGuardInfo);
+
+/** Temporary profile UI compatibility; all operations use directory mode. */
+export type BoundBackupFileInfo = BoundBackupFolderInfo;
 
 export type StoragePersistenceState =
   "persisted" | "not-persisted" | "unsupported";
 
 const listeners = new Set<() => void>();
+const storageWindows = new WeakSet<Window>();
+
+function listenForStorageChanges(): void {
+  if (typeof window === "undefined" || storageWindows.has(window)) return;
+  window.addEventListener("storage", (event) => {
+    if (event.key == null || event.key.startsWith("keybr.backup.")) {
+      emitChange();
+    }
+  });
+  storageWindows.add(window);
+}
+
+listenForStorageChanges();
 
 function emitChange(): void {
   for (const listener of listeners) {
@@ -66,6 +155,7 @@ function emitChange(): void {
 }
 
 export function subscribeBackupVault(listener: () => void): () => void {
+  listenForStorageChanges();
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -356,20 +446,151 @@ export function dismissRecoveryBanner(exportedAt: string | null): void {
   emitChange();
 }
 
-export function isAutoBackupFileSupported(): boolean {
-  if (typeof window === "undefined" || typeof indexedDB === "undefined") {
-    return false;
+export function getBackupReadmeSpec(locale: string): {
+  readonly filename: string;
+  readonly content: string;
+} {
+  if (locale.toLowerCase().startsWith("zh")) {
+    return {
+      filename: "备份说明-请勿误删.txt",
+      content: `KeyTrace 本地备份说明
+
+此目录保存 KeyTrace (app.keytrace.me) 的本地自动备份。请保留这些文件，以便在浏览器数据丢失后恢复。
+
+${BACKUP_JSON_FILENAME}：最新备份，包含练习记录和设置。
+${BACKUP_PREV_FILENAME}：上一次备份，仅在已有有效且非空的备份时生成。
+
+恢复步骤：
+1. 打开 https://app.keytrace.me/profile 。
+2. 点击「导入数据」，选择此目录中的 ${BACKUP_JSON_FILENAME}。
+3. 按页面提示完成导入。也可以在「本地防丢保护」中重新选择此文件夹，自动合并并恢复数据。
+`,
+    };
   }
+  return {
+    filename: "README-Backup-Do-Not-Delete.txt",
+    content: `KeyTrace local backup guide
+
+This directory holds local automatic backups for KeyTrace (app.keytrace.me). Keep these files for recovery if browser data is lost.
+
+${BACKUP_JSON_FILENAME}: the latest backup, containing practice records and settings.
+${BACKUP_PREV_FILENAME}: the previous backup, created only when a valid, non-empty backup already exists.
+
+Recovery steps:
+1. Open https://app.keytrace.me/profile .
+2. Click "Import Data" and select ${BACKUP_JSON_FILENAME} in this directory.
+3. Follow the page instructions to complete the import. Alternatively, select this folder again under "Local Anti-Loss Protection" to merge and restore data automatically.
+`,
+  };
+}
+
+export function isAutoBackupFolderSupported(): boolean {
   return (
-    typeof (window as unknown as { showSaveFilePicker?: unknown })
-      .showSaveFilePicker === "function"
+    typeof window !== "undefined" &&
+    typeof indexedDB !== "undefined" &&
+    typeof (window as unknown as { showDirectoryPicker?: unknown })
+      .showDirectoryPicker === "function"
   );
 }
 
-function openVaultDb(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === "undefined") {
-    return Promise.resolve(null);
+export function detectBackupEnvironment(): BackupEnvironment {
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const os: BackupOs = /Android|iPhone|iPad|iPod/i.test(ua)
+    ? "mobile"
+    : /Windows/i.test(ua)
+      ? "windows"
+      : /Macintosh|Mac OS/i.test(ua)
+        ? "macos"
+        : "linux";
+  return { os, directoryPickerSupported: isAutoBackupFolderSupported() };
+}
+
+export function getBackupOnboardingState(): {
+  readonly status: BackupOnboardingStatus;
+  readonly browserOnlyResultCount: number;
+  readonly desktopDownloadStartedAt: number | null;
+} {
+  const stored = readString(ONBOARDING_STATUS_KEY);
+  return {
+    status:
+      stored === "browser_only" || stored === "desktop_pending"
+        ? stored
+        : "unseen",
+    browserOnlyResultCount: readInt(BROWSER_ONLY_COUNT_KEY),
+    desktopDownloadStartedAt: readInt(DESKTOP_PENDING_AT_KEY) || null,
+  };
+}
+
+export function acknowledgeBrowserOnlyBackup(resultCount: number): void {
+  writeString(BROWSER_ONLY_COUNT_KEY, String(Math.max(0, resultCount)));
+  writeString(ONBOARDING_STATUS_KEY, "browser_only");
+  emitChange();
+}
+
+export function markDesktopDownloadStarted(): void {
+  writeString(DESKTOP_PENDING_AT_KEY, String(Date.now()));
+  writeString(ONBOARDING_STATUS_KEY, "desktop_pending");
+  emitChange();
+}
+
+export function resetDesktopDownloadPending(): void {
+  if (getBackupOnboardingState().status === "desktop_pending") {
+    writeString(ONBOARDING_STATUS_KEY, "unseen");
   }
+  writeString(DESKTOP_PENDING_AT_KEY, "0");
+  emitChange();
+}
+
+export function shouldShowBackupOnboarding({
+  resultCount,
+  desktopBackupReady,
+  desktopNeedsUpgrade,
+  boundFolder,
+  now = Date.now(),
+}: {
+  readonly resultCount: number;
+  readonly desktopBackupReady: boolean;
+  readonly desktopNeedsUpgrade: boolean;
+  readonly boundFolder: BoundBackupFolderInfo | null;
+  readonly now?: number;
+}): boolean {
+  if (
+    resultCount < BACKUP_ONBOARDING_THRESHOLD ||
+    desktopBackupReady ||
+    desktopNeedsUpgrade ||
+    boundFolder?.permission === "granted"
+  )
+    return false;
+  const state = getBackupOnboardingState();
+  if (state.status === "browser_only") return false;
+  return (
+    state.status !== "desktop_pending" ||
+    state.desktopDownloadStartedAt == null ||
+    now - state.desktopDownloadStartedAt >= DESKTOP_PENDING_COOLDOWN_MS
+  );
+}
+
+let vaultAlert: BackupVaultAlert = null;
+
+export function getBackupVaultAlert(): BackupVaultAlert {
+  return vaultAlert;
+}
+
+function setBackupVaultAlert(alert: BackupVaultAlert): void {
+  vaultAlert = alert;
+  emitChange();
+}
+
+export function clearBackupVaultAlert(): void {
+  setBackupVaultAlert(null);
+}
+
+function errorName(error: unknown): string {
+  return isPlainRecord(error) ? String(error.name ?? "") : "";
+}
+
+function openVaultDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
   return new Promise((resolve) => {
     try {
       const req = indexedDB.open(VAULT_DB_NAME, 1);
@@ -387,7 +608,7 @@ function openVaultDb(): Promise<IDBDatabase | null> {
   });
 }
 
-async function readStoredFileHandle(): Promise<FileSystemFileHandleLike | null> {
+async function readStoredFolderHandle(): Promise<FileSystemDirectoryHandleLike | null> {
   const db = await openVaultDb();
   if (db == null) return null;
   return new Promise((resolve) => {
@@ -395,11 +616,17 @@ async function readStoredFileHandle(): Promise<FileSystemFileHandleLike | null> 
       const tx = db.transaction(VAULT_STORE_NAME, "readonly");
       const req = tx.objectStore(VAULT_STORE_NAME).get(AUTO_BACKUP_HANDLE_KEY);
       req.onsuccess = () => {
-        db.close();
-        const val = req.result as FileSystemFileHandleLike | undefined;
-        resolve(val && typeof val.createWritable === "function" ? val : null);
+        const value = req.result as FileSystemDirectoryHandleLike | undefined;
+        resolve(
+          value?.kind === "directory" &&
+            typeof value.getFileHandle === "function"
+            ? value
+            : null,
+        );
       };
-      req.onerror = () => {
+      req.onerror = () => resolve(null);
+      tx.oncomplete = () => db.close();
+      tx.onabort = () => {
         db.close();
         resolve(null);
       };
@@ -410,152 +637,272 @@ async function readStoredFileHandle(): Promise<FileSystemFileHandleLike | null> 
   });
 }
 
-async function writeStoredFileHandle(
-  handle: FileSystemFileHandleLike | null,
+async function writeStoredFolderHandle(
+  handle: FileSystemDirectoryHandleLike | null,
 ): Promise<void> {
   const db = await openVaultDb();
-  if (db == null) return;
-  await new Promise<void>((resolve) => {
+  if (db == null) throw new Error("Backup handle storage is unavailable");
+  await new Promise<void>((resolve, reject) => {
     try {
       const tx = db.transaction(VAULT_STORE_NAME, "readwrite");
       const store = tx.objectStore(VAULT_STORE_NAME);
-      if (handle == null) {
-        store.delete(AUTO_BACKUP_HANDLE_KEY);
-      } else {
-        store.put(handle, AUTO_BACKUP_HANDLE_KEY);
-      }
+      if (handle == null) store.delete(AUTO_BACKUP_HANDLE_KEY);
+      else store.put(handle, AUTO_BACKUP_HANDLE_KEY);
       tx.oncomplete = () => {
         db.close();
         resolve();
       };
-      tx.onerror = () => {
+      tx.onabort = tx.onerror = () => {
         db.close();
-        resolve();
+        reject(tx.error ?? new Error("Backup handle storage failed"));
       };
-    } catch {
+    } catch (error) {
       db.close();
-      resolve();
+      reject(error);
     }
   });
 }
 
-async function writeToHandle(
-  handle: FileSystemFileHandleLike,
-  payloadJson: string,
-): Promise<boolean> {
+async function readBackupText(
+  handle: FileSystemDirectoryHandleLike,
+): Promise<string | null> {
+  let file;
   try {
-    const writable = await handle.createWritable();
-    await writable.write(payloadJson);
+    file = await handle.getFileHandle(BACKUP_JSON_FILENAME);
+  } catch (error) {
+    if (errorName(error) === "NotFoundError") return null;
+    throw error;
+  }
+  return (await file.getFile()).text();
+}
+
+function parseBackupText(text: string | null): ParsedBackupPayload | null {
+  if (text == null) return null;
+  try {
+    return parseBackupPayload(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
+
+function isNonEmptyBackup(payload: ParsedBackupPayload | null): boolean {
+  return (
+    payload != null &&
+    (payload.rawResults.length > 0 ||
+      (payload.rawSettings != null &&
+        Object.keys(payload.rawSettings).length > 0))
+  );
+}
+
+async function writeDirectoryFile(
+  handle: FileSystemDirectoryHandleLike,
+  filename: string,
+  text: string,
+): Promise<void> {
+  const file = await handle.getFileHandle(filename, { create: true });
+  // File System Access commits the temporary file only when close() succeeds.
+  const writable = await file.createWritable();
+  try {
+    await writable.write(text);
     await writable.close();
-    recordFileMirrorSuccess();
-    return true;
-  } catch {
-    return false;
+  } catch (error) {
+    await writable.abort?.().catch(() => {});
+    throw error;
   }
 }
 
-export async function getBoundBackupFileInfo(): Promise<BoundBackupFileInfo | null> {
-  if (!isAutoBackupFileSupported()) {
-    return null;
-  }
-  const handle = await readStoredFileHandle();
-  if (handle == null) {
-    return null;
-  }
-  let permission: "granted" | "prompt" | "denied" = "granted";
+async function ensureBackupReadme(
+  handle: FileSystemDirectoryHandleLike,
+  locale: string,
+): Promise<void> {
+  const { filename, content } = getBackupReadmeSpec(locale);
   try {
-    if (typeof handle.queryPermission === "function") {
-      permission = await handle.queryPermission({ mode: "readwrite" });
-    }
-  } catch {
-    permission = "prompt";
+    await handle.getFileHandle(filename);
+    return;
+  } catch (error) {
+    if (errorName(error) !== "NotFoundError") throw error;
   }
-  return { name: handle.name || "keytrace-backup.json", permission };
+  await writeDirectoryFile(handle, filename, content);
 }
 
-export async function bindAutoBackupFile(payloadJson: string): Promise<
-  | { readonly ok: true; readonly name: string }
-  | {
-      readonly ok: false;
-      readonly cancelled?: boolean;
-      readonly error?: string;
-    }
-> {
-  if (!isAutoBackupFileSupported()) {
+// Serialize this tab's read/guard/rotate/write sequences so mirrors cannot race.
+let pendingFolderOperation: Promise<unknown> = Promise.resolve();
+function withFolderLock<T>(operation: () => Promise<T>): Promise<T> {
+  const next = pendingFolderOperation.then(operation);
+  pendingFolderOperation = next.catch(() => {});
+  return next;
+}
+
+export async function getBoundBackupFolderInfo(): Promise<BoundBackupFolderInfo | null> {
+  const handle = await readStoredFolderHandle();
+  if (handle == null) return null;
+  let permission: PermissionState = "prompt";
+  try {
+    permission = await handle.queryPermission({ mode: "readwrite" });
+  } catch {
+    // An inaccessible permission state requires a user gesture to retry.
+  }
+  return { name: handle.name, permission };
+}
+
+export async function bindAutoBackupFolder(options: {
+  readonly locale: string;
+  readonly results: readonly Result[];
+  readonly settings: Settings;
+}): Promise<BackupFolderBindResult> {
+  if (!isAutoBackupFolderSupported())
     return { ok: false, error: "unsupported" };
-  }
+  let handle: FileSystemDirectoryHandleLike;
   try {
-    const picker = (
+    handle = await (
       window as unknown as {
-        showSaveFilePicker: (
-          options?: unknown,
-        ) => Promise<FileSystemFileHandleLike>;
+        showDirectoryPicker: (
+          options: unknown,
+        ) => Promise<FileSystemDirectoryHandleLike>;
       }
-    ).showSaveFilePicker;
-    const handle = await picker({
-      suggestedName: "keytrace-backup.json",
-      types: [
-        {
-          description: "KeyTrace JSON Backup",
-          accept: { "application/json": [".json"] },
-        },
-      ],
+    ).showDirectoryPicker({
+      id: "keytrace-backup-dir",
+      startIn: "documents",
+      mode: "readwrite",
     });
-    const wrote = await writeToHandle(handle, payloadJson);
-    if (!wrote) {
-      return { ok: false, error: "write_failed" };
+  } catch (error) {
+    switch (errorName(error)) {
+      case "AbortError":
+        return { ok: false, cancelled: true, error: "picker_failed" };
+      case "NotAllowedError":
+        return { ok: false, error: "permission_denied" };
+      case "SecurityError":
+        return {
+          ok: false,
+          error: /system|sensitive|contains/i.test(
+            isPlainRecord(error) ? String(error.message ?? "") : "",
+          )
+            ? "system_dir_blocked"
+            : "incognito_blocked",
+        };
+      default:
+        return { ok: false, error: "picker_failed" };
     }
-    await writeStoredFileHandle(handle);
-    emitChange();
-    return { ok: true, name: handle.name || "keytrace-backup.json" };
-  } catch (err) {
-    const name =
-      err != null && typeof err === "object"
-        ? String((err as { name?: unknown }).name ?? "")
-        : "";
-    if (name === "AbortError") {
-      return { ok: false, cancelled: true };
-    }
-    return { ok: false, error: "picker_failed" };
   }
+  return withFolderLock(async () => {
+    try {
+      const existingText = await readBackupText(handle);
+      const existingBackup = parseBackupText(existingText);
+      const mergedResults = mergeBackupResults(
+        options.results,
+        existingBackup?.rawResults ?? [],
+      ).merged;
+      const settings =
+        !hasUserCustomSettings(options.settings) &&
+        existingBackup?.rawSettings != null
+          ? new Settings(existingBackup.rawSettings)
+          : options.settings;
+      const payloadJson = JSON.stringify(
+        buildBackupPayload(mergedResults, settings),
+        null,
+        2,
+      );
+      if (isNonEmptyBackup(existingBackup)) {
+        await writeDirectoryFile(handle, BACKUP_PREV_FILENAME, existingText!);
+      }
+      await writeDirectoryFile(handle, BACKUP_JSON_FILENAME, payloadJson);
+      await ensureBackupReadme(handle, options.locale);
+      await writeStoredFolderHandle(handle);
+      clearBackupVaultAlert();
+      recordFileMirrorSuccess();
+      return {
+        ok: true,
+        name: handle.name,
+        existingBackup,
+        mergedResultCount: mergedResults.length,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          errorName(error) === "NotAllowedError"
+            ? "permission_denied"
+            : "write_failed",
+      };
+    }
+  });
 }
 
-export async function writeBoundBackupFile(
+export function writeBoundBackupFolder(
   payloadJson: string,
-  options?: { readonly requestPermission?: boolean },
-): Promise<{ readonly ok: boolean; readonly needsPermission?: boolean }> {
-  if (!isAutoBackupFileSupported()) {
-    return { ok: false };
-  }
-  const handle = await readStoredFileHandle();
-  if (handle == null) {
-    return { ok: false };
-  }
-  try {
-    if (typeof handle.queryPermission === "function") {
-      let state = await handle.queryPermission({ mode: "readwrite" });
-      if (state !== "granted") {
-        if (
-          options?.requestPermission === true &&
-          typeof handle.requestPermission === "function"
-        ) {
-          state = await handle.requestPermission({ mode: "readwrite" });
-        } else {
-          return { ok: false, needsPermission: true };
-        }
+  options?: {
+    readonly locale?: string;
+    readonly requestPermission?: boolean;
+    readonly forceOverwrite?: boolean;
+  },
+): Promise<BackupFolderWriteResult> {
+  return withFolderLock(async () => {
+    if (!isAutoBackupFolderSupported())
+      return { ok: false, reason: "unsupported" };
+    const handle = await readStoredFolderHandle();
+    if (handle == null) return { ok: false, reason: "no_folder" };
+    try {
+      let permission = await handle.queryPermission({ mode: "readwrite" });
+      if (permission === "prompt" && options?.requestPermission === true) {
+        permission = await handle.requestPermission({ mode: "readwrite" });
       }
-      if (state !== "granted") {
-        return { ok: false, needsPermission: true };
+      if (permission === "denied") {
+        setBackupVaultAlert({
+          type: "permission_denied",
+          folderName: handle.name,
+        });
+        return { ok: false, reason: "permission_denied" };
       }
+      if (permission !== "granted")
+        return { ok: false, reason: "permission_prompt" };
+      const local = parseBackupText(payloadJson);
+      // Reject malformed input before touching either backup generation.
+      if (local == null) return { ok: false, reason: "write_failed" };
+      const existingText = await readBackupText(handle);
+      const existing = parseBackupText(existingText);
+      const localResultCount = local.rawResults.length;
+      if (
+        options?.forceOverwrite !== true &&
+        existing != null &&
+        existing.rawResults.length > localResultCount
+      ) {
+        const dropGuard = {
+          diskResultCount: existing.rawResults.length,
+          localResultCount,
+          payload: existing,
+        };
+        setBackupVaultAlert({
+          type: "drop_guard",
+          folderName: handle.name,
+          ...dropGuard,
+        });
+        return { ok: false, reason: "drop_guard", dropGuard };
+      }
+      if (isNonEmptyBackup(existing)) {
+        await writeDirectoryFile(handle, BACKUP_PREV_FILENAME, existingText!);
+      }
+      await writeDirectoryFile(handle, BACKUP_JSON_FILENAME, payloadJson);
+      if (options?.locale != null)
+        await ensureBackupReadme(handle, options.locale);
+      clearBackupVaultAlert();
+      recordFileMirrorSuccess();
+      return { ok: true };
+    } catch (error) {
+      const name = errorName(error);
+      if (name === "NotFoundError" || name === "NotAllowedError") {
+        const reason =
+          name === "NotFoundError" ? "folder_missing" : "permission_denied";
+        setBackupVaultAlert({ type: reason, folderName: handle.name });
+        return { ok: false, reason };
+      }
+      return { ok: false, reason: "write_failed" };
     }
-  } catch {
-    return { ok: false, needsPermission: true };
-  }
-  const ok = await writeToHandle(handle, payloadJson);
-  return { ok };
+  });
 }
 
-export async function unbindAutoBackupFile(): Promise<void> {
-  await writeStoredFileHandle(null);
-  emitChange();
+export function unbindAutoBackupFolder(): Promise<void> {
+  return withFolderLock(async () => {
+    await writeStoredFolderHandle(null);
+    clearBackupVaultAlert();
+  });
 }

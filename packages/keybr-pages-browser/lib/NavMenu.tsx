@@ -1,6 +1,9 @@
 import { lessonProps } from "@keybr/lesson";
 import { type PageInfo, Pages, usePageData } from "@keybr/pages-shared";
-import { useKeyTraceBridgeAvailable } from "@keybr/result-loader";
+import {
+  DESKTOP_DOWNLOAD_DIRECT_URL,
+  useKeyTraceBridgeAvailable,
+} from "@keybr/result-loader";
 import { SettingsContext } from "@keybr/settings";
 import { Icon } from "@keybr/widget";
 import { mdiDownloadOutline, mdiGithub, mdiTranslate, mdiWeb } from "@mdi/js";
@@ -92,11 +95,6 @@ function LanguageToggle({ currentPath }: { readonly currentPath: string }) {
   );
 }
 
-const RELEASES_FALLBACK_URL =
-  "https://github.com/428581985-cyber/keytrace/releases/latest";
-const LATEST_RELEASE_API =
-  "https://api.github.com/repos/428581985-cyber/keytrace/releases/latest";
-
 export function isWindowsDevice(): boolean {
   if (typeof navigator === "undefined") {
     return false;
@@ -104,35 +102,6 @@ export function isWindowsDevice(): boolean {
   const ua = navigator.userAgent ?? "";
   const platform = navigator.platform ?? "";
   return /Win(?:dows|32|64)|WOW64/i.test(ua) || /^Win/i.test(platform);
-}
-
-async function resolveLatestExeUrl(): Promise<string> {
-  try {
-    const res = await fetch(LATEST_RELEASE_API, {
-      headers: { Accept: "application/vnd.github+json" },
-    });
-    if (!res.ok) {
-      return RELEASES_FALLBACK_URL;
-    }
-    const data = (await res.json()) as {
-      assets?: Array<{ name?: string; browser_download_url?: string }>;
-    };
-    const assets = Array.isArray(data.assets) ? data.assets : [];
-    const exe =
-      assets.find(
-        (a) =>
-          typeof a.name === "string" &&
-          /^KeyTrace-Setup-.*-win-x64\.exe$/i.test(a.name),
-      ) ??
-      assets.find(
-        (a) =>
-          typeof a.name === "string" &&
-          /^KeyTrace-.*-win-x64\.exe$/i.test(a.name),
-      );
-    return exe?.browser_download_url || RELEASES_FALLBACK_URL;
-  } catch {
-    return RELEASES_FALLBACK_URL;
-  }
 }
 
 function UpgradeDesktopMenuItem() {
@@ -150,30 +119,14 @@ function UpgradeDesktopLink() {
   const { locale } = useIntl();
   const isZh = locale.startsWith("zh");
   const [downloaded, setDownloaded] = useState(false);
-  const [resolving, setResolving] = useState(false);
-
-  const handleClick = async (event: React.MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
-    if (resolving) {
-      return;
-    }
-    setResolving(true);
-    try {
-      const exeUrl = await resolveLatestExeUrl();
-      setDownloaded(true);
-      window.location.assign(exeUrl);
-    } finally {
-      setResolving(false);
-    }
-  };
-
   return (
     <a
       className={clsx(styles.link, styles.upgradeLink)}
-      href={RELEASES_FALLBACK_URL}
-      onClick={(event) => {
-        void handleClick(event);
-      }}
+      href={DESKTOP_DOWNLOAD_DIRECT_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      download=""
+      onClick={() => setDownloaded(true)}
       title={
         isZh
           ? "下载 KeyTrace Windows 安装包 (.exe)，解锁日常真实打字监控与弱键闭环训练。"
@@ -182,17 +135,13 @@ function UpgradeDesktopLink() {
     >
       <Icon className={styles.icon} shape={mdiDownloadOutline} />
       <span className={styles.label}>
-        {resolving
+        {downloaded
           ? isZh
-            ? "正在获取安装包…"
-            : "Fetching installer…"
-          : downloaded
-            ? isZh
-              ? "安装启动后自动连接"
-              : "Connects automatically after launch"
-            : isZh
-              ? "升级桌面监控"
-              : "Upgrade Desktop"}
+            ? "安装启动后自动连接"
+            : "Connects automatically after launch"
+          : isZh
+            ? "升级桌面监控"
+            : "Upgrade Desktop"}
       </span>
     </a>
   );

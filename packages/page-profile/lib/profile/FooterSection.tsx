@@ -1,14 +1,20 @@
 import { useResults } from "@keybr/result";
 import {
-  bindAutoBackupFile,
-  type BoundBackupFileInfo,
+  bindAutoBackupFolder,
+  type BoundBackupFolderInfo,
   buildBackupPayload,
+  clearBackupVaultAlert,
+  DESKTOP_DOWNLOAD_DIRECT_URL,
+  DESKTOP_RELEASES_FALLBACK_URL,
+  detectBackupEnvironment,
   dismissBackupReminder,
   getBackupReminderInfo,
-  getBoundBackupFileInfo,
+  getBackupVaultAlert,
+  getBoundBackupFolderInfo,
   getLastMirrorTimestamps,
   getStoragePersistenceState,
-  isAutoBackupFileSupported,
+  hasUserCustomSettings,
+  isAutoBackupFolderSupported,
   type KeyTraceBackupFile,
   type KeyTraceBridgeHealth,
   mergeBackupResults,
@@ -17,8 +23,8 @@ import {
   recordManualExport,
   type StoragePersistenceState,
   subscribeBackupVault,
-  unbindAutoBackupFile,
-  writeBoundBackupFile,
+  unbindAutoBackupFolder,
+  writeBoundBackupFolder,
 } from "@keybr/result-loader";
 import { Settings, useSettings } from "@keybr/settings";
 import { Button, Field, FieldList, Icon } from "@keybr/widget";
@@ -51,8 +57,8 @@ export function FooterSection() {
   const { formatMessage, locale } = useIntl();
   const isZh = locale.startsWith("zh");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { results } = useResults();
-  const { settings } = useSettings();
+  const { results, replaceResults } = useResults();
+  const { settings, updateSettings } = useSettings();
   const { handleDownloadData, handleImportData, handleResetData } =
     useCommands();
 
@@ -62,16 +68,20 @@ export function FooterSection() {
   const [desktopHealth, setDesktopHealth] =
     useState<KeyTraceBridgeHealth | null>(null);
   const [bridgeChecked, setBridgeChecked] = useState(false);
-  const [boundFile, setBoundFile] = useState<BoundBackupFileInfo | null>(null);
-  const [fileBusy, setFileBusy] = useState(false);
-  const [fileStatusNote, setFileStatusNote] = useState<string | null>(null);
+  const [boundFolder, setBoundFolder] = useState<BoundBackupFolderInfo | null>(
+    null,
+  );
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
 
-  const fileApiSupported = isAutoBackupFileSupported();
+  const env = detectBackupEnvironment();
+  const folderApiSupported = isAutoBackupFolderSupported();
+  const vaultAlert = getBackupVaultAlert();
 
   const refreshVaultInfo = useCallback(() => {
     void getStoragePersistenceState().then(setPersistState);
-    if (fileApiSupported) {
-      void getBoundBackupFileInfo().then(setBoundFile);
+    if (folderApiSupported) {
+      void getBoundBackupFolderInfo().then(setBoundFolder);
     }
     void probeKeyTraceBridge()
       .then((health) => {
@@ -82,18 +92,18 @@ export function FooterSection() {
         setDesktopHealth(null);
         setBridgeChecked(true);
       });
-  }, [fileApiSupported]);
+  }, [folderApiSupported]);
 
   useEffect(() => {
     refreshVaultInfo();
     const unsub = subscribeBackupVault(() => {
       setVaultTick((t) => t + 1);
-      if (fileApiSupported) {
-        void getBoundBackupFileInfo().then(setBoundFile);
+      if (folderApiSupported) {
+        void getBoundBackupFolderInfo().then(setBoundFolder);
       }
     });
     return unsub;
-  }, [refreshVaultInfo, fileApiSupported]);
+  }, [refreshVaultInfo, folderApiSupported]);
 
   const reminder = getBackupReminderInfo(results.length);
   const mirrors = getLastMirrorTimestamps();
@@ -102,7 +112,7 @@ export function FooterSection() {
   const desktopNeedsUpgrade = desktopConnected && !desktopBackupReady;
   const hasAutoMirror =
     desktopBackupReady ||
-    (boundFile != null && boundFile.permission === "granted");
+    (boundFolder != null && boundFolder.permission === "granted");
   const showManualReminder =
     bridgeChecked &&
     reminder.shouldRemind &&
@@ -113,83 +123,153 @@ export function FooterSection() {
     reminder.shouldRemind &&
     desktopNeedsUpgrade &&
     !hasAutoMirror;
-  const showFileRow =
-    fileApiSupported &&
-    (boundFile != null || (bridgeChecked && !desktopConnected));
+  const showFolderRow =
+    folderApiSupported &&
+    (boundFolder != null || (bridgeChecked && !desktopConnected));
 
-  const handleBindFile = async () => {
-    setFileBusy(true);
-    setFileStatusNote(null);
+  const handleBindFolder = async () => {
+    setFolderBusy(true);
+    setStatusNote(null);
     try {
-      const payloadJson = JSON.stringify(
-        buildBackupPayload(results, settings),
-        null,
-        2,
-      );
-      const res = await bindAutoBackupFile(payloadJson);
+      const res = await bindAutoBackupFolder({ locale, results, settings });
       if (res.ok) {
-        setBoundFile({ name: res.name, permission: "granted" });
-        setFileStatusNote(
-          isZh
-            ? `已绑定「${res.name}」，之后每次练习结束自动静默同步备份。`
-            : `Bound "${res.name}" — backups will sync automatically after each lesson.`,
+        if (res.existingBackup != null) {
+          const { merged } = mergeBackupResults(
+            results,
+            res.existingBackup.rawResults,
+          );
+          replaceResults(merged);
+          if (
+            !hasUserCustomSettings(settings) &&
+            res.existingBackup.rawSettings != null
+          ) {
+            updateSettings(new Settings(res.existingBackup.rawSettings));
+          }
+        }
+        setBoundFolder({ name: res.name, permission: "granted" });
+        setStatusNote(
+          res.existingBackup != null
+            ? isZh
+              ? `已绑定目录「${res.name}」并合并历史记录，当前共 ${res.mergedResultCount} 轮。`
+              : `Bound folder "${res.name}" and merged history (${res.mergedResultCount} lessons total).`
+            : isZh
+              ? `已绑定目录「${res.name}」，之后每次练习结束自动同步。`
+              : `Bound folder "${res.name}". Backups sync automatically after each lesson.`,
         );
       } else if (!res.cancelled) {
-        setFileStatusNote(
-          isZh
-            ? "绑定备份文件失败，请确认该目录可写入后重试。"
-            : "Failed to bind backup file — please check folder permissions.",
-        );
+        const messages = {
+          unsupported: isZh
+            ? "当前浏览器不支持选择备份目录，可手动导出 JSON 备份。"
+            : "This browser does not support backup folders. Export a JSON backup manually.",
+          system_dir_blocked: isZh
+            ? "浏览器不允许直接访问系统目录。请按步骤操作：在「文档」或网盘目录中新建 KeyTrace 文件夹 → 选择文件夹 → 确定。"
+            : "The browser blocks access to this system directory. Follow these steps: create a KeyTrace folder in Documents or a cloud-sync directory → Select Folder → Confirm.",
+          incognito_blocked: isZh
+            ? "当前浏览环境限制了目录访问（如无痕模式）。请在普通窗口重试，或手动导出 JSON 备份。"
+            : "This browsing environment restricts folder access (for example, private browsing). Retry in a regular window or export a JSON backup manually.",
+          permission_denied: isZh
+            ? "浏览器未授予目录写入权限，当前记录仅保存于浏览器本地。可重新选择目录并允许写入。"
+            : "The browser did not grant folder write access. Records remain in browser storage. Select a folder again and allow writing.",
+          write_failed: isZh
+            ? "备份目录写入失败。请检查目录是否可用、磁盘空间和写入权限后重试。"
+            : "Writing to the backup folder failed. Check folder availability, disk space and write permissions, then retry.",
+          picker_failed: isZh
+            ? "无法打开目录选择器。可重试或手动导出 JSON 备份。"
+            : "The folder picker could not open. Retry or export a JSON backup manually.",
+        };
+        setStatusNote(messages[res.error]);
       }
     } finally {
-      setFileBusy(false);
+      setFolderBusy(false);
     }
   };
 
-  const handleSyncBoundFileNow = async () => {
-    setFileBusy(true);
-    setFileStatusNote(null);
+  const handleSyncBoundFolderNow = async (restoreAll = false) => {
+    setFolderBusy(true);
+    setStatusNote(null);
     try {
+      const recovery =
+        restoreAll && vaultAlert?.type === "drop_guard"
+          ? vaultAlert.payload
+          : null;
+      const merged =
+        recovery != null
+          ? mergeBackupResults(results, recovery.rawResults).merged
+          : results;
+      const restoredSettings =
+        recovery?.rawSettings != null && !hasUserCustomSettings(settings)
+          ? new Settings(recovery.rawSettings)
+          : settings;
+      if (recovery != null) {
+        replaceResults(merged);
+        if (restoredSettings !== settings) updateSettings(restoredSettings);
+      }
       const payloadJson = JSON.stringify(
-        buildBackupPayload(results, settings),
+        buildBackupPayload(merged, restoredSettings),
         null,
         2,
       );
-      const res = await writeBoundBackupFile(payloadJson, {
+      const res = await writeBoundBackupFolder(payloadJson, {
+        locale,
         requestPermission: true,
+        forceOverwrite: recovery != null,
       });
       if (res.ok) {
-        if (boundFile != null) {
-          setBoundFile({ ...boundFile, permission: "granted" });
-        }
-        setFileStatusNote(
-          isZh ? "已立即写入最新备份。" : "Latest backup written successfully.",
+        clearBackupVaultAlert();
+        setStatusNote(
+          recovery != null
+            ? isZh
+              ? `已合并恢复全部记录并同步备份，当前共 ${merged.length} 轮。`
+              : `Merged all records and synced the backup (${merged.length} lessons total).`
+            : isZh
+              ? "已写入最新备份。"
+              : "Latest backup written.",
         );
       } else {
-        setFileStatusNote(
-          isZh
-            ? "未获得写入权限，请重新授权或重新绑定文件。"
-            : "Write permission was not granted — please re-authorize or rebind.",
-        );
+        const messages = {
+          unsupported: isZh
+            ? "当前浏览器不支持目录备份，可手动导出 JSON。"
+            : "This browser does not support folder backups. Export JSON manually.",
+          no_folder: isZh
+            ? "尚未绑定备份目录，请选择备份文件夹。"
+            : "No backup folder is bound. Select a backup folder.",
+          permission_prompt: isZh
+            ? "尚未获得写入权限，可重新授权并同步。"
+            : "Write access is pending. Re-authorize and sync to continue.",
+          permission_denied: isZh
+            ? "浏览器已拒绝写入权限，当前仅保存于浏览器本地；可重新选择目录。"
+            : "The browser denied write access. Records remain in browser storage. Select a folder again.",
+          folder_missing: isZh
+            ? "备份目录当前不可用，请重新选择目录。"
+            : "The backup folder is unavailable. Select a folder again.",
+          drop_guard: isZh
+            ? "目录中的记录多于浏览器本地，已暂停写入。可合并恢复全部记录后同步。"
+            : "The folder contains more records than browser storage. Writing is paused. Merge all records to restore and sync.",
+          write_failed: isZh
+            ? "备份写入失败，请检查目录、磁盘空间和写入权限后重试。"
+            : "Backup writing failed. Check the folder, disk space and write permissions, then retry.",
+        };
+        setStatusNote(messages[res.reason]);
       }
     } finally {
-      setFileBusy(false);
+      setBoundFolder(await getBoundBackupFolderInfo());
+      setFolderBusy(false);
     }
   };
 
-  const handleUnbindFile = async () => {
-    setFileBusy(true);
-    setFileStatusNote(null);
+  const handleUnbindFolder = async () => {
+    setFolderBusy(true);
+    setStatusNote(null);
     try {
-      await unbindAutoBackupFile();
-      setBoundFile(null);
-      setFileStatusNote(
+      await unbindAutoBackupFolder();
+      setBoundFolder(null);
+      setStatusNote(
         isZh
-          ? "已解除自动备份文件绑定（原有备份文件保留在你的硬盘中）。"
-          : "Unbound auto-backup file (your existing file stays untouched on disk).",
+          ? "已解除自动备份目录绑定，目录中的备份文件保留。"
+          : "Backup folder unbound. Existing backup files remain in the folder.",
       );
     } finally {
-      setFileBusy(false);
+      setFolderBusy(false);
     }
   };
 
@@ -244,11 +324,21 @@ export function FooterSection() {
           <div className={styles.reminderActions}>
             <a
               className={styles.inlinePrimaryLink}
-              href="https://github.com/428581985-cyber/keytrace/releases/latest"
+              href={DESKTOP_DOWNLOAD_DIRECT_URL}
               target="_blank"
               rel="noopener noreferrer"
             >
               {isZh ? "下载新版桌面端" : "Get latest desktop"}
+            </a>
+            <a
+              className={styles.inlineMutedLink}
+              href={DESKTOP_RELEASES_FALLBACK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {isZh
+                ? "备用下载（GitHub Releases）"
+                : "Alternative download (GitHub Releases)"}
             </a>
             <button
               type="button"
@@ -361,8 +451,8 @@ export function FooterSection() {
                 data-vault-desktop="true"
                 title={
                   isZh
-                    ? "每次练习与修改设置后，自动镜像备份到本机硬盘 %USERPROFILE%\\.keytrace\\web-backup.json（零云端）。"
-                    : "Automatically mirrors backups to your local disk at ~/.keytrace/web-backup.json (zero cloud)."
+                    ? "每次练习与修改设置后，自动镜像备份到本机硬盘 ~/.keytrace/web-backup.json（仅本地保存）。"
+                    : "Automatically mirrors backups to your local disk at ~/.keytrace/web-backup.json (local-only)."
                 }
               >
                 <Icon
@@ -399,26 +489,95 @@ export function FooterSection() {
         <p className={styles.vaultHint}>
           {desktopBackupReady
             ? isZh
-              ? "已开启桌面端自动硬盘镜像，每次练习与修改设置后会自动备份至本机硬盘（~/.keytrace/web-backup.json，零云端），清理浏览器数据或换浏览器后可一键恢复。"
-              : "Desktop disk mirroring is active — lessons and settings automatically back up to ~/.keytrace/web-backup.json (zero cloud) for one-click recovery."
-            : desktopNeedsUpgrade
-              ? isZh
-                ? "已连接本地桌面端，但当前版本尚不支持自动硬盘镜像。更新桌面端至 v0.6.2+ 后，每次练习会自动备份至 ~/.keytrace/web-backup.json（零云端）。"
-                : "Local desktop app is connected, but this version does not support disk mirroring yet. Update to v0.6.2+ for automatic local backups."
-              : isZh
-                ? "所有记录均仅存于本机。清空浏览器「Cookie 及网站数据」会清除网页记录；开启桌面端镜像或绑定下方本地文件（如 OneDrive / iCloud / 坚果云目录）可在清理或换浏览器后一键恢复。"
-                : "All data stays strictly local. Clearing browser site data erases web storage; desktop disk mirroring or binding a local sync-folder file below lets you recover in one click."}
+              ? "桌面端硬盘镜像已启用。练习记录与设置自动备份至 ~/.keytrace/web-backup.json，仅在本机保存。"
+              : "Desktop disk mirroring is active. Lessons and settings are backed up to ~/.keytrace/web-backup.json on this device only."
+            : boundFolder != null
+              ? boundFolder.permission === "granted"
+                ? isZh
+                  ? "已开启本地目录自动备份，练习记录与设置会自动同步至所选文件夹。"
+                  : "Local folder auto-backup is active. Lessons and settings sync automatically to the selected folder."
+                : boundFolder.permission === "prompt"
+                  ? isZh
+                    ? "已绑定本地备份目录，重新授权后即可恢复自动写入。"
+                    : "A local backup folder is bound. Re-authorize write access to resume automatic sync."
+                  : isZh
+                    ? "本地备份目录写入权限已关闭，当前记录仅保存在浏览器本地。"
+                    : "Write access to the backup folder is disabled. Records are currently stored in this browser only."
+              : desktopNeedsUpgrade
+                ? isZh
+                  ? "已连接桌面端，但当前版本尚不支持硬盘镜像。升级至 v0.6.2+ 后可启用本机硬盘镜像备份。"
+                  : "The connected desktop version does not support disk mirroring yet. Upgrading to v0.6.2+ enables local disk mirroring."
+                : env.os === "windows"
+                  ? isZh
+                    ? "练习记录与设置保存在浏览器本地，清除网站数据会删除这些记录。可使用 Windows 桌面端硬盘镜像，或绑定本地备份目录（如「文档」或 OneDrive）；也可手动导出 JSON 备份。"
+                    : "Lessons and settings are stored locally in this browser. Clearing site data deletes these records. Use Windows desktop disk mirroring, bind a local backup folder (such as Documents or OneDrive), or export a JSON backup manually."
+                  : env.directoryPickerSupported
+                    ? isZh
+                      ? "练习记录与设置保存在浏览器本地，清除网站数据会删除这些记录。可绑定本地、iCloud 或 OneDrive 文件夹自动备份，也可手动导出 JSON 备份。"
+                      : "Lessons and settings are stored locally in this browser. Clearing site data deletes these records. Bind a local, iCloud or OneDrive folder for automatic backups, or export a JSON backup manually."
+                    : isZh
+                      ? "练习记录与设置保存在浏览器本地，清除网站数据会删除这些记录。当前浏览器不支持绑定备份目录，可手动导出 JSON 备份至本地、iCloud 或 OneDrive 文件夹。"
+                      : "Lessons and settings are stored locally in this browser. Clearing site data deletes these records. This browser does not support folder binding. Export a JSON backup manually to a local, iCloud or OneDrive folder."}
         </p>
 
-        {showFileRow && (
-          <div className={styles.fileRow} data-vault-file-row="true">
-            <div className={styles.fileSummary}>
-              <Icon className={styles.fileIcon} shape={mdiFolderSyncOutline} />
-              {boundFile != null ? (
+        {vaultAlert != null && (
+          <div
+            className={styles.vaultAlert}
+            data-vault-alert={vaultAlert.type}
+            role="status"
+          >
+            <span>
+              {vaultAlert.type === "drop_guard"
+                ? isZh
+                  ? `目录「${vaultAlert.folderName}」中有 ${vaultAlert.diskResultCount} 轮记录，多于本地的 ${vaultAlert.localResultCount} 轮，已暂停写入以保留历史记录。`
+                  : `Folder "${vaultAlert.folderName}" contains ${vaultAlert.diskResultCount} lessons, more than the ${vaultAlert.localResultCount} stored locally. Writing is paused to preserve history.`
+                : vaultAlert.type === "folder_missing"
+                  ? isZh
+                    ? `备份目录「${vaultAlert.folderName}」当前不可用，自动同步已暂停。请重新选择目录。`
+                    : `Backup folder "${vaultAlert.folderName}" is unavailable. Automatic sync is paused. Select a folder again.`
+                  : isZh
+                    ? `浏览器已拒绝写入目录「${vaultAlert.folderName}」，当前仅保存于浏览器本地。可重新选择目录。`
+                    : `The browser denied write access to "${vaultAlert.folderName}". Records remain in browser storage. Select a folder again.`}
+            </span>
+            <button
+              type="button"
+              className={styles.inlinePrimaryBtn}
+              disabled={folderBusy}
+              onClick={() => {
+                if (vaultAlert.type === "drop_guard") {
+                  void handleSyncBoundFolderNow(true);
+                } else {
+                  void handleBindFolder();
+                }
+              }}
+            >
+              {vaultAlert.type === "drop_guard"
+                ? isZh
+                  ? "合并恢复全部记录"
+                  : "Merge and restore all records"
+                : isZh
+                  ? "重新选择目录"
+                  : "Select folder again"}
+            </button>
+          </div>
+        )}
+
+        {showFolderRow && (
+          <div
+            className={styles.folderRow}
+            data-vault-file-row="true"
+            data-vault-folder-row="true"
+          >
+            <div className={styles.folderSummary}>
+              <Icon
+                className={styles.folderIcon}
+                shape={mdiFolderSyncOutline}
+              />
+              {boundFolder != null ? (
                 <span>
                   {isZh
-                    ? `已绑定自动备份文件：${boundFile.name}`
-                    : `Auto-backup file: ${boundFile.name}`}
+                    ? `已绑定自动备份目录：${boundFolder.name}`
+                    : `Auto-backup folder: ${boundFolder.name}`}
                   {fileTime != null && (
                     <span className={styles.mutedMeta}>
                       {isZh
@@ -426,47 +585,59 @@ export function FooterSection() {
                         : ` · last saved ${fileTime}`}
                     </span>
                   )}
-                  {boundFile.permission !== "granted" && (
+                  {boundFolder.permission !== "granted" && (
                     <span className={styles.warnMeta}>
-                      {isZh
-                        ? "（浏览器重启后需点击重新授权写入）"
-                        : " (click to re-authorize write access)"}
+                      {boundFolder.permission === "prompt"
+                        ? isZh
+                          ? "（需重新授权写入；如弹窗提供「每次访问时都允许」，选择该项可保持后续自动写入）"
+                          : ' (write access needs re-authorization; choose "Allow on every visit" if offered to keep future visits synced automatically)'
+                        : isZh
+                          ? "（浏览器已拒绝写入权限，当前仅保存于浏览器本地；可重新选择目录）"
+                          : " (the browser denied write access; records remain in browser storage; select a folder again)"}
                     </span>
                   )}
                 </span>
               ) : (
                 <span>
                   {isZh
-                    ? "未绑定自动备份文件（可选：直接选定硬盘或网盘同步目录中的 JSON 文件，练完自动保存）"
-                    : "No auto-backup file bound (optional: pick a JSON file in any local or cloud-sync folder for automatic saves)"}
+                    ? "未绑定自动备份目录（操作步骤：在「文档」或网盘目录中新建 KeyTrace 文件夹 → 选择文件夹 → 确定）"
+                    : "No auto-backup folder bound (steps: create a KeyTrace folder in Documents or a synced drive → Select Folder → Confirm)"}
                 </span>
               )}
             </div>
-            <div className={styles.fileActions}>
-              {boundFile != null ? (
+            <div className={styles.folderActions}>
+              {boundFolder != null ? (
                 <>
                   <button
                     type="button"
                     className={styles.inlinePrimaryBtn}
-                    disabled={fileBusy}
+                    disabled={folderBusy}
                     onClick={() => {
-                      void handleSyncBoundFileNow();
+                      if (boundFolder.permission === "denied") {
+                        void handleBindFolder();
+                      } else {
+                        void handleSyncBoundFolderNow();
+                      }
                     }}
                   >
-                    {boundFile.permission !== "granted"
+                    {boundFolder.permission === "denied"
                       ? isZh
-                        ? "重新授权并同步"
-                        : "Re-authorize & Sync"
-                      : isZh
-                        ? "立即同步"
-                        : "Sync now"}
+                        ? "重新选择目录"
+                        : "Select folder again"
+                      : boundFolder.permission === "prompt"
+                        ? isZh
+                          ? "重新授权并同步"
+                          : "Re-authorize & Sync"
+                        : isZh
+                          ? "立即同步"
+                          : "Sync now"}
                   </button>
                   <button
                     type="button"
                     className={styles.inlineMutedBtn}
-                    disabled={fileBusy}
+                    disabled={folderBusy}
                     onClick={() => {
-                      void handleUnbindFile();
+                      void handleUnbindFolder();
                     }}
                   >
                     {isZh ? "解除绑定" : "Unbind"}
@@ -477,21 +648,21 @@ export function FooterSection() {
                   type="button"
                   className={styles.inlinePrimaryBtn}
                   data-bind-backup-file="true"
-                  disabled={fileBusy}
+                  disabled={folderBusy}
                   onClick={() => {
-                    void handleBindFile();
+                    void handleBindFolder();
                   }}
                 >
-                  {isZh ? "绑定本地备份文件" : "Bind local backup file"}
+                  {isZh ? "选择备份文件夹" : "Select backup folder"}
                 </button>
               )}
             </div>
           </div>
         )}
 
-        {fileStatusNote != null && (
+        {statusNote != null && (
           <p className={styles.statusNote} role="status">
-            {fileStatusNote}
+            {statusNote}
           </p>
         )}
       </div>
@@ -589,7 +760,7 @@ function useCommands() {
         id: "profile.reset.message",
         defaultMessage:
           "Are you sure you want to delete all data and reset your profile? " +
-          "This operation is permanent and cannot be undone!",
+          "This operation is permanent and cannot be undone.",
       });
       if (window.confirm(message)) {
         clearResults();

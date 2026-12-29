@@ -16,7 +16,7 @@ import {
   hasUserCustomSettings,
   recordDesktopMirrorSuccess,
   requestPersistentStorage,
-  writeBoundBackupFile,
+  writeBoundBackupFolder,
 } from "./backup-vault.ts";
 import { catchError } from "./debug.tsx";
 import { saveDesktopWebBackup } from "./keytrace-bridge.ts";
@@ -88,7 +88,7 @@ export function ResultProvider({
   }, [shouldSyncKeyTrace, appendResults, replaceResults]);
 
   // Layers 2 & 3: Debounced silent mirror to local desktop disk (~/.keytrace/web-backup.json)
-  // and user-bound File System Access backup file. Never overwrites with an empty dataset.
+  // and user-bound File System Access backup folder. Never overwrites with an empty dataset.
   const currentSettings = settingsContext?.settings ?? null;
   const lastMirroredDigestRef = useRef<string | null>(null);
   useEffect(() => {
@@ -124,7 +124,8 @@ export function ResultProvider({
           })
           .catch(() => {});
       }
-      void writeBoundBackupFile(payloadJson).catch(() => {});
+      const locale = document.documentElement.lang || "zh";
+      void writeBoundBackupFolder(payloadJson, { locale }).catch(() => {});
     }, AUTO_MIRROR_DEBOUNCE_MS);
 
     return () => {

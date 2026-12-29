@@ -454,8 +454,8 @@ export function FeedbackButton({
           </div>
           <p className={styles.tipBody}>
             {isZh
-              ? "点这里就能直接提建议或报 Bug，联系方式仅作者可见。"
-              : "Send ideas or bugs right here — your contact stays private."}
+              ? "点这里就能直接提建议或报 Bug。"
+              : "Send ideas or report bugs right here."}
           </p>
           <button
             type="button"
