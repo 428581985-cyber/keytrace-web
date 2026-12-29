@@ -72,7 +72,10 @@ export function FooterSection() {
     null,
   );
   const [folderBusy, setFolderBusy] = useState(false);
-  const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [statusNote, setStatusNote] = useState<{
+    readonly text: string;
+    readonly tone: "success" | "error" | "neutral";
+  } | null>(null);
 
   const env = detectBackupEnvironment();
   const folderApiSupported = isAutoBackupFolderSupported();
@@ -147,15 +150,17 @@ export function FooterSection() {
           }
         }
         setBoundFolder({ name: res.name, permission: "granted" });
-        setStatusNote(
-          res.existingBackup != null
-            ? isZh
-              ? `已绑定目录「${res.name}」并合并历史记录，当前共 ${res.mergedResultCount} 轮。`
-              : `Bound folder "${res.name}" and merged history (${res.mergedResultCount} lessons total).`
-            : isZh
-              ? `已绑定目录「${res.name}」，之后每次练习结束自动同步。`
-              : `Bound folder "${res.name}". Backups sync automatically after each lesson.`,
-        );
+        setStatusNote({
+          tone: "success",
+          text:
+            res.existingBackup != null
+              ? isZh
+                ? `已绑定目录「${res.name}」并合并历史记录，当前共 ${res.mergedResultCount} 轮。`
+                : `Bound folder "${res.name}" and merged history (${res.mergedResultCount} lessons total).`
+              : isZh
+                ? `已绑定目录「${res.name}」，之后每次练习结束自动同步。`
+                : `Bound folder "${res.name}". Backups sync automatically after each lesson.`,
+        });
       } else if (!res.cancelled) {
         const messages = {
           unsupported: isZh
@@ -177,7 +182,7 @@ export function FooterSection() {
             ? "无法打开目录选择器。可重试或手动导出 JSON 备份。"
             : "The folder picker could not open. Retry or export a JSON backup manually.",
         };
-        setStatusNote(messages[res.error]);
+        setStatusNote({ tone: "error", text: messages[res.error] });
       }
     } finally {
       setFolderBusy(false);
@@ -216,15 +221,17 @@ export function FooterSection() {
       });
       if (res.ok) {
         clearBackupVaultAlert();
-        setStatusNote(
-          recovery != null
-            ? isZh
-              ? `已合并恢复全部记录并同步备份，当前共 ${merged.length} 轮。`
-              : `Merged all records and synced the backup (${merged.length} lessons total).`
-            : isZh
-              ? "已写入最新备份。"
-              : "Latest backup written.",
-        );
+        setStatusNote({
+          tone: "success",
+          text:
+            recovery != null
+              ? isZh
+                ? `已合并恢复全部记录并同步备份，当前共 ${merged.length} 轮。`
+                : `Merged all records and synced the backup (${merged.length} lessons total).`
+              : isZh
+                ? "已写入最新备份。"
+                : "Latest backup written.",
+        });
       } else {
         const messages = {
           unsupported: isZh
@@ -249,7 +256,7 @@ export function FooterSection() {
             ? "备份写入失败，请检查目录、磁盘空间和写入权限后重试。"
             : "Backup writing failed. Check the folder, disk space and write permissions, then retry.",
         };
-        setStatusNote(messages[res.reason]);
+        setStatusNote({ tone: "error", text: messages[res.reason] });
       }
     } finally {
       setBoundFolder(await getBoundBackupFolderInfo());
@@ -263,11 +270,12 @@ export function FooterSection() {
     try {
       await unbindAutoBackupFolder();
       setBoundFolder(null);
-      setStatusNote(
-        isZh
+      setStatusNote({
+        tone: "neutral",
+        text: isZh
           ? "已解除自动备份目录绑定，目录中的备份文件保留。"
           : "Backup folder unbound. Existing backup files remain in the folder.",
-      );
+      });
     } finally {
       setFolderBusy(false);
     }
@@ -661,8 +669,18 @@ export function FooterSection() {
         )}
 
         {statusNote != null && (
-          <p className={styles.statusNote} role="status">
-            {statusNote}
+          <p
+            className={
+              statusNote.tone === "error"
+                ? styles.statusNoteError
+                : statusNote.tone === "neutral"
+                  ? styles.statusNoteNeutral
+                  : styles.statusNote
+            }
+            data-status-tone={statusNote.tone}
+            role={statusNote.tone === "error" ? "alert" : "status"}
+          >
+            {statusNote.text}
           </p>
         )}
       </div>

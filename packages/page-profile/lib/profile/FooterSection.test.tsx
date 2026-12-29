@@ -609,7 +609,8 @@ for (const writeFailed of [false, true]) {
     );
     await waitFor(() => equal(current.results.length, 3));
     if (writeFailed) {
-      await view.findByText(/Backup writing failed/);
+      const errNode = await view.findByText(/Backup writing failed/);
+      equal(errNode.getAttribute("data-status-tone"), "error");
       equal(getBackupVaultAlert()?.type, "drop_guard");
       equal(files.get(BACKUP_JSON_FILENAME), original);
     } else {
