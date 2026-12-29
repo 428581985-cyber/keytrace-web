@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { Language, Layout } from "@keybr/keyboard";
 import { textDisplaySettings, toLine } from "@keybr/textinput";
-import { render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { IntlProvider } from "react-intl";
 import { equal } from "rich-assert";
 import { TextArea } from "./TextArea.tsx";
@@ -154,5 +154,94 @@ test("bypasses OS IME for EN_US while keeping textarea for non-US layouts", () =
     equal(deRender.container.querySelector('[role="textbox"]'), null);
   } finally {
     deRender.unmount();
+  }
+});
+
+test("blurs text and blocks typing input while Caps Lock is on until toggled off", () => {
+  const received: number[] = [];
+  const r = render(
+    <IntlProvider locale="en">
+      <TextArea
+        settings={{
+          ...textDisplaySettings,
+          language: Language.EN,
+          layout: Layout.EN_US,
+        }}
+        lines={{ text: "abc", lines: [toLine("abc")] }}
+        onInput={(event) => {
+          received.push(event.codePoint);
+        }}
+      />
+    </IntlProvider>,
+  );
+
+  try {
+    const textbox = r.container.querySelector('[role="textbox"]')!;
+    fireEvent.focus(textbox);
+    equal(r.container.querySelector('[data-capslock-guard="true"]'), null);
+
+    // Enable Caps Lock: overlay appears, text blurs, and input is blocked.
+    act(() => {
+      window.dispatchEvent(
+        new window.KeyboardEvent("keydown", {
+          code: "CapsLock",
+          key: "CapsLock",
+          modifierCapsLock: true,
+          bubbles: true,
+        }),
+      );
+    });
+
+    equal(
+      r.container.querySelector('[data-capslock-guard="true"]') != null,
+      true,
+    );
+    equal(
+      r.container.textContent?.includes(
+        "Press Caps Lock to turn off and continue",
+      ),
+      true,
+    );
+
+    act(() => {
+      textbox.dispatchEvent(
+        new window.KeyboardEvent("keydown", {
+          code: "KeyA",
+          key: "A",
+          modifierCapsLock: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    equal(received.length, 0);
+
+    // Disable Caps Lock: overlay immediately disappears and input resumes.
+    act(() => {
+      window.dispatchEvent(
+        new window.KeyboardEvent("keydown", {
+          code: "CapsLock",
+          key: "CapsLock",
+          modifierCapsLock: false,
+          bubbles: true,
+        }),
+      );
+    });
+    equal(r.container.querySelector('[data-capslock-guard="true"]'), null);
+
+    act(() => {
+      textbox.dispatchEvent(
+        new window.KeyboardEvent("keydown", {
+          code: "KeyA",
+          key: "a",
+          modifierCapsLock: false,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    equal(received.length, 1);
+  } finally {
+    r.unmount();
   }
 });

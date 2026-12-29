@@ -31,7 +31,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { FormattedMessage } from "react-intl";
+import { FormattedMessage, useIntl } from "react-intl";
 import { MarkdownLines } from "./MarkdownLines.tsx";
 import * as styles from "./TextArea.module.less";
 import { TextLines, type TextLineSize } from "./TextLines.tsx";
@@ -85,7 +85,17 @@ export const TextArea = memo(function TextArea({
       innerRef.current?.blur();
     },
   }));
+  const { locale } = useIntl();
+  const isZhLocale = locale.startsWith("zh");
   const [focus, setFocus] = useState(false);
+  const [capsLock, setCapsLock] = useState(() => ModifierState.capsLock);
+  const syncCapsLock = useCallback((event: KeyboardEvent) => {
+    const next =
+      typeof event.getModifierState === "function"
+        ? event.getModifierState("CapsLock")
+        : ModifierState.capsLock;
+    setCapsLock(next);
+  }, []);
   useEffect(() => {
     const element = ref.current;
     if (element != null) {
@@ -98,7 +108,9 @@ export const TextArea = memo(function TextArea({
       setElementCursor(element, "default");
     }
   });
+  useWindowEvent("keyup", syncCapsLock);
   useWindowEvent("keydown", (event) => {
+    syncCapsLock(event);
     if (
       event.defaultPrevented ||
       event.key !== "Enter" ||
@@ -121,12 +133,26 @@ export const TextArea = memo(function TextArea({
   });
   const handleFocus = useCallback(() => {
     setFocus(true);
+    setCapsLock(ModifierState.capsLock);
     onFocus?.();
   }, [onFocus]);
   const handleBlur = useCallback(() => {
     setFocus(false);
     onBlur?.();
   }, [onBlur]);
+  const blockedByCapsLock =
+    !demo && focus && (capsLock || ModifierState.capsLock);
+  const visualActive = demo || (focus && !blockedByCapsLock);
+  const handleInput = useCallback(
+    (event: IInputEvent) => {
+      if (!demo && (capsLock || ModifierState.capsLock)) {
+        setCapsLock(true);
+        return;
+      }
+      onInput?.(event);
+    },
+    [demo, capsLock, onInput],
+  );
   const handleClick = (event: BaseSyntheticEvent): void => {
     const target = event.target as HTMLElement | null;
     if (target?.closest("label, input, button, a, select") != null) {
@@ -157,7 +183,7 @@ export const TextArea = memo(function TextArea({
         onBlur={handleBlur}
         onKeyDown={onKeyDown}
         onKeyUp={onKeyUp}
-        onInput={onInput}
+        onInput={handleInput}
       />
       {header != null && <div className={styles.header}>{header}</div>}
       {isZh ? (
@@ -165,16 +191,16 @@ export const TextArea = memo(function TextArea({
           settings={settings}
           scheme={zhScheme}
           lines={lines}
-          cursor={!demo && focus}
-          focus={demo || focus}
+          cursor={!demo && focus && !blockedByCapsLock}
+          focus={visualActive}
         />
       ) : inlineFormat ? (
         <MarkdownLines
           settings={settings}
           lines={lines}
           size={size}
-          cursor={!demo && focus}
-          focus={demo || focus}
+          cursor={!demo && focus && !blockedByCapsLock}
+          focus={visualActive}
         />
       ) : (
         <TextLines
@@ -183,17 +209,22 @@ export const TextArea = memo(function TextArea({
           wrap={wrap}
           size={size}
           lineTemplate={lineTemplate}
-          cursor={!demo && focus}
-          focus={demo || focus}
+          cursor={!demo && focus && !blockedByCapsLock}
+          focus={visualActive}
         />
       )}
-      {!demo && focus && ModifierState.capsLock && (
-        <div className={styles.messageArea}>
+      {blockedByCapsLock && (
+        <div className={styles.messageArea} data-capslock-guard="true">
           <div className={styles.messageText}>
             <FormattedMessage
               id="t_Caps_Lock_is_on"
               defaultMessage="Caps Lock is on"
             />
+            <span className={styles.messageSub}>
+              {isZhLocale
+                ? "请按 Caps Lock 关闭后继续"
+                : "Press Caps Lock to turn off and continue"}
+            </span>
           </div>
         </div>
       )}

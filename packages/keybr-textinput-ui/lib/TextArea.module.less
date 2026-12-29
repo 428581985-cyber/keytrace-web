@@ -26,10 +26,20 @@
 }
 
 .messageText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  align-items: center;
   padding-inline: 2rem;
-  padding-block: 0.5rem;
+  padding-block: 0.6rem;
   border: var(--separator-border);
   color: var(--Popup__color);
   background-color: var(--Popup__background-color);
   box-shadow: var(--Popup--small__box-shadow);
+  text-align: center;
+}
+
+.messageSub {
+  color: var(--Name-color);
+  font-size: 0.9rem;
 }
