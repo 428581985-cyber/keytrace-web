@@ -512,7 +512,7 @@ for (const permission of ["prompt", "denied"] as const) {
     state.permission = permission;
     const { view } = renderFooter(t, { results: [result], locale: "zh" });
     if (permission === "prompt") {
-      await view.findByText(/每次访问时都允许/);
+      await view.findByText(/需重新授权后恢复自动写入/);
       fireEvent.click(
         await view.findByRole("button", { name: "重新授权并同步" }),
       );
@@ -601,12 +601,13 @@ for (const writeFailed of [false, true]) {
     const original = files.get(BACKUP_JSON_FILENAME);
     const { view, current } = renderFooter(t, { results: [r3], settings });
     fireEvent.click(await view.findByRole("button", { name: "Sync now" }));
-    await view.findByRole("button", { name: "Merge and restore all records" });
+    const mergeButton = await view.findByRole("button", {
+      name: "Merge and restore all records",
+    });
+    await waitFor(() => equal(mergeButton.hasAttribute("disabled"), false));
     equal(files.get(BACKUP_JSON_FILENAME), original);
     state.writeFailed = writeFailed;
-    fireEvent.click(
-      view.getByRole("button", { name: "Merge and restore all records" }),
-    );
+    fireEvent.click(mergeButton);
     await waitFor(() => equal(current.results.length, 3));
     if (writeFailed) {
       const errNode = await view.findByText(/Backup writing failed/);

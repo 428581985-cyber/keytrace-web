@@ -463,8 +463,8 @@ export function BackupOnboardingBanner(): ReactNode {
   ) {
     state = "reauth";
     body = isZh
-      ? `备份目录「${folder.name}」需重新授权以恢复自动写入。点击「恢复同步」后，如弹窗提供「每次访问时都允许」，选择该项即可在后续访问中保持自动写入。`
-      : `Backup folder "${folder.name}" needs write permission to resume auto-sync. After clicking "Resume sync", choose "Allow on every visit" if offered so future visits stay synced automatically.`;
+      ? `备份目录「${folder.name}」需重新授权以恢复自动写入。点击「恢复同步」并在浏览器弹窗中选择允许即可。`
+      : `Backup folder "${folder.name}" needs write permission to resume auto-sync. Click "Resume sync" and allow access in the browser prompt.`;
     actions = (
       <>
         {button(isZh ? "恢复同步" : "Resume sync", () => void resume(), true)}

@@ -597,8 +597,8 @@ export function FooterSection() {
                     <span className={styles.warnMeta}>
                       {boundFolder.permission === "prompt"
                         ? isZh
-                          ? "（需重新授权写入；如弹窗提供「每次访问时都允许」，选择该项可保持后续自动写入）"
-                          : ' (write access needs re-authorization; choose "Allow on every visit" if offered to keep future visits synced automatically)'
+                          ? "（需重新授权后恢复自动写入）"
+                          : " (re-authorize write access to resume auto-sync)"
                         : isZh
                           ? "（浏览器已拒绝写入权限，当前仅保存于浏览器本地；可重新选择目录）"
                           : " (the browser denied write access; records remain in browser storage; select a folder again)"}

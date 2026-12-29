@@ -284,7 +284,10 @@ for (const locale of ["zh-CN", "en"]) {
     f.state.permission = "prompt";
     f.mount(locale);
     const c = await card("reauth");
-    match(banner()!.textContent!, /每次访问时都允许|Allow on every visit/);
+    match(
+      banner()!.textContent!,
+      /在浏览器弹窗中选择允许|allow access in the browser prompt/,
+    );
     equal(f.requestPermission.mock.callCount(), 0);
     fireEvent.click(c.getByRole("button", { name: /恢复同步|Resume sync/ }));
     await card("success");
