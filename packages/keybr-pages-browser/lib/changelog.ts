@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.8.0";
+export const APP_VERSION = "v1.8.1";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -10,6 +10,22 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
     version: APP_VERSION,
+    date: "2026-12-29",
+    zh: [
+      "全面升级「本地防丢保护」为专属目录自动备份与 5 局分系统引导：可在「文档」或网盘目录中绑定专属文件夹，自动维护最新备份 keytrace-backup.json、上一版有效轮转副本 keytrace-backup.prev.json 与按当前语言生成的防误删说明文件；内置绑定自动合并与写前防低记录覆盖高记录两道数据安全护栏，并在满 5 轮且尚无浏览器外备份时按系统提供不抢焦点的本地目录 / Windows 桌面端引导。",
+      "Windows 桌面端下载切换至 Cloudflare R2 国内直链（dl.keytrace.me），侧边栏、备份引导与个人资料页均可免梯子直接下载，同时保留 GitHub Releases 备用入口。",
+      "精简个人资料页防丢卡片与权限交互：已开启桌面端硬盘镜像或已绑定目录时自动收起冗余说明与操作行；写入失败、目录丢失与权限拒绝等异常改用语义错误红提示，避免与成功状态混淆；同步精简反馈引导气泡文案。",
+      "优化 CapsLock 大写锁定防误触：全模式下开启大写锁定时立即模糊打字区并暂停输入，关闭后无缝恢复，避免误触连敲污染错键与速度统计。",
+    ],
+    en: [
+      "Upgraded Local Anti-Loss Protection to dedicated directory auto-backup with OS-aware 5-lesson onboarding: bind a folder in Documents or a synced drive to automatically maintain keytrace-backup.json, a validated previous-generation copy (keytrace-backup.prev.json), and a localized README; includes bind-time history merging, pre-write drop guards preventing accidental data loss, and non-intrusive onboarding or re-authorization prompts.",
+      "Switched Windows desktop installer links across the sidebar, backup onboarding, and Profile page to the Cloudflare R2 direct CDN (dl.keytrace.me) with GitHub Releases kept as a fallback.",
+      "Streamlined the Profile backup vault card: hides redundant instructions and controls once desktop mirroring or folder auto-backup is active, uses semantic error colors for write failures, and tightened the feedback tip copy.",
+      "Hardened Caps Lock guard across all modes: blurs the typing area and pauses input while Caps Lock is on, resuming seamlessly once turned off so accidental uppercase bursts do not pollute key stats.",
+    ],
+  },
+  {
+    version: "v1.8.0",
     date: "2026-12-28",
     zh: [
       "新增独立顶级练习模式「Markdown 练习（MD）」（#5）：支持标题、强调/删除线、链接/图片、列表/任务清单/引用、行内/围栏代码块、GFM 表格及可选进阶扩展（LaTeX 公式 / Callout / 双链），默认采用「逐键引导解锁」（20 WPM 独立目标速度，同键连击仅计首击防注水）+ 4 层科学配色 + 类 Notion/Typora「原地成型」实时排版，并内置可选右侧目标排版/实时预览框与左源码→右效果速查卡片。",
