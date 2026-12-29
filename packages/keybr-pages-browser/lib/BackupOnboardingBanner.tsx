@@ -588,18 +588,18 @@ export function BackupOnboardingBanner(): ReactNode {
       aria-busy={busy}
     >
       <span className={styles.title}>{isZh ? "本地备份" : "Local backup"}</span>
-      <p className={styles.body}>{body}</p>
+      <div className={styles.body}>{body}</div>
       {sections.length > 0 && (
         <div className={styles.sections}>
           {sections.map((section) => (
-            <p key={section.key} className={styles.body}>
+            <div key={section.key} className={styles.body}>
               <span className={styles.sectionLabel}>{section.label}</span>
               {section.text}
-            </p>
+            </div>
           ))}
         </div>
       )}
-      {notice && <p className={styles.body}>{notice}</p>}
+      {notice && <div className={styles.body}>{notice}</div>}
       <div className={styles.actions}>{actions}</div>
     </aside>,
     getBottomRightToastContainer(),
