@@ -571,12 +571,15 @@ test("FooterSection reports a missing folder and offers directory reselection", 
   const sync = await view.findByRole("button", { name: "Sync now" });
   state.missing = true;
   fireEvent.click(sync);
-  await view.findByRole("button", { name: "Select folder again" });
+  const reselect = await view.findByRole("button", {
+    name: "Select folder again",
+  });
+  await waitFor(() => equal(reselect.hasAttribute("disabled"), false));
   isNotNull(
     view.container.querySelector('[data-vault-alert="folder_missing"]'),
   );
   state.missing = false;
-  fireEvent.click(view.getByRole("button", { name: "Select folder again" }));
+  fireEvent.click(reselect);
   await view.findByText(/Bound folder/);
   isNull(view.container.querySelector("[data-vault-alert]"));
 });
