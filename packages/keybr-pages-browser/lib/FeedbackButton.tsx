@@ -637,15 +637,10 @@ export function FeedbackButton({
                       required={true}
                       placeholder={
                         isZh
-                          ? "请描述你遇到的问题或想要的功能…"
-                          : "Describe the problem or feature you want…"
+                          ? "请描述你遇到的问题或想要的功能（问题内容将公开至 GitHub Issues，请勿在描述中填写个人隐私）"
+                          : "Describe the problem or feature you want (posted publicly on GitHub Issues; avoid personal details)"
                       }
                     />
-                    <p className={styles.note}>
-                      {isZh
-                        ? "问题内容将公开至 GitHub Issues，请勿在描述中填写个人隐私。"
-                        : "Issue descriptions are posted publicly on GitHub Issues — please avoid personal details."}
-                    </p>
                   </div>
 
                   <div className={styles.field}>
@@ -654,8 +649,8 @@ export function FeedbackButton({
                       htmlFor="feedback-contact"
                     >
                       {isZh
-                        ? "联系方式（选填 · 仅开发者私密可见）"
-                        : "Contact (optional · maintainer only)"}
+                        ? "联系方式（仅开发者私密可见）"
+                        : "Contact (maintainer only)"}
                     </label>
                     <input
                       id="feedback-contact"
@@ -666,15 +661,10 @@ export function FeedbackButton({
                       maxLength={CONTACT_MAX_LENGTH}
                       placeholder={
                         isZh
-                          ? "邮箱 / 微信 / QQ 等"
-                          : "Email / WeChat / QQ, etc."
+                          ? "邮箱/微信/QQ等（不公开）"
+                          : "Email / WeChat / QQ, etc. (private)"
                       }
                     />
-                    <p className={styles.note}>
-                      {isZh
-                        ? "绝不会公开在 GitHub Issue 中，仅用于开发者联系回复你。"
-                        : "Never shown in the public GitHub Issue — stored privately for follow-up only."}
-                    </p>
                   </div>
 
                   <div
