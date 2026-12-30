@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.8.1";
+export const APP_VERSION = "v1.8.2";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -10,6 +10,22 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
     version: APP_VERSION,
+    date: "2026-12-30",
+    zh: [
+      "修复中文双拼模式下「旧键复习」未生效的逻辑缺陷，并将复习策略统一升级为三档「快速解锁 / 自动模式 / 严格模式」（#9）：覆盖英文、全拼、双拼与 Markdown 逐键模式，默认保持「快速解锁」；「自动模式」下支持自定义复习触发阈值（默认 80%，50%–95% 可调），当已解锁键位在阈值以下连续退步时自动回退复习，并在练回 100% 目标速度后恢复推进，同时兼容老用户旧版勾选记录。",
+      "练习页新增原生样式「退回复习该键位」提示：触发旧键回退复习时以与解锁提示一致的原生气泡呈现，不打断打字节奏。",
+      "设置 → 键盘与通用 → 「输入选项」新增三组同步高仿演示动画（仅在展开「设置说明」时显示）：基于真实输入引擎与练习区样式，左侧同步展示光标与错字反馈，右侧以紧凑 3 键滑动窗口联动展示键入按键（含退格 ⌫ 与空格开口框），支持实时切换勾选状态对比效果。",
+      "优化全站排版与设置页视觉层次：小幅放大各分辨率基础字号并收紧全站行距，统一设置项常规字重，为设置释义增加退阶配色与整齐左缩进，让选项与说明主次更清晰。",
+    ],
+    en: [
+      "Fixed an issue where Shuangpin progressive mode ignored key review settings, and unified review behavior into a 3-tier policy — Fast Unlock / Auto Mode / Strict Mode (#9) — shared across English, Quanpin, Shuangpin, and Markdown progressive modes (defaults to Fast Unlock, preserving legacy opt-ins). Auto Mode introduces a customizable review trigger threshold (default 80%, 50%–95%) that steps back to review a regressed unlocked key and exits once it returns to 100% target speed.",
+      "Added a native 'Reviewing regressed key!' announcement toast matching the existing key-unlock notification style whenever a lesson steps back to review an earlier key.",
+      "Added three synchronized high-fidelity typing demos inside Settings → Keyboard & General → Typing Options (visible only when explanations are expanded): driven by the real TextInput engine with a live compact 3-key sliding keycap window (including dedicated Backspace and open-box Space tiles) that reacts immediately as each checkbox is toggled.",
+      "Refined sitewide typography and settings hierarchy: slightly enlarged responsive base font sizes, tightened line heights and spacing, standardized regular label weights, and added muted indented styling for setting explanations.",
+    ],
+  },
+  {
+    version: "v1.8.1",
     date: "2026-12-29",
     zh: [
       "全面升级「本地防丢保护」为专属目录自动备份与 5 局分系统引导：可在「文档」或网盘目录中绑定专属文件夹，自动维护最新备份 keytrace-backup.json、上一版有效轮转副本 keytrace-backup.prev.json 与按当前语言生成的防误删说明文件；内置绑定自动合并与写前防低记录覆盖高记录两道数据安全护栏，并在满 5 轮且尚无浏览器外备份时按系统提供不抢焦点的本地目录 / Windows 桌面端引导。",
