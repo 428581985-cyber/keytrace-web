@@ -30,7 +30,13 @@ import {
 import { Dictionary, filterWordList } from "./dictionary.ts";
 import { LessonKey, LessonKeys } from "./key.ts";
 import { Lesson } from "./lesson.ts";
-import { lessonProps } from "./settings.ts";
+import {
+  isKeyPassedForReviewMode,
+  resolveReviewMode,
+  resolveReviewThreshold,
+  reviewConfidenceOf,
+} from "./review.ts";
+import { lessonProps, type ReviewMode } from "./settings.ts";
 import { generateFragment } from "./text/fragment.ts";
 import {
   mangledWords,
@@ -472,7 +478,8 @@ export class GuidedLesson extends Lesson {
   ) {
     const persistFocus = options?.persistFocus ?? true;
     const isZh = isZhLanguage(this.model.language);
-    const recoverKeys = this.settings.get(lessonProps.guided.recoverKeys);
+    const reviewMode = resolveReviewMode(this.settings);
+    const reviewThreshold = resolveReviewThreshold(this.settings);
 
     const letters = this.#getLetters();
     const target = this.createTarget();
@@ -491,15 +498,17 @@ export class GuidedLesson extends Lesson {
       return cached;
     };
     const confidenceOf = (key: LessonKey): number =>
-      recoverKeys ? (key.confidence ?? 0) : (key.bestConfidence ?? 0);
-    const isKeyPassed = (key: LessonKey): boolean => confidenceOf(key) >= 1;
+      reviewConfidenceOf(key, reviewMode, reviewThreshold);
+    const isKeyPassed = (key: LessonKey): boolean =>
+      isKeyPassedForReviewMode(key, reviewMode, { reviewThreshold });
 
     // 统一回归 6 键起步渐进解锁课程结构（无论独立网页还是 KeyTrace 联动）：
     // 双拼模式下声母与韵母各自独立渐进解锁；其余模式按物理键渐进解锁。
     const alphabetSize = this.settings.get(lessonProps.guided.alphabetSize);
     if (
       this.#updateShuangpinRoleState(keyStatsMap, lessonKeys, letters, target, {
-        recoverKeys,
+        reviewMode,
+        reviewThreshold,
         alphabetSize,
         persistFocus,
       })
@@ -584,11 +593,13 @@ export class GuidedLesson extends Lesson {
     letters: readonly Letter[],
     target: ReturnType<GuidedLesson["createTarget"]>,
     {
-      recoverKeys,
+      reviewMode,
+      reviewThreshold,
       alphabetSize,
       persistFocus,
     }: {
-      readonly recoverKeys: boolean;
+      readonly reviewMode: ReviewMode;
+      readonly reviewThreshold: number;
       readonly alphabetSize: number;
       readonly persistFocus: boolean;
     },
@@ -665,9 +676,9 @@ export class GuidedLesson extends Lesson {
       const getPhysSummary = (key: LessonKey): KeySampleSummary =>
         summarizeKeySamples(key);
       const physConfidenceOf = (key: LessonKey): number =>
-        recoverKeys ? (key.confidence ?? 0) : (key.bestConfidence ?? 0);
+        reviewConfidenceOf(key, reviewMode, reviewThreshold);
       const isPhysPassed = (key: LessonKey): boolean =>
-        physConfidenceOf(key) >= 1;
+        isKeyPassedForReviewMode(key, reviewMode, { reviewThreshold });
 
       unlockLessonKeysTrack([...lessonKeys], lessonKeys, {
         alphabetSize,
@@ -835,32 +846,41 @@ export class GuidedLesson extends Lesson {
       return 0;
     };
 
-    // 3) 未超过目标速度（从未达标）的音素中，挑最慢的 1 个解锁并聚焦直到达标。
-    const unpassedSlots = allOrderedSlots.filter(
-      (k) => !hasReliableEverPassed(k),
+    // 3) 优先处理已解锁中未通过当前复习策略的音素：
+    //    - reviewMode = "none"：仅包含从未达标的已解锁音素；
+    //    - reviewMode = "auto"：包含从未达标 + 近期连续降速且低于目标的旧音素；
+    //    - reviewMode = "strict"：包含从未达标 + 任意当前低于目标速度的已解锁旧音素。
+    //    仅当所有已解锁音素都通过策略后，才解锁下一个从未达标的新音素。
+    const isRolePassed = (key: LessonKey): boolean =>
+      isKeyPassedForReviewMode(key, reviewMode, {
+        everPassed: hasReliableEverPassed(key),
+        reviewThreshold,
+      });
+
+    const includedPendingSlots = allOrderedSlots.filter(
+      (k) =>
+        Boolean(roleLessonKeys.find(k.letter.codePoint)?.isIncluded) &&
+        !isRolePassed(k),
     );
-    const includedUnpassedSlots = unpassedSlots.filter(
-      (k) => roleLessonKeys.find(k.letter.codePoint)?.isIncluded,
-    );
-    const lockedUnpassedSlots = unpassedSlots.filter(
-      (k) => !roleLessonKeys.find(k.letter.codePoint)?.isIncluded,
+    const lockedUnpassedSlots = allOrderedSlots.filter(
+      (k) =>
+        !roleLessonKeys.find(k.letter.codePoint)?.isIncluded &&
+        !hasReliableEverPassed(k),
     );
 
     const activeStickyRoleCp = hasAnyRoleStats
       ? this.#stickyRoleSlotCodePoint
       : null;
     let nextFocusRoleKey: LessonKey | null = null;
-    if (includedUnpassedSlots.length > 0) {
-      const stickyUnpassed =
+    if (includedPendingSlots.length > 0) {
+      const stickyPending =
         activeStickyRoleCp != null
-          ? (includedUnpassedSlots.find(
+          ? (includedPendingSlots.find(
               (k) => k.letter.codePoint === activeStickyRoleCp,
             ) ?? null)
           : null;
-      const sortedUnpassed = [...includedUnpassedSlots].sort(
-        compareSlowestFirst,
-      );
-      nextFocusRoleKey = stickyUnpassed ?? sortedUnpassed[0] ?? null;
+      const sortedPending = [...includedPendingSlots].sort(compareSlowestFirst);
+      nextFocusRoleKey = stickyPending ?? sortedPending[0] ?? null;
     } else if (lockedUnpassedSlots.length > 0) {
       const stickyLocked =
         activeStickyRoleCp != null

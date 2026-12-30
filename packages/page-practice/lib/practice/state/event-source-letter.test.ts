@@ -283,3 +283,38 @@ test("LetterEvents respects GuidedLesson sticky focus and does not emit false sw
   equal(focusEvents[0].lessonKey.letter.codePoint, aCp);
   equal(lesson.update(keyStatsMap).findFocusedKey()?.letter.codePoint, aCp);
 });
+
+test("emits review-letter when focus switches back to a previously mastered regressed key", () => {
+  const regressedKey1 = new LessonKey({
+    ...keyArgs,
+    letter: letter1,
+    bestConfidence: 1.2,
+    confidence: 0.72,
+  });
+  const lesson = {
+    lessonKeys: new LessonKeys([
+      key1.asIncluded(),
+      key2.asFocused(),
+      key3.asExcluded(),
+    ]),
+    update() {
+      return lesson.lessonKeys;
+    },
+  };
+  const faker = new ResultFaker();
+  const source = new LetterEvents(lesson as any, {} as any);
+  const events: LessonEvent[] = [];
+
+  lesson.lessonKeys = new LessonKeys([
+    regressedKey1.asFocused(),
+    key2.asIncluded(),
+    key3.asExcluded(),
+  ]);
+  source.append(faker.nextResult(), (ev) => {
+    events.push(ev);
+  });
+
+  deepEqual(events, [
+    { type: "review-letter", lessonKey: regressedKey1.asFocused() },
+  ]);
+});

@@ -170,3 +170,54 @@ test("offline KeyTrace results expose mode selector and progressive unlock contr
     r.unmount();
   }
 });
+
+test("review mode selector shows custom threshold slider ONLY when auto-review tier is selected", () => {
+  let latestSettings = new Settings();
+
+  function StatefulView() {
+    const [settings, setSettings] = useState(latestSettings);
+    const lesson = makeLesson(settings, Layout.EN_US);
+    return (
+      <FakeIntlProvider>
+        <SettingsContext.Provider
+          value={{
+            settings,
+            updateSettings: (next) => {
+              latestSettings = next;
+              setSettings(next);
+            },
+          }}
+        >
+          <GuidedLessonSettings lesson={lesson} />
+        </SettingsContext.Provider>
+      </FakeIntlProvider>
+    );
+  }
+
+  const r = render(<StatefulView />);
+  try {
+    // Default ("none"): threshold slider is hidden.
+    isNull(
+      r.container.querySelector('[data-settings-field="review-threshold"]'),
+    );
+
+    // Switch to tier 2 ("auto"): threshold slider appears with default 80%.
+    fireEvent.click(r.getByText("Auto mode"));
+    equal(latestSettings.get(lessonProps.guided.reviewMode), "auto");
+    equal(latestSettings.get(lessonProps.guided.recoverKeys), false);
+    isNotNull(
+      r.container.querySelector('[data-settings-field="review-threshold"]'),
+    );
+    isNotNull(r.queryByText("80%"));
+
+    // Switch to tier 3 ("strict"): threshold slider hides again, legacy recoverKeys=true synced.
+    fireEvent.click(r.getByText("Strict mode"));
+    equal(latestSettings.get(lessonProps.guided.reviewMode), "strict");
+    equal(latestSettings.get(lessonProps.guided.recoverKeys), true);
+    isNull(
+      r.container.querySelector('[data-settings-field="review-threshold"]'),
+    );
+  } finally {
+    r.unmount();
+  }
+});

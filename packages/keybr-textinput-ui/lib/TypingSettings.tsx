@@ -34,6 +34,12 @@ import { mdiPlayCircleOutline, mdiStopCircleOutline } from "@mdi/js";
 import { useEffect, useState } from "react";
 import { FormattedMessage, useIntl } from "react-intl";
 import { AnimatedText } from "./AnimatedText.tsx";
+import {
+  ForgiveErrorsDemo,
+  SpaceSkipsWordsDemo,
+  StopOnErrorDemo,
+  TypingDemoClockProvider,
+} from "./TypingOptionDemos.tsx";
 import * as styles from "./TypingSettings.module.less";
 
 export function TypingSettings({
@@ -44,6 +50,8 @@ export function TypingSettings({
   readonly appearanceLegend?: string;
 } = {}) {
   const { formatMessage } = useIntl();
+  const { settings } = useSettings();
+  const demoResetKey = `${settings.get(textInputProps.stopOnError)}-${settings.get(textInputProps.forgiveErrors)}-${settings.get(textInputProps.spaceSkipsWords)}`;
   return (
     <>
       <FieldSet
@@ -53,16 +61,18 @@ export function TypingSettings({
         })}
       >
         <Explainer>
-          <Description>
+          <Description className={styles.introDescription}>
             <FormattedMessage
               id="settings.typingAssists.description"
               defaultMessage="These are the typing assists which help your preserve your concentration and keep the flow by automatically correcting your errors."
             />
           </Description>
         </Explainer>
-        <StopOnErrorProp />
-        <ForgiveErrorsProp />
-        <SpaceSkipsWordsProp />
+        <TypingDemoClockProvider resetKey={demoResetKey}>
+          <StopOnErrorProp />
+          <ForgiveErrorsProp />
+          <SpaceSkipsWordsProp />
+        </TypingDemoClockProvider>
       </FieldSet>
       <FieldSet
         legend={
@@ -106,6 +116,7 @@ function ExampleText() {
 function StopOnErrorProp() {
   const { formatMessage } = useIntl();
   const { settings, updateSettings } = useSettings();
+  const enabled = settings.get(textInputProps.stopOnError);
   return (
     <>
       <FieldList>
@@ -115,7 +126,7 @@ function StopOnErrorProp() {
               id: "t_Stop_cursor_on_error",
               defaultMessage: "Stop cursor on error",
             })}
-            checked={settings.get(textInputProps.stopOnError)}
+            checked={enabled}
             onChange={(value) => {
               updateSettings(settings.set(textInputProps.stopOnError, value));
             }}
@@ -129,6 +140,7 @@ function StopOnErrorProp() {
             defaultMessage="If enabled, the text cursor stops advancing until the right key is pressed at the current position. If disabled, all errors will be accumulated in the text input field and must be cleared with the delete key."
           />
         </Description>
+        <StopOnErrorDemo enabled={enabled} />
       </Explainer>
     </>
   );
@@ -137,6 +149,7 @@ function StopOnErrorProp() {
 function ForgiveErrorsProp() {
   const { formatMessage } = useIntl();
   const { settings, updateSettings } = useSettings();
+  const enabled = settings.get(textInputProps.forgiveErrors);
   return (
     <>
       <FieldList>
@@ -146,7 +159,7 @@ function ForgiveErrorsProp() {
               id: "t_Forgive_errors:",
               defaultMessage: "Forgive errors",
             })}
-            checked={settings.get(textInputProps.forgiveErrors)}
+            checked={enabled}
             onChange={(value) => {
               updateSettings(settings.set(textInputProps.forgiveErrors, value));
             }}
@@ -160,6 +173,7 @@ function ForgiveErrorsProp() {
             defaultMessage="If enabled, the text input field will forgive some kinds of errors by automatically fixing them. These are errors such as typing a wrong character or skipping a character."
           />
         </Description>
+        <ForgiveErrorsDemo enabled={enabled} />
       </Explainer>
     </>
   );
@@ -168,6 +182,7 @@ function ForgiveErrorsProp() {
 function SpaceSkipsWordsProp() {
   const { formatMessage } = useIntl();
   const { settings, updateSettings } = useSettings();
+  const enabled = settings.get(textInputProps.spaceSkipsWords);
   return (
     <>
       <FieldList>
@@ -177,7 +192,7 @@ function SpaceSkipsWordsProp() {
               id: "t_Space_skips_words",
               defaultMessage: "Space skips words",
             })}
-            checked={settings.get(textInputProps.spaceSkipsWords)}
+            checked={enabled}
             onChange={(value) => {
               updateSettings(
                 settings.set(textInputProps.spaceSkipsWords, value),
@@ -193,6 +208,7 @@ function SpaceSkipsWordsProp() {
             defaultMessage="If enabled, pressing the space key in the middle of a word will skip the remaining characters of the word and position cursor at the beginning of the next word."
           />
         </Description>
+        <SpaceSkipsWordsDemo enabled={enabled} />
       </Explainer>
     </>
   );

@@ -11,6 +11,11 @@ import {
 import { LessonKey, LessonKeys } from "./key.ts";
 import { Lesson } from "./lesson.ts";
 import {
+  isKeyPassedForReviewMode,
+  resolveReviewMode,
+  resolveReviewThreshold,
+} from "./review.ts";
+import {
   DEFAULT_MARKDOWN_FLAGS,
   lessonProps,
   type MarkdownFlag,
@@ -579,6 +584,7 @@ function generateDocument(
 
 export class MarkdownLesson extends Lesson {
   #keyWeights = new Map<number, number>();
+  #stickyFocusCodePoint: number | null = null;
 
   constructor(settings: Settings, keyboard: Keyboard, model: PhoneticModel) {
     super(settings, keyboard, model);
@@ -588,37 +594,87 @@ export class MarkdownLesson extends Lesson {
     return Letter.markdown;
   }
 
-  override update(keyStatsMap: KeyStatsMap) {
+  override update(
+    keyStatsMap: KeyStatsMap,
+    options?: { readonly persistFocus?: boolean },
+  ) {
+    const persistFocus = options?.persistFocus ?? true;
     const target = this.createTarget();
     const progressive = this.settings.get(lessonProps.markdown.progressive);
     if (!progressive) {
       const lessonKeys = LessonKeys.includeAll(keyStatsMap, target);
       this.#keyWeights = computeLessonKeyWeights(lessonKeys);
+      if (persistFocus) {
+        this.#stickyFocusCodePoint = null;
+      }
       return lessonKeys;
     }
 
     const keys = [...keyStatsMap].map((ks) => LessonKey.from(ks, target));
     const lessonKeys = new LessonKeys(keys);
+    const reviewMode = resolveReviewMode(this.settings);
+    const reviewThreshold = resolveReviewThreshold(this.settings);
     const minUnlocked = Math.min(4, keys.length);
-    let focused: LessonKey | null = null;
 
+    // 1) 前 minUnlocked 个基础符号以及历史上曾达标的符号保持已解锁（不回锁）。
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
-      const passed = (key.bestConfidence ?? 0) >= 1;
-      if (i < minUnlocked) {
+      if (i < minUnlocked || (key.bestConfidence ?? 0) >= 1) {
         lessonKeys.include(key.letter);
-        if (!passed && focused == null) {
-          focused = key;
-        }
-      } else if (focused == null) {
-        lessonKeys.include(key.letter);
-        if (!passed) {
-          focused = key;
-        }
       }
     }
+
+    // 2) 检查已解锁符号中是否存在未通过当前复习策略（未达标 / 退步待复习 / 严格掉速）的符号：
+    //    保留粘性焦点（练完当前正在练的符号再切回复习），无粘性时优先最慢的待复习符号；
+    //    全部通过后才解锁下一个新符号。
+    const includedPending = keys.filter(
+      (k) =>
+        Boolean(lessonKeys.find(k.letter.codePoint)?.isIncluded) &&
+        !isKeyPassedForReviewMode(k, reviewMode, { reviewThreshold }),
+    );
+    const hasAnyStats = keys.some(
+      (k) => k.samples.length > 0 || k.timeToType != null,
+    );
+    let focused: LessonKey | null = null;
+    if (includedPending.length > 0) {
+      const sticky =
+        hasAnyStats && this.#stickyFocusCodePoint != null
+          ? (includedPending.find(
+              (k) => k.letter.codePoint === this.#stickyFocusCodePoint,
+            ) ?? null)
+          : null;
+      if (sticky != null) {
+        focused = sticky;
+      } else {
+        const sorted = [...includedPending].sort((a, b) => {
+          const aMeasured = a.timeToType != null && a.timeToType > 0;
+          const bMeasured = b.timeToType != null && b.timeToType > 0;
+          if (aMeasured !== bMeasured) {
+            return aMeasured ? -1 : 1;
+          }
+          return (b.timeToType ?? 0) - (a.timeToType ?? 0);
+        });
+        focused = sorted[0] ?? null;
+      }
+    } else {
+      const nextLocked = keys.find(
+        (k) => !lessonKeys.find(k.letter.codePoint)?.isIncluded,
+      );
+      if (nextLocked != null) {
+        lessonKeys.include(nextLocked.letter);
+        focused = nextLocked;
+      }
+    }
+
     if (focused != null) {
       lessonKeys.focus(focused.letter);
+      if (persistFocus) {
+        this.#stickyFocusCodePoint = hasAnyStats
+          ? focused.letter.codePoint
+          : null;
+      }
+    } else if (persistFocus) {
+      this.#stickyFocusCodePoint = null;
     }
     this.#keyWeights = computeLessonKeyWeights(lessonKeys);
     return lessonKeys;

@@ -8,6 +8,7 @@ import { CheckBox, Description, Explainer, FieldSet } from "@keybr/widget";
 import { type ReactNode } from "react";
 import { FormattedMessage, type IntlShape, useIntl } from "react-intl";
 import * as styles from "./MarkdownLessonSettings.module.less";
+import { RecoverKeysProp } from "./RecoverKeysProp.tsx";
 import { TargetSpeedProp } from "./TargetSpeedProp.tsx";
 
 function formatMarkdownFlagLabel(
@@ -148,6 +149,7 @@ export function MarkdownLessonSettings({
             </div>
           </div>
           <TargetSpeedProp />
+          {progressive && <RecoverKeysProp />}
         </FieldSet>
       </div>
     </>

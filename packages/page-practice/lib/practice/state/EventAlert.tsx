@@ -24,6 +24,15 @@ export function EventAlert({ event }: { readonly event: LessonEvent }) {
           />
         </Award>
       );
+    case "review-letter":
+      return (
+        <Award icon={<Key lessonKey={event.lessonKey} size="announcement" />}>
+          <FormattedMessage
+            id="t_ev_Review_letter"
+            defaultMessage="Reviewing regressed key!"
+          />
+        </Award>
+      );
     case "top-speed":
       return (
         <Award icon={<TrophyIcon />}>

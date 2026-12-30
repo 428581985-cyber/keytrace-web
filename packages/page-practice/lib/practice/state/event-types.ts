@@ -11,6 +11,11 @@ export type FocusLetterEvent = {
   readonly lessonKey: LessonKey;
 };
 
+export type ReviewLetterEvent = {
+  readonly type: "review-letter";
+  readonly lessonKey: LessonKey;
+};
+
 export type TopSpeedEvent = {
   readonly type: "top-speed";
   readonly speed: number;
@@ -30,6 +35,7 @@ export type DailyGoalEvent = {
 export type LessonEvent =
   | NewLetterEvent
   | FocusLetterEvent
+  | ReviewLetterEvent
   | TopSpeedEvent
   | TopScoreEvent
   | DailyGoalEvent;

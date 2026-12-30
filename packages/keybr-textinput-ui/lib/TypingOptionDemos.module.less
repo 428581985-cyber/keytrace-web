@@ -1,0 +1,117 @@
+.demoStrip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.65rem;
+  align-items: center;
+  max-inline-size: calc(100% - 1.25rem);
+  margin-inline-start: 1.25rem;
+  margin-block: 0.1rem 1rem;
+  padding-inline: 0.65rem;
+  padding-block: 0.32rem;
+  border: var(--separator-border);
+  border-radius: 3px;
+  background-color: var(--primary-l1);
+}
+
+.demoStrip:last-child {
+  margin-block-end: 0.1rem;
+}
+
+.typingColumn {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-inline-size: 8.6rem;
+  min-block-size: 1.65rem;
+}
+
+.typingStage {
+  display: inline-block;
+  line-height: 1.25;
+}
+
+.typingStage > div > div {
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.divider {
+  flex: 0 0 auto;
+  inline-size: 1px;
+  block-size: 1.4rem;
+  background-color: var(--separator-color);
+}
+
+.keycapColumn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  align-items: center;
+  min-inline-size: 6.2rem;
+  min-block-size: 1.55rem;
+}
+
+.keycap {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  color: var(--LessonKey--included__color);
+  background-color: var(--primary-d1);
+  outline: 1px solid transparent;
+  font-family: var(--monospace-font-family);
+  font-size: 0.85rem;
+  line-height: 1;
+  text-align: center;
+  cursor: default;
+  user-select: none;
+  transition: opacity 120ms ease;
+}
+
+.keycap_older {
+  opacity: 0.5;
+}
+
+.keycap_prev {
+  opacity: 0.78;
+}
+
+.keycap_backspace {
+  inline-size: 2.35rem;
+  font-size: 0.9rem;
+}
+
+.keycap_space {
+  inline-size: 2.75rem;
+}
+
+.spaceSymbol {
+  display: inline-block;
+  inline-size: 1.15rem;
+  block-size: 0.28rem;
+  margin-block-start: 0.18rem;
+  border-inline-start: 1.5px solid currentcolor;
+  border-inline-end: 1.5px solid currentcolor;
+  border-block-end: 1.5px solid currentcolor;
+}
+
+.keycap_latest {
+  z-index: 1;
+  outline: 2px solid var(--LessonKey--current__outline-color);
+}
+
+.demoGroup > div:not(.demoStrip):not(:first-child) {
+  margin-block-start: 0.7rem;
+}
+
+.demoGroup > div:not(.demoStrip):not(:last-child) {
+  margin-block-end: 0.2rem;
+}
+
+.demoGroup > p:not(:last-child) {
+  margin-block-start: 0.1rem;
+  margin-block-end: 0.35rem;
+  line-height: 1.42;
+}

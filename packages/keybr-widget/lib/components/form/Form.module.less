@@ -11,16 +11,16 @@
   margin-inline: 0;
   margin-block: 0;
   padding-inline: 1rem;
-  padding-block: 1rem;
+  padding-block: 0.8rem;
   border: var(--separator-border);
 }
 
 .fieldSet:not(:first-child) {
-  margin-block-start: 1rem;
+  margin-block-start: 0.8rem;
 }
 
 .fieldSet:not(:last-child) {
-  margin-block-end: 1rem;
+  margin-block-end: 0.8rem;
 }
 
 .legend {
@@ -29,4 +29,5 @@
 
 .legend + :is(h1, h2, h3, p, dl, ol, ul, figure, div) {
   margin-block-start: 0 !important;
+  padding-inline-start: 0;
 }

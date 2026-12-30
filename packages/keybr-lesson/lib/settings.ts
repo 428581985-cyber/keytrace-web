@@ -56,12 +56,33 @@ export const DEFAULT_ZH_CUSTOM_TEXT =
 
 export type KeytraceMode = "auto" | "keytrace" | "standalone";
 export type PracticeMode = "keytrace" | "standalone";
+export type ReviewMode = "none" | "auto" | "strict";
 
 const KEYTRACE_MODES: readonly KeytraceMode[] = [
   "auto",
   "keytrace",
   "standalone",
 ];
+
+const REVIEW_MODES: readonly ReviewMode[] = ["none", "auto", "strict"];
+
+function isReviewMode(value: unknown): value is ReviewMode {
+  return (
+    typeof value === "string" &&
+    (REVIEW_MODES as readonly string[]).includes(value)
+  );
+}
+
+const reviewModeProp: AnyProp<ReviewMode> = {
+  key: "lesson.guided.reviewMode",
+  defaultValue: "none",
+  toJson(value: ReviewMode): unknown {
+    return isReviewMode(value) ? value : "none";
+  },
+  fromJson(value: unknown, defaultValue: ReviewMode = "none"): ReviewMode {
+    return isReviewMode(value) ? value : defaultValue;
+  },
+};
 
 function isKeytraceMode(value: unknown): value is KeytraceMode {
   return (
@@ -97,6 +118,11 @@ export const lessonProps = {
       max: 1,
     }),
     recoverKeys: booleanProp("lesson.guided.recoverKeys", false),
+    reviewMode: reviewModeProp,
+    reviewThreshold: numberProp("lesson.guided.reviewThreshold", 0.8, {
+      min: 0.5,
+      max: 0.95,
+    }),
     fastWarmup: booleanProp("lesson.guided.fastWarmup", true),
   } as const,
   wordList: {

@@ -10,6 +10,7 @@ export * from "./lesson.ts";
 export * from "./lessontype.ts";
 export * from "./markdown.ts";
 export * from "./numbers.ts";
+export * from "./review.ts";
 export * from "./settings.ts";
 export * from "./target.ts";
 export * from "./weights.ts";
