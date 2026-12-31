@@ -32,12 +32,14 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "Windows 桌面端下载切换至 Cloudflare R2 国内直链（dl.keytrace.me），侧边栏、备份引导与个人资料页均可免梯子直接下载，同时保留 GitHub Releases 备用入口。",
       "精简个人资料页防丢卡片与权限交互：已开启桌面端硬盘镜像或已绑定目录时自动收起冗余说明与操作行；写入失败、目录丢失与权限拒绝等异常改用语义错误红提示，避免与成功状态混淆；同步精简反馈引导气泡文案。",
       "优化 CapsLock 大写锁定防误触：全模式下开启大写锁定时立即模糊打字区并暂停输入，关闭后无缝恢复，避免误触连敲污染错键与速度统计。",
+      "解决了部分已知问题。",
     ],
     en: [
       "Upgraded Local Anti-Loss Protection to dedicated directory auto-backup with OS-aware 5-lesson onboarding: bind a folder in Documents or a synced drive to automatically maintain keytrace-backup.json, a validated previous-generation copy (keytrace-backup.prev.json), and a localized README; includes bind-time history merging, pre-write drop guards preventing accidental data loss, and non-intrusive onboarding or re-authorization prompts.",
       "Switched Windows desktop installer links across the sidebar, backup onboarding, and Profile page to the Cloudflare R2 direct CDN (dl.keytrace.me) with GitHub Releases kept as a fallback.",
       "Streamlined the Profile backup vault card: hides redundant instructions and controls once desktop mirroring or folder auto-backup is active, uses semantic error colors for write failures, and tightened the feedback tip copy.",
       "Hardened Caps Lock guard across all modes: blurs the typing area and pauses input while Caps Lock is on, resuming seamlessly once turned off so accidental uppercase bursts do not pollute key stats.",
+      "Fixed several known issues.",
     ],
   },
   {

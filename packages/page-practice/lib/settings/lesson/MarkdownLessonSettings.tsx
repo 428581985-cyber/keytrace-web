@@ -4,7 +4,14 @@ import {
   type MarkdownLesson,
 } from "@keybr/lesson";
 import { useSettings } from "@keybr/settings";
-import { CheckBox, Description, Explainer, FieldSet } from "@keybr/widget";
+import {
+  CheckBox,
+  Description,
+  Explainer,
+  Field,
+  FieldList,
+  FieldSet,
+} from "@keybr/widget";
 import { type ReactNode } from "react";
 import { FormattedMessage, type IntlShape, useIntl } from "react-intl";
 import * as styles from "./MarkdownLessonSettings.module.less";
@@ -105,8 +112,8 @@ export function MarkdownLessonSettings({
             defaultMessage: "Practice options",
           })}
         >
-          <div className={styles.optionStack}>
-            <div className={styles.optionItem}>
+          <FieldList>
+            <Field>
               <CheckBox
                 label={formatMessage({
                   id: "settings.markdown.progressive",
@@ -119,15 +126,19 @@ export function MarkdownLessonSettings({
                   );
                 }}
               />
-              <div className={styles.optionHint}>
-                <FormattedMessage
-                  id="settings.markdown.progressive.hint"
-                  defaultMessage="Unlock Markdown symbols one by one as each reaches your target speed; disable to practice all enabled symbols together."
-                />
-              </div>
-            </div>
+            </Field>
+          </FieldList>
+          <Explainer>
+            <Description>
+              <FormattedMessage
+                id="settings.markdown.progressive.hint"
+                defaultMessage="Unlock Markdown symbols one by one as each reaches your target speed; disable to practice all enabled symbols together."
+              />
+            </Description>
+          </Explainer>
 
-            <div className={styles.optionItem}>
+          <FieldList>
+            <Field>
               <CheckBox
                 label={formatMessage({
                   id: "settings.markdown.minimal",
@@ -140,14 +151,17 @@ export function MarkdownLessonSettings({
                   );
                 }}
               />
-              <div className={styles.optionHint}>
-                <FormattedMessage
-                  id="settings.markdown.minimal.hint"
-                  defaultMessage="Replace short words with a / x / url to maximize pure symbol density."
-                />
-              </div>
-            </div>
-          </div>
+            </Field>
+          </FieldList>
+          <Explainer>
+            <Description>
+              <FormattedMessage
+                id="settings.markdown.minimal.hint"
+                defaultMessage="Replace short words with a / x / url to maximize pure symbol density."
+              />
+            </Description>
+          </Explainer>
+
           <TargetSpeedProp />
           {progressive && <RecoverKeysProp />}
         </FieldSet>
