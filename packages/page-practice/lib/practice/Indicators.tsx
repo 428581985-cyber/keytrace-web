@@ -30,10 +30,9 @@ import {
   useKeyTraceBridgeAvailable,
 } from "@keybr/result-loader";
 import { useSettings } from "@keybr/settings";
-import { Popup, Portal, useView, type ZoomableProps } from "@keybr/widget";
+import { Popup, Portal, type ZoomableProps } from "@keybr/widget";
 import { memo, type ReactNode, useContext, useEffect, useState } from "react";
 import { useIntl } from "react-intl";
-import { views } from "../views.tsx";
 import * as styles from "./Indicators.module.less";
 import { KeyExtendedDetails } from "./KeyExtendedDetails.tsx";
 import { type LessonState } from "./state/index.ts";
@@ -47,7 +46,6 @@ export const Indicators = memo(function Indicators({
     lessonKeys,
     streakList,
     dailyGoal,
-    lastLesson,
   },
   hidden = false,
   moving = false,
@@ -63,7 +61,6 @@ export const Indicators = memo(function Indicators({
     useKeyTraceBridgeAvailable() || Boolean(pageData?.keytraceAvailable);
   const keytraceMode = settings.get(lessonProps.keytraceMode);
   const showKeytracePill = keytraceAvailable && keytraceMode !== "standalone";
-  const { setView } = useView(views);
   const shuangpinRoleState =
     lesson instanceof GuidedLesson ? lesson.shuangpinRoleState : null;
   const focusedKey = lessonKeys.findFocusedKey();
@@ -90,11 +87,6 @@ export const Indicators = memo(function Indicators({
           target,
         })
       : null;
-  const showStuckHint =
-    lastLesson != null &&
-    activeKey != null &&
-    (activeKey.confidence ?? 0) < 0.85 &&
-    isKeyProgressStalled(activeKey.samples, remainingLessons);
   const initialFuzzyPairs =
     shuangpinRoleState != null
       ? getEnabledShuangpinFuzzyPairs(
@@ -318,19 +310,6 @@ export const Indicators = memo(function Indicators({
                       ? "需要更多样本"
                       : "Need more samples"}
                 </span>
-                {showStuckHint && (
-                  <button
-                    type="button"
-                    className={styles.stuckHint}
-                    onClick={() => {
-                      setView("settings");
-                    }}
-                  >
-                    {isZh
-                      ? "目标偏高？调低目标速度 →"
-                      : "Target too high? Lower target speed →"}
-                  </button>
-                )}
               </span>
             ) : null
           }
@@ -367,33 +346,6 @@ export const Indicators = memo(function Indicators({
     </div>
   );
 });
-
-function medianOf(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0
-    ? (sorted[mid - 1] + sorted[mid]) / 2
-    : sorted[mid];
-}
-
-function isKeyProgressStalled(
-  samples: readonly { readonly filteredTimeToType: number }[],
-  remainingLessons: number | null,
-): boolean {
-  if (samples.length < 10) {
-    return false;
-  }
-  if (remainingLessons != null && remainingLessons > 40) {
-    return true;
-  }
-  const prev5 = samples
-    .slice(-10, -5)
-    .map((s) => (s.filteredTimeToType > 0 ? 12000 / s.filteredTimeToType : 0));
-  const recent5 = samples
-    .slice(-5)
-    .map((s) => (s.filteredTimeToType > 0 ? 12000 / s.filteredTimeToType : 0));
-  return medianOf(recent5) - medianOf(prev5) < 0.5;
-}
 
 type KeyTraceInfo = {
   readonly active: boolean;
