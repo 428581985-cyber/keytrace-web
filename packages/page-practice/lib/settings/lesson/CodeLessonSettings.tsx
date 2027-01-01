@@ -1,6 +1,7 @@
 import { normalizeCodeSyntax, Syntax } from "@keybr/code";
 import { type CodeLesson, lessonProps } from "@keybr/lesson";
 import { useSettings } from "@keybr/settings";
+import { FontProp } from "@keybr/textinput-ui";
 import {
   CheckBox,
   Description,
@@ -131,6 +132,7 @@ export function CodeLessonSettings({
             </Description>
           </Explainer>
           <TargetSpeedProp />
+          <FontProp mode="code" />
         </FieldSet>
       </div>
     </>

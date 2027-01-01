@@ -18,9 +18,9 @@ import {
 } from "@keybr/widget";
 import { clsx } from "clsx";
 import { createRef, PureComponent } from "react";
-import { CodeLanguageBar, CodeLanguagePicker } from "./CodeLanguagePicker.tsx";
+import { CodeLanguagePicker } from "./CodeLanguagePicker.tsx";
 import { Controls } from "./Controls.tsx";
-import { Indicators } from "./Indicators.tsx";
+import { Indicators, MiniIndicators } from "./Indicators.tsx";
 import { DeferredKeyboardPresenter } from "./KeyboardPresenter.tsx";
 import { MarkdownBar } from "./MarkdownBar.tsx";
 import { MarkdownCheatSheet } from "./MarkdownCheatSheet.tsx";
@@ -40,8 +40,13 @@ type Props = {
   readonly onInput: (ev: IInputEvent) => void;
 };
 
-type State = {
-  readonly view: View;
+type LayoutVisibility = {
+  readonly showIndicators: boolean;
+  readonly miniIndicators: boolean;
+  readonly showKeyboard: boolean;
+};
+
+type State = LayoutVisibility & {
   readonly tour: boolean;
   readonly hideTourOnStart: boolean;
   readonly focus: boolean;
@@ -54,22 +59,39 @@ enum View {
   Bare = 3,
 }
 
-function getNextView(view: View): View {
-  switch (view) {
-    case View.Normal:
-      return View.Compact;
-    case View.Compact:
-      return View.Bare;
-    case View.Bare:
-      return View.Normal;
-  }
-}
-
 const propView = enumProp("prefs.practice.view", View, View.Normal);
+const propShowIndicators = booleanProp("prefs.practice.showIndicators", true);
+const propMiniIndicators = booleanProp("prefs.practice.miniIndicators", false);
+const propShowKeyboard = booleanProp("prefs.practice.showKeyboard", true);
 const propHideTourOnStart = booleanProp(
   "prefs.practice.hideTourOnStart",
   false,
 );
+
+function hasStoredPreference(key: string): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  try {
+    return window.localStorage.getItem(key) != null;
+  } catch {
+    return false;
+  }
+}
+
+function readInitialLayoutVisibility(): LayoutVisibility {
+  const legacyView = Preferences.get(propView);
+  const showIndicators = hasStoredPreference("prefs.practice.showIndicators")
+    ? Preferences.get(propShowIndicators)
+    : legacyView !== View.Bare;
+  const miniIndicators = hasStoredPreference("prefs.practice.miniIndicators")
+    ? Preferences.get(propMiniIndicators)
+    : false;
+  const showKeyboard = hasStoredPreference("prefs.practice.showKeyboard")
+    ? Preferences.get(propShowKeyboard)
+    : legacyView === View.Normal;
+  return { showIndicators, miniIndicators, showKeyboard };
+}
 
 function isWaitingForCodeChoice(state: LessonState): boolean {
   return (
@@ -99,11 +121,11 @@ function setWindowScroll(x: number, y: number): void {
 
 export class Presenter extends PureComponent<Props, State> {
   readonly focusRef = createRef<Focusable>();
-  private savedView: View | null = null;
+  private savedLayout: LayoutVisibility | null = null;
   private savedScroll: { readonly x: number; readonly y: number } | null = null;
 
   override state: State = {
-    view: Preferences.get(propView),
+    ...readInitialLayoutVisibility(),
     tour: false,
     hideTourOnStart: Preferences.get(propHideTourOnStart),
     focus: false,
@@ -140,7 +162,7 @@ export class Presenter extends PureComponent<Props, State> {
   private renderLayout() {
     const {
       props: { state, lines, depressedKeys },
-      state: { view, tour, focus },
+      state: { showIndicators, miniIndicators, showKeyboard, tour, focus },
       handleResetLesson,
       handleSkipLesson,
       handleKeyDown,
@@ -148,7 +170,9 @@ export class Presenter extends PureComponent<Props, State> {
       handleInput,
       handleFocus,
       handleBlur,
-      handleChangeView,
+      handleToggleIndicators,
+      handleToggleMiniIndicators,
+      handleToggleKeyboard,
       handleHelp,
       handleTourClose,
     } = this;
@@ -157,7 +181,6 @@ export class Presenter extends PureComponent<Props, State> {
     const layout = state.lesson.keyboard.layout;
     const zh = isZhLayout(layout);
     const scheme = getZhSchemeFromLayout(layout) ?? "zh-sp";
-    const isCodeLesson = state.lesson instanceof CodeLesson;
     const isMarkdownLesson = state.lesson instanceof MarkdownLesson;
     const needsCodeChoice = isWaitingForCodeChoice(state);
     const showMarkdownPreview =
@@ -170,16 +193,14 @@ export class Presenter extends PureComponent<Props, State> {
         : [...lines.text].slice(0, state.textInput.pos).join("")
       : "";
 
-    const showIndicators = view === View.Normal || view === View.Compact;
-    const showKeyboard = view === View.Normal;
+    const showFullIndicators = showIndicators && !miniIndicators;
+    const showMiniIndicators = showIndicators && miniIndicators;
 
     const textAreaInner = (
       <TextArea
         focusRef={this.focusRef}
         header={
-          isCodeLesson ? (
-            <CodeLanguageBar onSelected={this.handleFocusTextArea} />
-          ) : isMarkdownLesson ? (
+          isMarkdownLesson ? (
             <MarkdownBar
               onOpenCheatSheet={this.handleOpenCheatSheet}
               onAfterToggle={this.handleFocusTextArea}
@@ -204,15 +225,22 @@ export class Presenter extends PureComponent<Props, State> {
     return (
       <Screen>
         <div
-          className={clsx(!showIndicators && styles.indicators_hidden)}
-          aria-hidden={!showIndicators || undefined}
-          inert={!showIndicators || undefined}
+          className={clsx(!showFullIndicators && styles.indicators_hidden)}
+          aria-hidden={!showFullIndicators || undefined}
+          inert={!showFullIndicators || undefined}
         >
-          <Zoomer id="Indicators/Normal" suspended={!showIndicators}>
-            <Indicators state={state} hidden={!showIndicators} />
+          <Zoomer id="Indicators/Normal" suspended={!showFullIndicators}>
+            <Indicators state={state} hidden={!showFullIndicators} />
           </Zoomer>
         </div>
-        <div id={names.textInput} className={styles.textInput}>
+        {showMiniIndicators && <MiniIndicators state={state} />}
+        <div
+          id={names.textInput}
+          className={clsx(
+            styles.textInput,
+            !showFullIndicators && styles.textInput_focus,
+          )}
+        >
           {needsCodeChoice ? (
             <CodeLanguagePicker />
           ) : (
@@ -247,7 +275,12 @@ export class Presenter extends PureComponent<Props, State> {
           </div>
         )}
         <Controls
-          onChangeView={handleChangeView}
+          showIndicators={showIndicators}
+          miniIndicators={miniIndicators}
+          showKeyboard={showKeyboard}
+          onToggleIndicators={handleToggleIndicators}
+          onToggleMiniIndicators={handleToggleMiniIndicators}
+          onToggleKeyboard={handleToggleKeyboard}
           onResetLesson={handleResetLesson}
           onSkipLesson={handleSkipLesson}
           onHelp={handleHelp}
@@ -331,33 +364,72 @@ export class Presenter extends PureComponent<Props, State> {
     );
   };
 
-  handleChangeView = () => {
+  handleToggleIndicators = () => {
     if (this.state.tour) {
       return;
     }
     this.setState(
-      ({ view }) => {
-        const nextView = getNextView(view);
-        Preferences.set(propView, nextView);
-        return { view: nextView };
+      ({ showIndicators }) => {
+        const next = !showIndicators;
+        Preferences.set(propShowIndicators, next);
+        return { showIndicators: next };
       },
       () => {
-        this.props.onResetLesson();
+        this.focusRef.current?.focus();
+      },
+    );
+  };
+
+  handleToggleMiniIndicators = () => {
+    if (this.state.tour) {
+      return;
+    }
+    this.setState(
+      ({ showIndicators, miniIndicators }) => {
+        const nextMini = showIndicators ? !miniIndicators : true;
+        const nextShow = nextMini ? true : showIndicators;
+        Preferences.set(propShowIndicators, nextShow);
+        Preferences.set(propMiniIndicators, nextMini);
+        return { showIndicators: nextShow, miniIndicators: nextMini };
+      },
+      () => {
+        this.focusRef.current?.focus();
+      },
+    );
+  };
+
+  handleToggleKeyboard = () => {
+    if (this.state.tour) {
+      return;
+    }
+    this.setState(
+      ({ showKeyboard }) => {
+        const next = !showKeyboard;
+        Preferences.set(propShowKeyboard, next);
+        return { showKeyboard: next };
+      },
+      () => {
         this.focusRef.current?.focus();
       },
     );
   };
 
   openTour = (resetLesson: boolean) => {
-    if (this.state.tour || this.savedView != null) {
+    if (this.state.tour || this.savedLayout != null) {
       return;
     }
-    this.savedView = this.state.view;
+    this.savedLayout = {
+      showIndicators: this.state.showIndicators,
+      miniIndicators: this.state.miniIndicators,
+      showKeyboard: this.state.showKeyboard,
+    };
     this.savedScroll = getWindowScroll();
     setWindowScroll(0, 0);
     this.setState(
       {
-        view: View.Normal,
+        showIndicators: true,
+        miniIndicators: false,
+        showKeyboard: true,
         tour: true,
       },
       () => {
@@ -380,16 +452,16 @@ export class Presenter extends PureComponent<Props, State> {
   };
 
   handleTourClose = () => {
-    if (!this.state.tour || this.savedView == null) {
+    if (!this.state.tour || this.savedLayout == null) {
       return;
     }
-    const view = this.savedView;
+    const layout = this.savedLayout;
     const scroll = this.savedScroll;
-    this.savedView = null;
+    this.savedLayout = null;
     this.savedScroll = null;
     this.setState(
       {
-        view,
+        ...layout,
         tour: false,
       },
       () => {

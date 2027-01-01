@@ -3,6 +3,7 @@ import {
   charArraysAreEqual,
   type Line,
   type LineList,
+  resolveTextFontCss,
   type TextDisplaySettings,
   textDisplaySettings,
 } from "@keybr/textinput";
@@ -56,7 +57,7 @@ export const TextLines = memo(function TextLines({
           settings={settings}
           chars={chars}
           className={className}
-          style={settings.font.cssProperties}
+          style={resolveTextFontCss(settings)}
           inlineFormat={inlineFormat}
         />
       </LineTemplate>
@@ -66,7 +67,7 @@ export const TextLines = memo(function TextLines({
         settings={settings}
         chars={chars}
         className={className}
-        style={settings.font.cssProperties}
+        style={resolveTextFontCss(settings)}
         inlineFormat={inlineFormat}
       />
     ),

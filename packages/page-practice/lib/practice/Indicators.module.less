@@ -85,6 +85,35 @@
   text-underline-offset: 2px;
 }
 
+.miniIndicators {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  min-block-size: 1.5rem;
+  padding-block-start: 0.35rem;
+  color: var(--Name-color);
+  opacity: 0.84;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  transition: opacity 150ms ease;
+  font-variant-numeric: tabular-nums;
+}
+
+.miniIndicators:hover {
+  opacity: 1;
+}
+
+.miniValue {
+  color: var(--Value-color);
+  font-family: var(--value-font-family);
+  font-weight: 600;
+}
+
+.miniSep {
+  opacity: 0.45;
+}
+
 .stuckHint:hover {
   color: var(--Value-color);
   opacity: 1;

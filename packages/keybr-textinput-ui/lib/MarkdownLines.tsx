@@ -3,6 +3,7 @@ import {
   type Char,
   type Line,
   type LineList,
+  resolveTextFontCss,
   type TextDisplaySettings,
   textDisplaySettings,
 } from "@keybr/textinput";
@@ -447,7 +448,7 @@ export const MarkdownLines = memo(function MarkdownLines({
         <div
           key={`${index}:${line.text}`}
           className={clsx(styles.line, styles.codeBody)}
-          style={settings.font.cssProperties}
+          style={resolveTextFontCss(settings)}
           data-md-transformed="code-body"
         >
           {renderRawTokens(settings, chars, `cb-${index}`)}
@@ -468,7 +469,7 @@ export const MarkdownLines = memo(function MarkdownLines({
         <div
           key={`${index}:${line.text}`}
           className={clsx(styles.line, styles.codeBody)}
-          style={settings.font.cssProperties}
+          style={resolveTextFontCss(settings)}
         >
           {renderRawTokens(settings, chars, `cc-${index}`)}
         </div>
@@ -529,7 +530,7 @@ export const MarkdownLines = memo(function MarkdownLines({
             level === 2 && styles.mdH2,
             level === 3 && styles.mdH3,
           )}
-          style={settings.font.cssProperties}
+          style={resolveTextFontCss(settings)}
           data-md-transformed={`h${level}`}
         >
           {renderFormattedInline(settings, rest, `h-${index}`)}
@@ -554,7 +555,7 @@ export const MarkdownLines = memo(function MarkdownLines({
             kind === "TIP" && styles.mdCalloutTip,
             kind === "WARNING" && styles.mdCalloutWarn,
           )}
-          style={settings.font.cssProperties}
+          style={resolveTextFontCss(settings)}
           data-md-transformed="callout"
         >
           <span className={styles.calloutBadge}>{kind}</span>
@@ -574,7 +575,7 @@ export const MarkdownLines = memo(function MarkdownLines({
         <div
           key={`${index}:${line.text}`}
           className={clsx(styles.line, styles.mdQuote)}
-          style={settings.font.cssProperties}
+          style={resolveTextFontCss(settings)}
           data-md-transformed="quote"
         >
           {renderFormattedInline(settings, rest, `q-${index}`)}
@@ -591,7 +592,7 @@ export const MarkdownLines = memo(function MarkdownLines({
         <div
           key={`${index}:${line.text}`}
           className={clsx(styles.line, styles.mdList)}
-          style={settings.font.cssProperties}
+          style={resolveTextFontCss(settings)}
           data-md-transformed={checked ? "task-checked" : "task-unchecked"}
         >
           <span
@@ -616,7 +617,7 @@ export const MarkdownLines = memo(function MarkdownLines({
         <div
           key={`${index}:${line.text}`}
           className={clsx(styles.line, styles.mdList)}
-          style={settings.font.cssProperties}
+          style={resolveTextFontCss(settings)}
           data-md-transformed="bullet"
         >
           <span className={styles.bulletDot} aria-hidden="true">
@@ -635,7 +636,7 @@ export const MarkdownLines = memo(function MarkdownLines({
         <div
           key={`${index}:${line.text}`}
           className={clsx(styles.line, styles.mdList)}
-          style={settings.font.cssProperties}
+          style={resolveTextFontCss(settings)}
           data-md-transformed="ordered"
         >
           <span className={styles.orderedNum} aria-hidden="true">
@@ -651,7 +652,7 @@ export const MarkdownLines = memo(function MarkdownLines({
       <div
         key={`${index}:${line.text}`}
         className={styles.line}
-        style={settings.font.cssProperties}
+        style={resolveTextFontCss(settings)}
       >
         {renderFormattedInline(settings, chars, `ln-${index}`)}
       </div>

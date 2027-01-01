@@ -406,7 +406,7 @@
   "t_Words_per_minute": "每分钟的字数",
   "t_Words_per_second": "每秒钟的字数",
   "t_Your_email_address": "您的电子邮件地址",
-  "t_Zh_polyphone_tolerance": "多音字宽容判定（敲出任意合法读音均算通过）",
+  "t_Zh_polyphone_tolerance": "多音字宽容判定",
   "t_Zones:": "区域：",
   "t_cur_Block_cursor": "区块光标",
   "t_cur_Box_cursor": "方框光标",

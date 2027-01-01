@@ -1,11 +1,20 @@
-import { KeyboardOptions, useKeyboard } from "@keybr/keyboard";
+import {
+  isZhLanguage,
+  KeyboardOptions,
+  Language,
+  useKeyboard,
+} from "@keybr/keyboard";
 import { Tasks } from "@keybr/lang";
 import { Settings, useSettings } from "@keybr/settings";
 import {
   CaretMovementStyle,
   CaretShapeStyle,
+  encodeCustomFontValue,
+  encodePresetFontValue,
   Feedback,
   Font,
+  type PracticeFontMode,
+  resolveModeFont,
   textDisplayProps,
   textInputProps,
   toTextDisplaySettings,
@@ -84,7 +93,7 @@ export function TypingSettings({
         }
       >
         <ExampleText />
-        {showFont && <FontProp />}
+        {showFont && <FontProp alignLabel={true} />}
         <WhitespaceProp />
         <CursorShapeProp />
         <CursorMovementProp />
@@ -214,32 +223,183 @@ function SpaceSkipsWordsProp() {
   );
 }
 
-export function FontProp() {
+const CUSTOM_FONT_OPTION_ID = "__custom__";
+
+const CUSTOM_FONT_RECOMMENDATIONS: Readonly<
+  Record<
+    PracticeFontMode,
+    readonly { readonly label: string; readonly value: string }[]
+  >
+> = {
+  code: [
+    { label: "Fira Code", value: "Fira Code" },
+    { label: "Cascadia Code", value: "Cascadia Code" },
+    { label: "Maple Mono", value: "Maple Mono" },
+    { label: "Consolas", value: "Consolas" },
+    { label: "Source Code Pro", value: "Source Code Pro" },
+    { label: "Iosevka", value: "Iosevka" },
+  ],
+  numbers: [
+    { label: "Cascadia Mono", value: "Cascadia Mono" },
+    { label: "Consolas", value: "Consolas" },
+    { label: "Fira Code", value: "Fira Code" },
+    { label: "Maple Mono", value: "Maple Mono" },
+  ],
+  markdown: [
+    { label: "JetBrains Mono", value: "JetBrains Mono" },
+    { label: "Cascadia Code", value: "Cascadia Code" },
+    { label: "LXGW WenKai", value: "LXGW WenKai" },
+    { label: "Inter", value: "Inter" },
+    { label: "Segoe UI", value: "Segoe UI" },
+  ],
+  zh: [
+    { label: "霞鹜文楷", value: "LXGW WenKai" },
+    { label: "微软雅黑", value: "Microsoft YaHei" },
+    { label: "思源黑体", value: "Source Han Sans SC" },
+    { label: "思源宋体", value: "Source Han Serif SC" },
+    { label: "苹方", value: "PingFang SC" },
+  ],
+  en: [
+    { label: "Inter", value: "Inter" },
+    { label: "Segoe UI", value: "Segoe UI" },
+    { label: "JetBrains Mono", value: "JetBrains Mono" },
+    { label: "Georgia", value: "Georgia" },
+    { label: "SF Pro Text", value: "SF Pro Text" },
+  ],
+};
+
+export function FontProp({
+  alignLabel = false,
+  mode,
+}: {
+  readonly alignLabel?: boolean;
+  readonly mode?: PracticeFontMode;
+} = {}) {
+  const { locale } = useIntl();
+  const isZhLocale = locale.startsWith("zh");
   const { settings, updateSettings } = useSettings();
   const { language } = KeyboardOptions.from(settings);
-  const fonts = Font.select(language);
-  const font = Font.find(fonts, settings.get(textDisplayProps.font));
+  const resolvedMode: PracticeFontMode =
+    mode ?? (isZhLanguage(language) ? "zh" : "en");
+  const fontLang = resolvedMode === "zh" ? Language.ZH_SP : Language.EN;
+  const rawFonts = [...Font.select(fontLang)];
+  if (resolvedMode === "code" || resolvedMode === "numbers") {
+    rawFonts.sort((a, b) => {
+      const aMono = String(a.cssProperties.fontFamily ?? "").includes(
+        "monospace",
+      )
+        ? 0
+        : 1;
+      const bMono = String(b.cssProperties.fontFamily ?? "").includes(
+        "monospace",
+      )
+        ? 0
+        : 1;
+      return aMono - bMono;
+    });
+  }
+  const { font, customFamily, isCustom } = resolveModeFont(
+    settings,
+    resolvedMode,
+  );
+  const modeProp = textDisplayProps.modeFont[resolvedMode];
+  const recommendations = CUSTOM_FONT_RECOMMENDATIONS[resolvedMode];
+  const selectedValue = isCustom ? CUSTOM_FONT_OPTION_ID : font.id;
+
   return (
-    <div data-settings-field="font">
+    <div data-settings-field="font" data-font-mode={resolvedMode}>
       <FieldList>
-        <Field size={10}>
+        <Field size={alignLabel ? 10 : undefined}>
           <FormattedMessage id="t_Font:" defaultMessage="Font:" />
         </Field>
         <Field>
           <OptionList
-            options={fonts.map((item) => ({
-              value: item.id,
-              name: <span style={item.cssProperties}>{item.name}</span>,
-            }))}
-            value={font.id}
+            options={[
+              ...rawFonts.map((item) => ({
+                value: item.id,
+                name: <span style={item.cssProperties}>{item.name}</span>,
+              })),
+              {
+                value: CUSTOM_FONT_OPTION_ID,
+                name: isZhLocale ? "自定义本机字体…" : "Custom local font…",
+              },
+            ]}
+            value={selectedValue}
             onSelect={(id) => {
-              updateSettings(
-                settings.set(textDisplayProps.font, Font.ALL.get(id)),
-              );
+              if (id === CUSTOM_FONT_OPTION_ID) {
+                const seed =
+                  customFamily.trim() !== ""
+                    ? customFamily
+                    : (recommendations[0]?.value ?? "");
+                updateSettings(
+                  settings.set(modeProp, encodeCustomFontValue(seed)),
+                );
+                return;
+              }
+              let next = settings.set(modeProp, encodePresetFontValue(id));
+              if (resolvedMode === "zh" || resolvedMode === "en") {
+                const chosen = Font.ALL.find((item) => item.id === id);
+                if (chosen != null) {
+                  next = next.set(textDisplayProps.font, chosen);
+                }
+              }
+              updateSettings(next);
             }}
           />
         </Field>
       </FieldList>
+      {isCustom && (
+        <>
+          <div className={styles.customFontRow}>
+            <input
+              type="text"
+              className={styles.customFontInput}
+              data-custom-font-input="true"
+              value={customFamily}
+              placeholder={
+                isZhLocale
+                  ? `输入本机字体名（如 ${recommendations[0]?.value ?? "JetBrains Mono"}）`
+                  : `Local font name (e.g. ${recommendations[0]?.value ?? "JetBrains Mono"})`
+              }
+              aria-label={
+                isZhLocale ? "自定义本机字体名称" : "Custom local font family"
+              }
+              onChange={(event) => {
+                updateSettings(
+                  settings.set(
+                    modeProp,
+                    encodeCustomFontValue(event.currentTarget.value),
+                  ),
+                );
+              }}
+            />
+          </div>
+          <div className={styles.customFontPresets}>
+            {recommendations.map((rec) => {
+              const active =
+                customFamily.trim().toLowerCase() === rec.value.toLowerCase();
+              return (
+                <button
+                  key={rec.value}
+                  type="button"
+                  className={
+                    active
+                      ? `${styles.customFontChip} ${styles.customFontChipActive}`
+                      : styles.customFontChip
+                  }
+                  onClick={() => {
+                    updateSettings(
+                      settings.set(modeProp, encodeCustomFontValue(rec.value)),
+                    );
+                  }}
+                >
+                  {rec.label}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 }

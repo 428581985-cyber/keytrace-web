@@ -202,7 +202,7 @@ test("SettingsScreen integrates ZH scheme/target speed/fuzzy pinyin, isolates Nu
     equal(committedSettings.get(lessonProps.zhTargetSpeed), 160);
     equal(committedSettings.get(lessonProps.targetSpeed), 250);
     equal(committedSettings.get(lessonProps.codeTargetSpeed), 160);
-    equal(committedSettings.get(lessonProps.numbers.benford), false);
+    equal(committedSettings.get(lessonProps.numbers.benford), true);
     equal(committedSettings.get(lessonProps.code.syntax), Syntax.TYPESCRIPT);
     equal(committedSettings.get(lessonProps.code.syntaxChosen), true);
     equal(

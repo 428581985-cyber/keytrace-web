@@ -4,6 +4,7 @@ import {
   type MarkdownLesson,
 } from "@keybr/lesson";
 import { useSettings } from "@keybr/settings";
+import { FontProp } from "@keybr/textinput-ui";
 import {
   CheckBox,
   Description,
@@ -163,6 +164,7 @@ export function MarkdownLessonSettings({
           </Explainer>
 
           <TargetSpeedProp />
+          <FontProp mode="markdown" />
           {progressive && <RecoverKeysProp />}
         </FieldSet>
       </div>

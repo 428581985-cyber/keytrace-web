@@ -572,62 +572,43 @@ test("ZhLines in zh-qp mode preserves hanzi under stopOnError=false garbage and 
   r.unmount();
 });
 
-test("TextArea with zh and zh-qp keeps Show Pinyin checkbox synced with rendered codes without preventing toggle", () => {
-  const prevQp = window.localStorage.getItem("keytrace.zh-qp.showCode");
-  window.localStorage.removeItem("keytrace.zh-qp.showCode");
+test("TextArea with zh and zh-qp hides inline Show Pinyin toggle and respects settings.zhShowCode", () => {
+  const ti = new TextInput("fangan", toTextInputSettings(new Settings()));
+  const r = render(
+    <FakeIntlProvider>
+      <TextArea
+        settings={{
+          ...textDisplaySettings,
+          language: Language.ZH_QP,
+          zhShowCode: true,
+        }}
+        zh={true}
+        scheme="zh-qp"
+        lines={ti.lines}
+      />
+    </FakeIntlProvider>,
+  );
 
-  try {
-    const ti = new TextInput("fangan", toTextInputSettings(new Settings()));
-    let blurCount = 0;
-    const r = render(
-      <FakeIntlProvider>
-        <TextArea
-          settings={{ ...textDisplaySettings, language: Language.ZH_QP }}
-          zh={true}
-          scheme="zh-qp"
-          lines={ti.lines}
-          onBlur={() => {
-            blurCount++;
-          }}
-        />
-      </FakeIntlProvider>,
-    );
+  isNull(r.container.querySelector("input[type='checkbox']"));
+  equal(r.container.querySelectorAll("[data-code='1']").length, 2);
 
-    const checkbox = r.container.querySelector<HTMLInputElement>(
-      "input[type='checkbox']",
-    );
-    const label = r.container.querySelector<HTMLLabelElement>("label");
-    isNotNull(checkbox);
-    isNotNull(label);
-    equal(checkbox.checked, true);
-    equal(r.container.querySelectorAll("[data-code='1']").length, 2);
+  r.rerender(
+    <FakeIntlProvider>
+      <TextArea
+        settings={{
+          ...textDisplaySettings,
+          language: Language.ZH_QP,
+          zhShowCode: false,
+        }}
+        zh={true}
+        scheme="zh-qp"
+        lines={ti.lines}
+      />
+    </FakeIntlProvider>,
+  );
+  equal(r.container.querySelectorAll("[data-code='1']").length, 0);
 
-    // Clicking the checkbox inside TextArea must NOT call preventDefault()
-    // and must keep DOM checked state synced with rendered pinyin codes.
-    const firstNotPrevented = fireEvent.click(checkbox);
-    equal(firstNotPrevented, true);
-    equal(checkbox.checked, false);
-    equal(r.container.querySelectorAll("[data-code='1']").length, 0);
-
-    const secondNotPrevented = fireEvent.click(checkbox);
-    equal(secondNotPrevented, true);
-    equal(checkbox.checked, true);
-    equal(r.container.querySelectorAll("[data-code='1']").length, 2);
-
-    // Clicking the label also toggles cleanly without blurring the typing input.
-    fireEvent.click(label);
-    equal(checkbox.checked, false);
-    equal(r.container.querySelectorAll("[data-code='1']").length, 0);
-    equal(blurCount, 0);
-
-    r.unmount();
-  } finally {
-    if (prevQp == null) {
-      window.localStorage.removeItem("keytrace.zh-qp.showCode");
-    } else {
-      window.localStorage.setItem("keytrace.zh-qp.showCode", prevQp);
-    }
-  }
+  r.unmount();
 });
 
 test("ZhLines renders Microsoft Shuangpin (; = ing) words without splitting on semicolon", () => {

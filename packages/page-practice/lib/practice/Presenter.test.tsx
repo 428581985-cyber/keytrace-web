@@ -137,12 +137,16 @@ test("help tutorial saves Compact view, scroll, and Zoomer positions, resets to 
       );
 
       try {
-        // Switch from Normal -> Compact.
+        // Hide keyboard via layout popover (Compact-equivalent).
+        fireEvent.click(r.getByTitle("Switch the current interface layout."));
+        fireEvent.click(
+          r.container.querySelector('[data-view-toggle="keyboard"]')!,
+        );
         fireEvent.click(r.getByTitle("Switch the current interface layout."));
         isNotNull(r.container.querySelector(`#${names.indicators}`));
         isNull(r.container.querySelector(`#${names.keyboard}`));
         const savedPrefBefore = window.localStorage.getItem(
-          "prefs.practice.view",
+          "prefs.practice.showKeyboard",
         );
 
         // Drag Indicators/Normal Zoomer to a custom position.
@@ -187,18 +191,21 @@ test("help tutorial saves Compact view, scroll, and Zoomer positions, resets to 
         equal(normalKeyboardZoomer.style.top, "0px");
         equal(normalKeyboardZoomer.style.transform, "scale(1)");
 
-        // LocalStorage Zoomer positions and view preference must remain untouched.
+        // LocalStorage Zoomer positions and layout preference must remain untouched.
         equal(
           window.localStorage.getItem(ZOOMER_STORAGE_KEY),
           zoomerStorageBefore,
         );
         equal(
-          window.localStorage.getItem("prefs.practice.view"),
+          window.localStorage.getItem("prefs.practice.showKeyboard"),
           savedPrefBefore,
         );
 
-        // Switching view while tour is open is ignored.
+        // Switching layout while tour is open is ignored.
         fireEvent.click(r.getByTitle("Switch the current interface layout."));
+        fireEvent.click(
+          r.container.querySelector('[data-view-toggle="keyboard"]')!,
+        );
         isNotNull(r.container.querySelector(`#${names.keyboard}`));
 
         // Close tutorial via Escape -> restores Compact view, Zoomer position, and scroll.
@@ -314,7 +321,11 @@ test("batched double-close of help tutorial preserves saved Compact view and scr
       );
 
       try {
-        // Switch from Normal -> Compact.
+        // Hide keyboard via layout popover.
+        fireEvent.click(r.getByTitle("Switch the current interface layout."));
+        fireEvent.click(
+          r.container.querySelector('[data-view-toggle="keyboard"]')!,
+        );
         fireEvent.click(r.getByTitle("Switch the current interface layout."));
         isNotNull(r.container.querySelector(`#${names.indicators}`));
         isNull(r.container.querySelector(`#${names.keyboard}`));
@@ -394,8 +405,18 @@ test("switching view hides sections in place without remounting or resizing shar
     equal(indicatorsZoomerRoot.style.left, `${startLeft + 25}px`);
     equal(indicatorsZoomerRoot.style.top, `${startTop + 15}px`);
 
-    // Normal -> Compact: keyboard unmounted, textInput & indicators same DOM node, offset intact.
+    // Open layout popover and toggle keyboard off -> keyboard unmounted, textInput & indicators same DOM node, offset intact.
     fireEvent.click(viewButton);
+    isNotNull(r.getByTestId("view-layout-popover"));
+    const kbToggle = r.container.querySelector(
+      '[data-view-toggle="keyboard"]',
+    )!;
+    const indToggle = r.container.querySelector(
+      '[data-view-toggle="indicators"]',
+    )!;
+    const miniToggle = r.container.querySelector('[data-view-toggle="mini"]')!;
+
+    fireEvent.click(kbToggle);
     isNull(r.container.querySelector(`#${names.keyboard}`));
     equal(r.container.querySelector(`#${names.textInput}`), textInputEl);
     equal(r.container.querySelector(`#${names.indicators}`), indicatorsEl);
@@ -406,18 +427,27 @@ test("switching view hides sections in place without remounting or resizing shar
     isNull(textInputEl.querySelector('[class*="size_X1"]'));
     isNull(textInputEl.querySelector('[class*="size_X2"]'));
 
-    // Compact -> Bare: indicators hidden & inert in place, textInput untouched.
-    fireEvent.click(viewButton);
-    isNull(r.container.querySelector(`#${names.keyboard}`));
-    equal(r.container.querySelector(`#${names.textInput}`), textInputEl);
-    equal(r.container.querySelector(`#${names.indicators}`), indicatorsEl);
+    // Toggle single-line mini info on -> full indicators hidden & inert, mini strip visible.
+    fireEvent.click(miniToggle);
+    isNotNull(r.getByTestId("mini-indicators"));
     equal(indicatorsWrapper.getAttribute("aria-hidden"), "true");
     equal(indicatorsWrapper.hasAttribute("inert"), true);
-    isNull(textInputEl.querySelector('[class*="size_X1"]'));
-    isNull(textInputEl.querySelector('[class*="size_X2"]'));
 
-    // Bare -> Normal: keyboard restored, indicators visible with preserved Zoomer offset.
-    fireEvent.click(viewButton);
+    // Toggle indicators off -> both full and mini indicators hidden, keyboard can still be toggled independently!
+    fireEvent.click(indToggle);
+    isNull(r.queryByTestId("mini-indicators"));
+    equal(indicatorsWrapper.getAttribute("aria-hidden"), "true");
+    equal(indicatorsWrapper.hasAttribute("inert"), true);
+
+    // Restore keyboard while indicators stay hidden (focus mode with keyboard!).
+    fireEvent.click(kbToggle);
+    isNotNull(r.container.querySelector(`#${names.keyboard}`));
+    equal(indicatorsWrapper.getAttribute("aria-hidden"), "true");
+
+    // Restore full indicators (turning mini off + indicators on) -> Zoomer offset preserved.
+    fireEvent.click(indToggle);
+    fireEvent.click(miniToggle);
+    isNull(r.queryByTestId("mini-indicators"));
     isNotNull(r.container.querySelector(`#${names.keyboard}`));
     equal(r.container.querySelector(`#${names.textInput}`), textInputEl);
     equal(r.container.querySelector(`#${names.indicators}`), indicatorsEl);
@@ -489,27 +519,15 @@ test("CodeLesson renders mandatory picker on first entry, then transitions to Co
     isNotNull(r.container.querySelector(`#${names.indicators}`));
     isNotNull(r.container.querySelector(`#${names.keyboard}`));
 
-    // Clicking Rust sets syntax + syntaxChosen=true -> picker gone, bar + focused TextArea rendered.
+    // Clicking Rust sets syntax + syntaxChosen=true -> picker gone, focused TextArea rendered without inline CodeLanguageBar.
     fireEvent.click(picker.querySelector('button[data-syntax="rust"]')!);
     equal(latestSettings.get(lessonProps.code.syntax), Syntax.RUST);
     equal(latestSettings.get(lessonProps.code.syntaxChosen), true);
 
     isNull(r.queryByTestId("code-language-picker"));
-    isNotNull(r.getByTestId("code-language-bar"));
-    const select = r.getByTestId("code-language-select") as HTMLSelectElement;
-    equal(select.value, "rust");
-    equal(select.querySelectorAll("option").length, 13);
+    isNull(r.queryByTestId("code-language-bar"));
     isNotNull(r.container.querySelector(`#${names.textInput} div[dir="ltr"]`));
     // componentDidUpdate focused the newly mounted TextArea so prompt overlay is dismissed.
-    isNull(r.queryByText("Click or press Enter to activate..."));
-
-    // Changing select updates syntax and restores focus to TextArea.
-    fireEvent.change(select, { target: { value: "typescript" } });
-    equal(latestSettings.get(lessonProps.code.syntax), Syntax.TYPESCRIPT);
-    equal(
-      (r.getByTestId("code-language-select") as HTMLSelectElement).value,
-      "typescript",
-    );
     isNull(r.queryByText("Click or press Enter to activate..."));
   } finally {
     r.unmount();

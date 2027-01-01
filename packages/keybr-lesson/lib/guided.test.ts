@@ -20,7 +20,7 @@ import {
   TextType,
 } from "@keybr/result";
 import { Settings } from "@keybr/settings";
-import { Histogram, textInputProps } from "@keybr/textinput";
+import { Histogram, type StyledText, textInputProps } from "@keybr/textinput";
 import { deepEqual, equal, isTrue } from "rich-assert";
 import { fakeKeyStatsMap, printLessonKeys } from "./fakes.ts";
 import { GuidedLesson, stripAlphabeticalTail } from "./guided.ts";
@@ -34,6 +34,16 @@ import {
   computeMedian,
   computeShrunkErrorRate,
 } from "./weights.ts";
+
+function asPlainText(value: StyledText): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(asPlainText).join("");
+  }
+  return (value as { readonly text: string }).text;
+}
 
 test("provide key set", () => {
   const settings = new Settings();
@@ -725,14 +735,14 @@ describe("zh-sp punctuation separator", () => {
     const s0 = new Settings().set(lessonProps.punctuators, 0);
     const l0 = new GuidedLesson(s0, keyboard, model, words);
     const k0 = l0.update(makeKeyStatsMap(l0.letters, []));
-    const text0 = l0.generate(k0, model.rng);
+    const text0 = asPlainText(l0.generate(k0, model.rng));
     equal(/[,.]/.test(text0), false);
     equal(/ +/.test(text0), true);
 
     const sHalf = new Settings().set(lessonProps.punctuators, 0.5);
     const lHalf = new GuidedLesson(sHalf, keyboard, model, words);
     const kHalf = lHalf.update(makeKeyStatsMap(lHalf.letters, []));
-    const textHalf = lHalf.generate(kHalf, model.rng);
+    const textHalf = asPlainText(lHalf.generate(kHalf, model.rng));
     equal(/[,.]\s|\s[,.]/.test(textHalf), false);
     equal(/[,.]/.test(textHalf), true);
     equal(/ /.test(textHalf), true);
@@ -740,7 +750,7 @@ describe("zh-sp punctuation separator", () => {
     const sFull = new Settings().set(lessonProps.punctuators, 1);
     const lFull = new GuidedLesson(sFull, keyboard, model, words);
     const kFull = lFull.update(makeKeyStatsMap(lFull.letters, []));
-    const textFull = lFull.generate(kFull, model.rng);
+    const textFull = asPlainText(lFull.generate(kFull, model.rng));
     equal(/ /.test(textFull), false);
     equal(/[,.]/.test(textFull), true);
     equal(/[,.]\s|\s[,.]/.test(textFull), false);
@@ -822,7 +832,7 @@ describe("zh-sp sticky weak-key focus and word inclusion", () => {
       model.letters[9].codePoint,
     ); // 'j'
 
-    const generated = lesson.generate(lessonKeys, model.rng);
+    const generated = asPlainText(lesson.generate(lessonKeys, model.rng));
     const generatedWords = generated.split(/[ ,.]+/).filter(Boolean);
     equal(generatedWords.length > 0, true);
     for (const word of generatedWords) {
@@ -925,7 +935,7 @@ describe("zh-qp guided lesson", () => {
       ["yixinyiyi", "jingshenwenming"],
     );
     const idiomKeys = idiomOnlyLesson.update(focusIStats);
-    const generated = idiomOnlyLesson.generate(idiomKeys, LCG(7));
+    const generated = asPlainText(idiomOnlyLesson.generate(idiomKeys, LCG(7)));
     const drawn = generated.split(/[ ,.]+/).filter(Boolean);
     equal(drawn.length > 0, true);
     for (const word of drawn) {
@@ -970,7 +980,7 @@ describe("zh-qp guided lesson", () => {
     equal(lessonKeys.findFocusedKey()?.letter.codePoint, "v".codePointAt(0)!);
 
     const rng = LCG(12345);
-    const generated = lesson.generate(lessonKeys, rng);
+    const generated = asPlainText(lesson.generate(lessonKeys, rng));
     const drawn = generated.split(" ").filter(Boolean);
     equal(drawn.length >= vWords.length, true);
 
@@ -994,12 +1004,10 @@ describe("zh-qp guided lesson", () => {
     );
     const largeLesson = new GuidedLesson(settings, keyboard, model, largeVPool);
     const largeKeys = largeLesson.update(stats);
-    const frag1 = largeLesson
-      .generate(largeKeys, LCG(99))
+    const frag1 = asPlainText(largeLesson.generate(largeKeys, LCG(99)))
       .split(" ")
       .filter(Boolean);
-    const frag2 = largeLesson
-      .generate(largeKeys, LCG(100))
+    const frag2 = asPlainText(largeLesson.generate(largeKeys, LCG(100)))
       .split(" ")
       .filter(Boolean);
     equal(new Set(frag1.slice(0, 16)).size, Math.min(16, frag1.length));
@@ -1022,7 +1030,7 @@ describe("zh-qp guided lesson", () => {
     const sHalf = new Settings().set(lessonProps.punctuators, 0.5);
     const lHalf = new GuidedLesson(sHalf, keyboard, model, words);
     const kHalf = lHalf.update(makeKeyStatsMap(lHalf.letters, []));
-    const textHalf = lHalf.generate(kHalf, LCG(42));
+    const textHalf = asPlainText(lHalf.generate(kHalf, LCG(42)));
     equal(/[,.]\s|\s[,.]/.test(textHalf), false);
     equal(/[,.]/.test(textHalf), true);
     equal(/ /.test(textHalf), true);
@@ -1051,7 +1059,7 @@ describe("zh-sp-ms semicolon key integration", () => {
     const keys = lesson.update(stats);
     equal(keys.findFocusedKey()?.letter.codePoint, 0x003b);
 
-    const generated = lesson.generate(keys, LCG(7));
+    const generated = asPlainText(lesson.generate(keys, LCG(7)));
     const drawn = generated.split(/[ ,.]+/).filter(Boolean);
     equal(drawn.length > 0, true);
     equal(
@@ -1097,7 +1105,7 @@ describe("progressive Chinese curriculum", () => {
     equal(k0.findFocusedKey()?.letter.codePoint, "i".codePointAt(0)!);
 
     // Generated text in stage 1 only uses the 6 unlocked keys.
-    const text0 = lesson.generate(k0, LCG(1));
+    const text0 = asPlainText(lesson.generate(k0, LCG(1)));
     const drawn0 = text0.split(/[ ,.]+/).filter(Boolean);
     equal(drawn0.length > 0, true);
     const allowed0 = new Set([..."iujdgs"]);
@@ -1247,8 +1255,7 @@ describe("progressive Chinese curriculum", () => {
       ...twoIdioms,
     ]);
     const keysFew = lessonFew.update(makeKeyStatsMap(lessonFew.letters, []));
-    const drawnFew = lessonFew
-      .generate(keysFew, LCG(7))
+    const drawnFew = asPlainText(lessonFew.generate(keysFew, LCG(7)))
       .split(" ")
       .filter(Boolean);
     equal(drawnFew.length > 0, true);
@@ -1272,8 +1279,7 @@ describe("progressive Chinese curriculum", () => {
     const keysEnough = lessonEnough.update(
       makeKeyStatsMap(lessonEnough.letters, []),
     );
-    const drawnEnough = lessonEnough
-      .generate(keysEnough, LCG(7))
+    const drawnEnough = asPlainText(lessonEnough.generate(keysEnough, LCG(7)))
       .split(" ")
       .filter(Boolean);
     equal(drawnEnough.length > 0, true);
@@ -1384,7 +1390,7 @@ describe("progressive Chinese curriculum", () => {
     const smallKeys = smallLesson.update(
       makeKeyStatsMap(smallLesson.letters, []),
     );
-    const text = smallLesson.generate(smallKeys, LCG(42));
+    const text = asPlainText(smallLesson.generate(smallKeys, LCG(42)));
     equal(
       text.includes("zaz") || text.includes("zeze") || text.includes("zozo"),
       true,
@@ -1652,7 +1658,7 @@ describe("adaptive key weighting and error-aware focus", () => {
     let neutralZ = 0;
     for (let i = 0; i < 6; i++) {
       neutralZ += countZWords(
-        neutralLesson.generate(neutralKeys, LCG(500 + i)),
+        asPlainText(neutralLesson.generate(neutralKeys, LCG(500 + i))),
       );
     }
 
@@ -1679,7 +1685,9 @@ describe("adaptive key weighting and error-aware focus", () => {
     );
     let weightedZ = 0;
     for (let i = 0; i < 6; i++) {
-      weightedZ += countZWords(weakLesson.generate(weakKeys, LCG(500 + i)));
+      weightedZ += countZWords(
+        asPlainText(weakLesson.generate(weakKeys, LCG(500 + i))),
+      );
     }
 
     isTrue(
@@ -1806,7 +1814,7 @@ describe("adaptive key weighting and error-aware focus", () => {
     }
 
     // Generated words ALL have Q at odd (final) index, never as bare initial word!
-    const generated = lesson.generate(lessonKeys, LCG(11));
+    const generated = asPlainText(lesson.generate(lessonKeys, LCG(11)));
     const drawn = generated.split(/[ ,.]+/).filter(Boolean);
     equal(drawn.length > 0, true);
     for (const word of drawn) {
@@ -1936,7 +1944,7 @@ describe("adaptive key weighting and error-aware focus", () => {
     );
     equal(afterGLesson.shuangpinRoleState?.focusedRole?.slotCodePoint, hFinCp);
 
-    const generated = afterGLesson.generate(afterGKeys, LCG(5));
+    const generated = asPlainText(afterGLesson.generate(afterGKeys, LCG(5)));
     const drawn = generated.split(/[ ,.]+/).filter(Boolean);
     equal(drawn.length > 0, true);
     for (const word of drawn) {
@@ -2026,7 +2034,7 @@ describe("adaptive key weighting and error-aware focus", () => {
     equal(roleState.focusedRole?.fuzzyPartner?.slotCodePoint, fFinCp);
     equal(roleState.focusedRole?.fuzzyPartner?.pairLabel, "en ↔ eng");
 
-    const generated = lesson.generate(lessonKeys, LCG(3));
+    const generated = asPlainText(lesson.generate(lessonKeys, LCG(3)));
     const drawn = generated.split(/[ ,.]+/).filter(Boolean);
     equal(drawn.length > 0, true);
     equal(
@@ -2227,7 +2235,7 @@ describe("adaptive key weighting and error-aware focus", () => {
     const lessonKeys = lesson.update(stats);
 
     equal(lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, hFinCp);
-    const generated = lesson.generate(lessonKeys, LCG(7));
+    const generated = asPlainText(lesson.generate(lessonKeys, LCG(7)));
     const drawn = generated.split(/[ ,.]+/).filter(Boolean);
     equal(drawn.length > 0, true);
     for (const word of drawn) {
@@ -2380,8 +2388,9 @@ describe("adaptive key weighting and error-aware focus", () => {
     phase1Lesson.update(makeKeyStatsMap(allLetters, [rPPartway]));
     equal(phase1Lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, pInitCp);
 
-    // --- Phase 2: Once ALL slots have ever passed (all unlocked), focus the slowest slot
-    // currently below target (> 480ms) and keep sticky until it exceeds target (<= 480ms).
+    // --- Phase 2: Once ALL slots have ever passed (all unlocked):
+    // Under auto review, a sustained regression below target pulls the slowest regressed
+    // slot back into focus; under reviewMode="none", all slots stay in free weighted practice.
     const rAllPassedOnce = makeAllSlotResult({}, 200);
     // Repeat slow results so EMA drops yInit and fFin below 480ms target (yInit slower than fFin).
     const rDip = makeAllSlotResult({ [yInitCp]: 900, [fFinCp]: 700 }, 200);
@@ -2389,18 +2398,28 @@ describe("adaptive key weighting and error-aware focus", () => {
       rAllPassedOnce,
       ...Array.from({ length: 15 }, () => rDip),
     ];
-    const phase2Lesson = new GuidedLesson(settings, keyboard, model, [
+    const autoSettings = settings.set(lessonProps.guided.reviewMode, "auto");
+    const phase2AutoLesson = new GuidedLesson(autoSettings, keyboard, model, [
       "yiji",
       "jifi",
     ]);
-    phase2Lesson.update(makeKeyStatsMap(allLetters, phase2History));
-    const rs2 = phase2Lesson.shuangpinRoleState!;
+    phase2AutoLesson.update(makeKeyStatsMap(allLetters, phase2History));
+    const rs2 = phase2AutoLesson.shuangpinRoleState!;
     equal(rs2.initialLessonKeys.findExcludedKeys().length, 0);
     equal(rs2.finalLessonKeys.findExcludedKeys().length, 0);
     equal(rs2.focusedRole?.slotCodePoint, yInitCp);
 
-    // --- Phase 3: When ALL slots currently exceed target (<= 480ms), focus the slowest slot
-    // above its own track median, keep sticky until <= median, then switch to next above-median slot.
+    const noneSettings = settings.set(lessonProps.guided.reviewMode, "none");
+    const phase2NoneLesson = new GuidedLesson(noneSettings, keyboard, model, [
+      "yiji",
+      "jifi",
+    ]);
+    phase2NoneLesson.update(makeKeyStatsMap(allLetters, phase2History));
+    equal(phase2NoneLesson.shuangpinRoleState?.focusedRole, null);
+
+    // --- Phase 3: When ALL slots currently exceed target (<= 480ms), release single-key
+    // focus (focusedRole = null) and enter weighted free practice across the full pool
+    // instead of chasing the median on a single locked key.
     const rAllAboveTarget = makeAllSlotResult(
       { [pInitCp]: 380, [tFinCp]: 320 },
       220,
@@ -2408,25 +2427,20 @@ describe("adaptive key weighting and error-aware focus", () => {
     const phase3Lesson = new GuidedLesson(settings, keyboard, model, [
       "piji",
       "jiti",
+      "baba",
+      "didi",
     ]);
-    phase3Lesson.update(makeKeyStatsMap(allLetters, [rAllAboveTarget]));
-    equal(phase3Lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, pInitCp);
-
-    // 'p' improves to 260ms (still > initial median 220ms) while 't' is 320ms -> stays sticky on 'p'!
-    const rPPartwayToMedian = makeAllSlotResult(
-      { [pInitCp]: 260, [tFinCp]: 320 },
-      220,
+    const phase3Keys = phase3Lesson.update(
+      makeKeyStatsMap(allLetters, [rAllAboveTarget]),
     );
-    phase3Lesson.update(makeKeyStatsMap(allLetters, [rPPartwayToMedian]));
-    equal(phase3Lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, pInitCp);
-
-    // 'p' reaches initial median (220ms <= 220ms) -> switches to final 't' (320ms > final median 220ms)!
-    const rPAtMedian = makeAllSlotResult(
-      { [pInitCp]: 220, [tFinCp]: 320 },
-      220,
+    equal(phase3Lesson.shuangpinRoleState?.focusedRole, null);
+    equal(phase3Keys.findFocusedKey(), null);
+    // Free practice includes words without p/t while still sampling all unlocked words.
+    const generated = String(phase3Lesson.generate(phase3Keys, LCG(42))).split(
+      " ",
     );
-    phase3Lesson.update(makeKeyStatsMap(allLetters, [rPAtMedian]));
-    equal(phase3Lesson.shuangpinRoleState?.focusedRole?.slotCodePoint, tFinCp);
+    isTrue(generated.includes("baba") || generated.includes("didi"));
+    isTrue(generated.includes("piji"));
   });
 
   it("persists Shuangpin sticky role focus in localStorage across GuidedLesson recreations", () => {

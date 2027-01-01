@@ -2883,7 +2883,7 @@ def t1_f15_03_settings_numbers_benford_and_code_flags_tabs(
         benford_label = fs1.locator("label").filter(has_text=re.compile(r"本福[德特]定律|Benford")).first
         benford_label.wait_for(state="visible", timeout=10000)
         benford_cb = benford_label.locator('input[type="checkbox"]')
-        expect(benford_cb).to_be_checked(timeout=5000)
+        expect(benford_cb).not_to_be_checked(timeout=5000)
 
         page.wait_for_function(
             """() => {
@@ -2895,15 +2895,15 @@ def t1_f15_03_settings_numbers_benford_and_code_flags_tabs(
             }""",
             timeout=10000,
         )
-        num_preview_on = _read_settings_preview_state(page)
-        assert num_preview_on["found"] is True
-        assert num_preview_on["hasZhScheme"] is False
-        assert num_preview_on["hasCurrentKeyRow"] is False
-        assert num_preview_on["keySetChars"] == list("0123456789")
-        assert re.fullmatch(r"[0-9\s]+", num_preview_on["previewText"]), num_preview_on
+        num_preview_off = _read_settings_preview_state(page)
+        assert num_preview_off["found"] is True
+        assert num_preview_off["hasZhScheme"] is False
+        assert num_preview_off["hasCurrentKeyRow"] is False
+        assert num_preview_off["keySetChars"] == list("0123456789")
+        assert re.fullmatch(r"[0-9\s]+", num_preview_off["previewText"]), num_preview_off
 
         benford_label.click()
-        expect(benford_cb).not_to_be_checked(timeout=5000)
+        expect(benford_cb).to_be_checked(timeout=5000)
         page.wait_for_function(
             """(prev) => {
                 const fieldsets = Array.from(document.querySelectorAll('main fieldset'));
@@ -2912,16 +2912,16 @@ def t1_f15_03_settings_numbers_benford_and_code_flags_tabs(
                 const t = Array.from(pfs.querySelectorAll('div[dir="ltr"]')).map(e => e.textContent || '').join('').replace(/[\\uE000\\uE001\\u00A0]/g, ' ');
                 return t !== prev && /[0-9]/.test(t);
             }""",
-            arg=num_preview_on["previewText"],
+            arg=num_preview_off["previewText"],
             timeout=10000,
         )
-        num_preview_off = _read_settings_preview_state(page)
-        assert num_preview_off["hasZhScheme"] is False
-        assert num_preview_off["hasCurrentKeyRow"] is False
-        assert re.fullmatch(r"[0-9\s]+", num_preview_off["previewText"]), num_preview_off
+        num_preview_on = _read_settings_preview_state(page)
+        assert num_preview_on["hasZhScheme"] is False
+        assert num_preview_on["hasCurrentKeyRow"] is False
+        assert re.fullmatch(r"[0-9\s]+", num_preview_on["previewText"]), num_preview_on
 
         benford_label.click()
-        expect(benford_cb).to_be_checked(timeout=5000)
+        expect(benford_cb).not_to_be_checked(timeout=5000)
 
         # 2) Code tab: 13-syntax OptionList, translated flags, preview updates & hides CurrentKeyRow.
         select_settings_section(page, "code")

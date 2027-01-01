@@ -43,3 +43,56 @@
   background-color: var(--Button--focused__background-color);
   font-weight: 600;
 }
+
+.viewMenuWrap {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+}
+
+.viewMenu {
+  display: flex;
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + 0.35rem);
+  z-index: 40;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-inline-size: 11.5rem;
+  padding: 0.4rem 0.5rem;
+  border: var(--separator-border);
+  border-radius: 0.3rem;
+  background-color: var(--primary-d1);
+  box-shadow: 0 8px 24px var(--shadow-color);
+}
+
+.viewMenuItem {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  padding: 0.25rem 0.35rem;
+  border-radius: 0.2rem;
+  color: var(--Value-color);
+  font-family: var(--default-font-family);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.viewMenuItem:hover {
+  background-color: var(--primary-l1);
+}
+
+.viewMenuSubItem {
+  padding-inline-start: 1.35rem;
+  color: var(--Name-color);
+  font-size: 0.82rem;
+}
+
+.viewMenuCheckbox {
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--Button--focused__background-color);
+}

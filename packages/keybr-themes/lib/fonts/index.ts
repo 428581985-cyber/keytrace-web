@@ -4,16 +4,7 @@ export type FontWeight = "100" | "200" | "300" | "400" | "500" | "600" | "700" |
 export type FontStyle = "normal" | "italic";
 export type Fallback = "cursive" | "fantasy" | "monospace" | "sans-serif" | "serif" | "whitespace" | string;
 export type Script =
-  | "arabic"
-  | "armenian"
-  | "cyrillic"
-  | "greek"
-  | "hebrew"
-  | "hiragana"
-  | "katakana"
-  | "latin"
-  | "thai"
-  | "han";
+  "arabic" | "armenian" | "cyrillic" | "greek" | "hebrew" | "hiragana" | "katakana" | "latin" | "thai" | "han";
 
 export class FontFace {
   readonly family: string;
@@ -83,6 +74,16 @@ export const ROBOTO = new FontFace("Roboto", "400", "normal", ["sans-serif"], cg
 export const ROBOTO_I = new FontFace("Roboto", "400", "italic", ["sans-serif"], cgl);
 export const ROBOTO_B = new FontFace("Roboto", "700", "normal", ["sans-serif"], cgl);
 export const ROBOTO_BI = new FontFace("Roboto", "700", "italic", ["sans-serif"], cgl);
+export const JETBRAINS_MONO = new FontFace("JetBrains Mono", "400", "normal", ["whitespace", "monospace"], cgl);
+export const JETBRAINS_MONO_B = new FontFace("JetBrains Mono", "700", "normal", ["whitespace", "monospace"], cgl);
+export const SYSTEM_CODE = new FontFace(
+  "Cascadia Code",
+  "400",
+  "normal",
+  ["Consolas", '"SF Mono"', "Menlo", "Monaco", '"Liberation Mono"', "whitespace", "monospace"],
+  cgl,
+  "System Code (VS Code)",
+);
 export const ROBOTO_MONO = new FontFace("Roboto Mono", "400", "normal", ["monospace"], cgl);
 export const ROBOTO_MONO_I = new FontFace("Roboto Mono", "400", "italic", ["monospace"], cgl);
 export const ROBOTO_MONO_B = new FontFace("Roboto Mono", "700", "normal", ["monospace"], cgl);
@@ -158,14 +159,7 @@ export const ZH_YAHEI_B = new FontFace(
   ["han"],
   "微软雅黑 (粗体)",
 );
-export const ZH_KAITI = new FontFace(
-  "KaiTi",
-  "400",
-  "normal",
-  ['"Kaiti SC"', "STKaiti", "serif"],
-  ["han"],
-  "楷体",
-);
+export const ZH_KAITI = new FontFace("KaiTi", "400", "normal", ['"Kaiti SC"', "STKaiti", "serif"], ["han"], "楷体");
 export const ZH_FANGSONG = new FontFace(
   "FangSong",
   "400",
@@ -210,6 +204,9 @@ export const FONTS_FACES: readonly FontFace[] = [
   ROBOTO_I,
   ROBOTO_B,
   ROBOTO_BI,
+  JETBRAINS_MONO,
+  JETBRAINS_MONO_B,
+  SYSTEM_CODE,
   ROBOTO_MONO,
   ROBOTO_MONO_I,
   ROBOTO_MONO_B,
@@ -256,10 +253,10 @@ export const FONTS_FACES: readonly FontFace[] = [
   OPEN_DYSLEXIC_I,
   OPEN_DYSLEXIC_B,
   OPEN_DYSLEXIC_BI,
-  ZH_SONGTI,
-  ZH_SONGTI_B,
   ZH_YAHEI,
   ZH_YAHEI_B,
+  ZH_SONGTI,
+  ZH_SONGTI_B,
   ZH_KAITI,
   ZH_FANGSONG,
   ZH_YOUYUAN,

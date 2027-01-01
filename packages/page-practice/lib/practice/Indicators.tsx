@@ -1,3 +1,4 @@
+import { useIntlNumbers } from "@keybr/intl";
 import {
   decodeShuangpinSlotCodePoint,
   getShuangpinRoleSoundLabel,
@@ -20,6 +21,7 @@ import {
   KeySetRow,
   names,
   StreakListRow,
+  useFormatter,
 } from "@keybr/lesson-ui";
 import { PageDataContext, Pages } from "@keybr/pages-shared";
 import { speedToTime } from "@keybr/result";
@@ -75,29 +77,20 @@ export const Indicators = memo(function Indicators({
   const activeKey = focusedRole?.lessonKey ?? focusedKey;
   const fastWarmup = settings.get(lessonProps.guided.fastWarmup);
   const target = new Target(settings, lesson.keyboard.layout);
-  const isMedianGoal = Boolean(
-    focusedRole?.isMedianGoal && focusedRole.targetTimeToType != null,
-  );
-  const goalTimeToType =
-    isMedianGoal && focusedRole?.targetTimeToType != null
-      ? focusedRole.targetTimeToType
-      : speedToTime(target.targetSpeed);
+  const goalTimeToType = speedToTime(target.targetSpeed);
   const keyProgress =
     activeKey == null
       ? null
-      : isMedianGoal && activeKey.timeToType != null && activeKey.timeToType > 0
-        ? Math.max(0, Math.min(1, goalTimeToType / activeKey.timeToType))
-        : Math.max(0, Math.min(1, activeKey.confidence ?? 0));
+      : Math.max(0, Math.min(1, activeKey.confidence ?? 0));
   const remainingLessons =
     activeKey != null
       ? estimateRemainingLessons(activeKey.samples, goalTimeToType, {
           currentTimeToType: activeKey.timeToType,
           fastWarmup,
-          target: isMedianGoal ? undefined : target,
+          target,
         })
       : null;
   const showStuckHint =
-    !isMedianGoal &&
     lastLesson != null &&
     activeKey != null &&
     (activeKey.confidence ?? 0) < 0.85 &&
@@ -319,12 +312,8 @@ export const Indicators = memo(function Indicators({
                 <span className={styles.progressEta}>
                   {remainingLessons != null
                     ? isZh
-                      ? isMedianGoal
-                        ? `预计 ${remainingLessons} 轮追平中位数`
-                        : `预计 ${remainingLessons} 轮达标`
-                      : isMedianGoal
-                        ? `Est. ${remainingLessons} ${remainingLessons === 1 ? "lesson" : "lessons"} to median`
-                        : `Est. ${remainingLessons} ${remainingLessons === 1 ? "lesson" : "lessons"}`
+                      ? `预计 ${remainingLessons} 轮达标`
+                      : `Est. ${remainingLessons} ${remainingLessons === 1 ? "lesson" : "lessons"}`
                     : isZh
                       ? "需要更多样本"
                       : "Need more samples"}
@@ -417,6 +406,94 @@ let cachedKeyTraceInfo: KeyTraceInfo | null = null;
 export function resetKeyTraceInfoCache(): void {
   cachedKeyTraceInfo = null;
 }
+
+export const MiniIndicators = memo(function MiniIndicators({
+  state: { lesson, summaryStats, lessonKeys, dailyGoal },
+}: {
+  readonly state: LessonState;
+}): ReactNode {
+  const { locale } = useIntl();
+  const isZh = locale.startsWith("zh");
+  const { formatSpeed } = useFormatter();
+  const { formatPercents } = useIntlNumbers();
+  const { settings } = useSettings();
+  const isSimpleMode =
+    lesson instanceof NumbersLesson ||
+    lesson instanceof CodeLesson ||
+    (lesson instanceof MarkdownLesson &&
+      !settings.get(lessonProps.markdown.progressive));
+  const shuangpinRoleState =
+    lesson instanceof GuidedLesson ? lesson.shuangpinRoleState : null;
+  const focusedKey = lessonKeys.findFocusedKey();
+  const focusedRole =
+    shuangpinRoleState?.focusedRole != null &&
+    focusedKey != null &&
+    focusedKey.letter.codePoint ===
+      shuangpinRoleState.focusedRole.asciiCodePoint
+      ? shuangpinRoleState.focusedRole
+      : null;
+  const activeKey = isSimpleMode
+    ? null
+    : (focusedRole?.lessonKey ?? focusedKey);
+  const keyProgress =
+    activeKey == null
+      ? null
+      : Math.max(0, Math.min(1, activeKey.confidence ?? 0));
+  const dailyPct =
+    dailyGoal.goal > 0 ? Math.min(1, dailyGoal.value / dailyGoal.goal) : null;
+
+  return (
+    <div className={styles.miniIndicators} data-testid="mini-indicators">
+      <span>
+        {isZh ? "速度 " : "Speed "}
+        <span className={styles.miniValue}>
+          {formatSpeed(summaryStats.speed.last)}
+        </span>
+      </span>
+      <span className={styles.miniSep}>·</span>
+      <span>
+        {isZh ? "准确度 " : "Acc "}
+        <span className={styles.miniValue}>
+          {formatPercents(summaryStats.accuracy.last, 1)}
+        </span>
+      </span>
+      {activeKey != null && (
+        <>
+          <span className={styles.miniSep}>·</span>
+          <span>
+            {isZh ? "当前键 " : "Key "}
+            <span className={styles.miniValue}>
+              {focusedKey?.letter.label ?? activeKey.letter.label}
+            </span>
+            {focusedRole != null && (
+              <span>
+                {isZh
+                  ? ` (${focusedRole.role === "initial" ? "声" : "韵"}·${focusedRole.soundLabel})`
+                  : ` (${focusedRole.role === "initial" ? "Init" : "Fin"}·${focusedRole.soundLabel})`}
+              </span>
+            )}
+            {keyProgress != null && (
+              <span className={styles.miniValue}>
+                {` ${Math.round(keyProgress * 100)}%`}
+              </span>
+            )}
+          </span>
+        </>
+      )}
+      {dailyPct != null && (
+        <>
+          <span className={styles.miniSep}>·</span>
+          <span>
+            {isZh ? "每日 " : "Daily "}
+            <span className={styles.miniValue}>
+              {`${Math.round(dailyPct * 100)}%`}
+            </span>
+          </span>
+        </>
+      )}
+    </div>
+  );
+});
 
 function KeyTracePracticePill(): ReactNode {
   const { locale } = useIntl();

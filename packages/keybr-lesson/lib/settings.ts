@@ -16,7 +16,6 @@ import {
   stringProp,
 } from "@keybr/settings";
 import {
-  Font,
   textDisplayProps,
   type TextDisplaySettings,
   textInputProps,
@@ -158,7 +157,7 @@ export const lessonProps = {
     zhPolyphoneTolerance: textInputProps.zhPolyphoneTolerance,
   } as const,
   numbers: {
-    benford: booleanProp("lesson.numbers.benford", true),
+    benford: booleanProp("lesson.numbers.benford", false),
   } as const,
   code: {
     syntax: itemProp("lesson.code.syntax", Syntax.ALL, Syntax.PYTHON),
@@ -300,17 +299,27 @@ export function toLessonTextInputSettings(
 export function toLessonTextDisplaySettings(
   settings: Settings,
 ): TextDisplaySettings {
-  const base = toTextDisplaySettings(settings);
-  if (isAsciiOnlyLessonType(settings.get(lessonProps.type))) {
+  const lessonType = settings.get(lessonProps.type);
+  if (lessonType === LessonType.NUMBERS) {
     return {
-      ...base,
-      font: Font.find(
-        Font.select(Language.EN),
-        settings.get(textDisplayProps.font),
-      ),
+      ...toTextDisplaySettings(settings, "numbers"),
       language: Language.EN,
       layout: Layout.EN_US,
     };
   }
-  return base;
+  if (lessonType === LessonType.CODE) {
+    return {
+      ...toTextDisplaySettings(settings, "code"),
+      language: Language.EN,
+      layout: Layout.EN_US,
+    };
+  }
+  if (lessonType === LessonType.MARKDOWN) {
+    return {
+      ...toTextDisplaySettings(settings, "markdown"),
+      language: Language.EN,
+      layout: Layout.EN_US,
+    };
+  }
+  return toTextDisplaySettings(settings);
 }

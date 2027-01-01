@@ -67,7 +67,7 @@ test("standalone ZH shows scheme, target speed, font, fuzzy pinyin, and progress
     isNotNull(r.queryByText("Fuzzy pinyin"));
     isNotNull(r.queryByText("en ↔ eng"));
     isNotNull(r.queryByText("Unlock a next key only when:"));
-    isNotNull(r.queryByText("Sort letters in the order of keyboard keys"));
+    isNull(r.queryByText("Sort letters in the order of keyboard keys"));
     isNotNull(r.queryByText("Unlock more letters:"));
     isNull(r.queryByText("Prefer natural words"));
     isNull(r.queryByText("Practice mode:"));
@@ -120,7 +120,7 @@ test("EN KeyTrace mode shows EN target speed, font, practice mode selector, and 
     isNotNull(r.queryByText("Practice mode:"));
     isNotNull(r.queryByText("Prefer natural words"));
     isNotNull(r.queryByText("Unlock a next key only when:"));
-    isNotNull(r.queryByText("Sort letters in the order of keyboard keys"));
+    isNull(r.queryByText("Sort letters in the order of keyboard keys"));
     isNotNull(r.queryByText("Unlock more letters:"));
 
     // Switch mode selector (OptionList) to standalone.
@@ -130,7 +130,7 @@ test("EN KeyTrace mode shows EN target speed, font, practice mode selector, and 
 
     isNotNull(r.queryByText("Practice mode:"));
     isNotNull(r.queryByText("Unlock a next key only when:"));
-    isNotNull(r.queryByText("Sort letters in the order of keyboard keys"));
+    isNull(r.queryByText("Sort letters in the order of keyboard keys"));
     isNotNull(r.queryByText("Unlock more letters:"));
   } finally {
     r.unmount();

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { FakeIntlProvider } from "@keybr/intl";
 import { KeyboardProvider } from "@keybr/keyboard";
 import { FakeSettingsContext } from "@keybr/settings";
-import { Attr } from "@keybr/textinput";
+import { Attr, getModeDefaultFont } from "@keybr/textinput";
 import { ExplainerBoundary } from "@keybr/widget";
 import { fireEvent, render } from "@testing-library/react";
 import { deepEqual, equal, isNotNull, isNull } from "rich-assert";
@@ -63,7 +63,7 @@ test("TypingSettings supports hiding duplicate FontProp and overriding appearanc
     <FakeIntlProvider>
       <FakeSettingsContext>
         <KeyboardProvider>
-          <FontProp />
+          <FontProp mode="code" />
         </KeyboardProvider>
       </FakeSettingsContext>
     </FakeIntlProvider>,
@@ -75,6 +75,19 @@ test("TypingSettings supports hiding duplicate FontProp and overriding appearanc
       rFont.container.querySelectorAll('[data-settings-field="font"]').length,
       1,
     );
+    // Switch to custom local font and click a recommendation chip.
+    equal(getModeDefaultFont("code").name, "JetBrains Mono");
+    fireEvent.click(rFont.getByText(getModeDefaultFont("code").name));
+    fireEvent.click(
+      rFont.getByRole("menuitem", { name: /Custom local font|自定义本机字体/ }),
+    );
+    const input = rFont.container.querySelector<HTMLInputElement>(
+      '[data-custom-font-input="true"]',
+    );
+    isNotNull(input);
+    equal(input.value, "Fira Code");
+    fireEvent.click(rFont.getByText("Maple Mono"));
+    equal(input.value, "Maple Mono");
   } finally {
     rFont.unmount();
   }

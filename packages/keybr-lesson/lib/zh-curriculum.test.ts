@@ -1,7 +1,12 @@
 import { test } from "node:test";
-import { Layout, type ZhSchemeId } from "@keybr/keyboard";
-import { Letter } from "@keybr/phonetic-model";
-import { equal } from "rich-assert";
+import { Layout, loadKeyboard, type ZhSchemeId } from "@keybr/keyboard";
+import { FakePhoneticModel, Letter } from "@keybr/phonetic-model";
+import { LCG } from "@keybr/rand";
+import { makeKeyStatsMap, ResultFaker, TextType } from "@keybr/result";
+import { Settings } from "@keybr/settings";
+import { equal, isTrue } from "rich-assert";
+import { GuidedLesson } from "./guided.ts";
+import { lessonProps } from "./settings.ts";
 import {
   orderZhLetters,
   ZH_CURRICULUM_ORDER,
@@ -65,4 +70,109 @@ test("orderZhLetters follows scheme order and places semicolon at stage 24 for M
     .map((l) => String.fromCodePoint(l.codePoint))
     .join("");
   equal(qpKbOrder, ZH_KEYBOARD_ORDER["zh-qp"]);
+});
+
+test("GuidedLesson attaches zhAlts for Shuangpin & Quanpin when zhPolyphoneTolerance is enabled", () => {
+  const spLayout = Layout.ZH_SP;
+  const spKeyboard = loadKeyboard(spLayout);
+  const spModel = new FakePhoneticModel(["gsbukemo"]);
+  Object.defineProperty(spModel, "language", { value: spLayout.language });
+
+  const spStrict = new GuidedLesson(
+    new Settings()
+      .set(lessonProps.idioms, 1)
+      .set(lessonProps.guided.alphabetSize, 1),
+    spKeyboard,
+    spModel,
+    ["gsbukemo"],
+  );
+  const spStrictText = spStrict.generate(
+    spStrict.update(makeKeyStatsMap(spStrict.letters, [])),
+    LCG(1),
+  );
+  equal(typeof spStrictText, "string");
+
+  const spTol = new GuidedLesson(
+    new Settings()
+      .set(lessonProps.idioms, 1)
+      .set(lessonProps.guided.alphabetSize, 1)
+      .set(lessonProps.customText.zhPolyphoneTolerance, true),
+    spKeyboard,
+    spModel,
+    ["gsbukemo"],
+  );
+  const spTolText = spTol.generate(
+    spTol.update(makeKeyStatsMap(spTol.letters, [])),
+    LCG(1),
+  );
+  isTrue(Array.isArray(spTolText));
+  const spSpans = (spTolText as readonly unknown[]).filter(
+    (
+      x,
+    ): x is {
+      readonly text: string;
+      readonly zhHanzi?: string;
+      readonly zhAlts?: readonly string[];
+    } => typeof x === "object" && x != null,
+  );
+  const moSpan = spSpans.find((s) => s.zhHanzi === "没");
+  isTrue(moSpan != null);
+  equal(moSpan!.text, "mo");
+  isTrue((moSpan!.zhAlts ?? []).includes("mw"));
+
+  const allLetters = [..."abcdefghijklmnopqrstuvwxyz"].map(
+    (ch) => new Letter(ch.codePointAt(0)!, 1 / 26, ch.toUpperCase()),
+  );
+  const qpLayout = Layout.ZH_QP;
+  const qpKeyboard = loadKeyboard(qpLayout);
+  const qpModel = new FakePhoneticModel(["yizhenjianxue"]);
+  Object.defineProperty(qpModel, "language", { value: qpLayout.language });
+  Object.defineProperty(qpModel, "letters", { value: allLetters });
+  const qpTol = new GuidedLesson(
+    new Settings()
+      .set(lessonProps.idioms, 1)
+      .set(lessonProps.guided.alphabetSize, 1)
+      .set(lessonProps.customText.zhPolyphoneTolerance, true),
+    qpKeyboard,
+    qpModel,
+    ["yizhenjianxue"],
+  );
+  const qpFaker = new ResultFaker({
+    letters: qpTol.letters,
+    layout: qpLayout,
+    textType: TextType.GENERATED,
+  });
+  const qpStats = makeKeyStatsMap(qpTol.letters, [
+    qpFaker.nextResult(
+      qpTol.letters.map((l) => ({
+        codePoint: l.codePoint,
+        hitCount: 10,
+        missCount: 0,
+        timeToType: 150,
+      })),
+    ),
+    qpFaker.nextResult(
+      qpTol.letters.map((l) => ({
+        codePoint: l.codePoint,
+        hitCount: 10,
+        missCount: 0,
+        timeToType: 150,
+      })),
+    ),
+  ]);
+  const qpTolText = qpTol.generate(qpTol.update(qpStats), LCG(1));
+  isTrue(Array.isArray(qpTolText));
+  const qpSpans = (qpTolText as readonly unknown[]).filter(
+    (
+      x,
+    ): x is {
+      readonly text: string;
+      readonly zhHanzi?: string;
+      readonly zhAlts?: readonly string[];
+    } => typeof x === "object" && x != null,
+  );
+  const xueSpan = qpSpans.find((s) => s.zhHanzi === "血");
+  isTrue(xueSpan != null);
+  equal(xueSpan!.text, "xue");
+  isTrue((xueSpan!.zhAlts ?? []).includes("xie"));
 });

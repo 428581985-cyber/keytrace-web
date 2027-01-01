@@ -10,3 +10,60 @@
   margin-block-end: 0.65rem;
   line-height: 1.4;
 }
+
+.customFontRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-block-start: 0.4rem;
+}
+
+.customFontInput {
+  box-sizing: border-box;
+  inline-size: 16rem;
+  max-inline-size: 100%;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--accent-l1);
+  border-radius: 0.25rem;
+  color: var(--Value-color);
+  background-color: var(--primary-l1);
+  font-family: var(--default-font-family);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.customFontInput:focus {
+  border-color: var(--Button--focused__background-color);
+  outline: none;
+}
+
+.customFontPresets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin-block-start: 0.35rem;
+}
+
+.customFontChip {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--accent-l1);
+  border-radius: 0.2rem;
+  color: var(--Name-color);
+  background: transparent;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.customFontChip:hover {
+  border-color: var(--Value-color);
+  color: var(--Value-color);
+}
+
+.customFontChipActive {
+  border-color: var(--Button--focused__background-color);
+  color: var(--Button--focused__color);
+  background-color: var(--Button--focused__background-color);
+}

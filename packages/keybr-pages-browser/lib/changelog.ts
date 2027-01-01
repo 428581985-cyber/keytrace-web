@@ -1,4 +1,4 @@
-export const APP_VERSION = "v1.8.2";
+export const APP_VERSION = "v1.9.0";
 
 export type ChangelogEntry = {
   readonly version: string;
@@ -10,6 +10,24 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
     version: APP_VERSION,
+    date: "2027-01-01",
+    zh: [
+      "重构中文现代常用词库并新增多音字宽容判定（#12）：基于《现代汉语常用词表（第2版）》与雾凇拼音重新筛选 10,048 条现代常用词（含 7,543 条常用词与 2,505 条成语），清理生僻人名、地名与错别字；修正「功不可没」「长安街」「全长」「那些」「一针见血」等多音字默认读音，并在中文设置中新增「多音字宽容判定」开关（开启后敲出任意合法读音均算通过）。",
+      "新增练习页独立视图控制与分模式自定义字体（#11）：右上角视图按钮升级为三项独立开关（顶部信息面板 / 单行极简信息 / 底部虚拟键盘），支持单独隐藏顶部面板或切换低干扰单行状态条；中文、英文、数字、代码、Markdown 五个模式现可各自独立设置字体或输入本机任意字体名；内置 JetBrains Mono 并设为代码/数字默认字体，新增 System Code (VS Code) 预设，中文默认切换为「微软雅黑 / 苹方」（保留宋体可选），打字区关闭编程连字并优化代码模式亮暗双主题语法配色。",
+      "优化中文双拼全达标后的练习体验：移除双拼全部音素达标后仍硬锁单键追中位数的机制，全部声韵母达标后自动释放单键锁定，进入全词库自由练习并按弱键权重自然加权（与英文、全拼、Markdown 保持一致）。",
+      "精简练习页与设置项布局：将「显示双拼码 / 显示拼音」与代码语言切换统一收口至设置面板；移除「按键盘按键顺序排列字母」，将「新键冷启动加速」归入「键盘与通用」，数字模式「本福特定律」调整为默认关闭，并修复字体选项标签间距。",
+      "祝大家元旦快乐！",
+    ],
+    en: [
+      "Rebuilt the modern Chinese lexicon & added polyphone tolerance (#12): curated 10,048 everyday modern words (7,543 words + 2,505 idioms) from the Modern Chinese Common Word List and Rime Ice, removing obscure proper nouns and typos; fixed misread polyphones such as 「功不可没」, 「长安街」, 「全长」, 「那些」, and 「一针见血」, and added an optional Polyphone tolerance toggle in Chinese settings.",
+      "Added independent Practice view controls & per-mode custom local fonts (#11): the top-right view icon now opens a 3-toggle popover (Top info panel / Single-line compact bar / Virtual keyboard) for distraction-free layouts; Chinese, English, Numbers, Code, and Markdown each store independent fonts with custom local font name support; bundled JetBrains Mono as the default Code/Numbers font alongside a System Code (VS Code) preset, updated the default Chinese font to Microsoft YaHei / PingFang SC (keeping SimSun available), disabled programming ligatures in the typing arena, and upgraded Code syntax colors for light and dark themes.",
+      "Unified post-mastery weighted free practice for Chinese Shuangpin: removed the single-key median-chasing lock once all initials and finals reach target speed, releasing focus into full-dictionary weighted free practice consistent with English, Quanpin, and Markdown.",
+      "Streamlined Practice & Settings UI: moved Pinyin/Shuangpin code visibility and Code language selection into Settings, retired Order letters by keyboard layout, moved New-key fast warmup under Keyboard & General, defaulted Numbers Benford's law to off, and fixed font label alignment.",
+      "Happy New Year!",
+    ],
+  },
+  {
+    version: "v1.8.2",
     date: "2026-12-30",
     zh: [
       "修复中文双拼模式下「旧键复习」未生效的逻辑缺陷，并将复习策略统一升级为三档「快速解锁 / 自动模式 / 严格模式」（#9）：覆盖英文、全拼、双拼与 Markdown 逐键模式，默认保持「快速解锁」；「自动模式」下支持自定义复习触发阈值（默认 80%，50%–95% 可调），当已解锁键位在阈值以下连续退步时自动回退复习，并在练回 100% 目标速度后恢复推进，同时兼容老用户旧版勾选记录。",

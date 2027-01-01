@@ -1,15 +1,18 @@
 import { type WordList } from "@keybr/content";
 import {
   decodeShuangpinSlotCodePoint,
+  encodePinyinSyllable,
   encodeShuangpinSlotCodePoint,
   getShuangpinRoleSlots,
   getShuangpinRoleSoundLabel,
+  getZhSchemeFromLayout,
   isZhLanguage,
   isZhQuanpin,
   isZhShuangpinSchemeId,
   type Keyboard,
   type Layout,
   layoutUsesSemicolon,
+  type ZhSchemeId,
   type ZhShuangpinSchemeId,
   type ZhSpRole,
 } from "@keybr/keyboard";
@@ -24,8 +27,16 @@ import {
 import { type Settings } from "@keybr/settings";
 import {
   getShuangpinFuzzyPartner,
+  getZhPolyphoneReadings,
   isQuanpinIdiom,
+  resolveQuanpinWord,
+  resolveShuangpinChar,
+  resolveShuangpinWord,
+  splitQuanpinFallback,
+  type StyledText,
+  type StyledTextSpan,
   textInputProps,
+  ZH_QP_SYLLABLE_TO_CHARS,
 } from "@keybr/textinput";
 import { Dictionary, filterWordList } from "./dictionary.ts";
 import { LessonKey, LessonKeys } from "./key.ts";
@@ -71,8 +82,6 @@ export type ShuangpinRoleFocus = {
   readonly soundLabel: string;
   readonly lessonKey: LessonKey;
   readonly fuzzyPartner?: ShuangpinFuzzyPartnerFocus | null;
-  readonly targetTimeToType?: number | null;
-  readonly isMedianGoal?: boolean;
 };
 
 export type ShuangpinRoleState = {
@@ -898,77 +907,14 @@ export class GuidedLesson extends Lesson {
       }
     }
 
-    // 收集所有已解锁角色键（保持交替顺序），并计算声母/韵母各自的中位数耗时。
+    // 收集所有已解锁角色键（保持交替顺序）。
+    // 全部声母/韵母均已解锁且通过当前复习策略后，nextFocusRoleKey 保持为 null，
+    // 自动进入全词库自由练习，并由 computeShuangpinRoleWeights 按弱键权重自然倾斜出词（雨露均沾）。
     const includedRoleKeys: LessonKey[] = [];
     for (const slot of allOrderedSlots) {
       const current = roleLessonKeys.find(slot.letter.codePoint);
       if (current?.isIncluded) {
         includedRoleKeys.push(current);
-      }
-    }
-    const initialTimes: number[] = [];
-    const finalTimes: number[] = [];
-    for (const key of includedRoleKeys) {
-      const slot = slotMap.get(key.letter.codePoint);
-      if (slot != null && key.timeToType != null && key.timeToType > 0) {
-        if (slot.role === "initial") {
-          initialTimes.push(key.timeToType);
-        } else {
-          finalTimes.push(key.timeToType);
-        }
-      }
-    }
-    const initialMedian = computeMedian(initialTimes);
-    const finalMedian = computeMedian(finalTimes);
-
-    // 4) 全部解锁后：
-    //    - 若有当前速度低于目标速度的音素，挑最慢的练直到重新超过目标速度；
-    //    - 若全部都超过目标速度，挑最慢的练直到追平对应声母或韵母的中位数。
-    let isMedianGoal = false;
-    let medianGoalTimeToType: number | null = null;
-    if (nextFocusRoleKey == null) {
-      const belowTargetRoles = includedRoleKeys.filter(
-        (k) => (k.confidence ?? 0) < 1,
-      );
-      if (belowTargetRoles.length > 0) {
-        const stickyBelow =
-          activeStickyRoleCp != null
-            ? (belowTargetRoles.find(
-                (k) => k.letter.codePoint === activeStickyRoleCp,
-              ) ?? null)
-            : null;
-        const sortedBelow = [...belowTargetRoles].sort(compareSlowestFirst);
-        nextFocusRoleKey = stickyBelow ?? sortedBelow[0] ?? null;
-      } else {
-        const slowerThanMedianRoles = includedRoleKeys.filter((k) => {
-          const slot = slotMap.get(k.letter.codePoint);
-          if (slot == null || k.timeToType == null || !(k.timeToType > 0)) {
-            return false;
-          }
-          const peerMedian =
-            slot.role === "initial" ? initialMedian : finalMedian;
-          return peerMedian > 0 && k.timeToType > peerMedian + 1e-6;
-        });
-        if (slowerThanMedianRoles.length > 0) {
-          const stickyAboveMedian =
-            activeStickyRoleCp != null
-              ? (slowerThanMedianRoles.find(
-                  (k) => k.letter.codePoint === activeStickyRoleCp,
-                ) ?? null)
-              : null;
-          const sortedAboveMedian = [...slowerThanMedianRoles].sort(
-            (a, b) => (b.timeToType ?? 0) - (a.timeToType ?? 0),
-          );
-          nextFocusRoleKey = stickyAboveMedian ?? sortedAboveMedian[0] ?? null;
-          if (nextFocusRoleKey != null) {
-            const slot = slotMap.get(nextFocusRoleKey.letter.codePoint);
-            if (slot != null) {
-              isMedianGoal = true;
-              medianGoalTimeToType =
-                slot.role === "initial" ? initialMedian : finalMedian;
-            }
-          }
-        }
       }
     }
 
@@ -987,8 +933,6 @@ export class GuidedLesson extends Lesson {
         role: slot.role,
         soundLabel: slot.soundLabel,
         lessonKey: key,
-        targetTimeToType: isMedianGoal ? medianGoalTimeToType : null,
-        isMedianGoal,
       };
     };
 
@@ -1179,6 +1123,9 @@ export class GuidedLesson extends Lesson {
     const isZh = isZhLanguage(this.model.language);
     if (isZh) {
       // 中文标点只有逗号和句号，词与词之间要么用标点分隔，要么用空格分隔，不叠加出现。
+      const zhScheme: ZhSchemeId =
+        getZhSchemeFromLayout(this.keyboard.layout) ??
+        (isZhQuanpin(this.model.language) ? "zh-qp" : "zh-sp");
       return generateZhFragment(
         this.settings,
         uniqueWords(wordGenerator),
@@ -1186,6 +1133,10 @@ export class GuidedLesson extends Lesson {
         {
           repeatWords: this.settings.get(lessonProps.repeatWords),
           punctuatorRatio: this.settings.get(lessonProps.punctuators),
+          zhScheme,
+          zhPolyphoneTolerance: this.settings.get(
+            lessonProps.customText.zhPolyphoneTolerance,
+          ),
         },
       );
     }
@@ -1207,20 +1158,9 @@ export class GuidedLesson extends Lesson {
   #getLetters() {
     const letters = this.#letters;
     if (isZhLanguage(this.model.language)) {
-      return orderZhLetters(
-        this.keyboard.layout,
-        letters,
-        this.settings.get(lessonProps.guided.keyboardOrder),
-      );
+      return orderZhLetters(this.keyboard.layout, letters, false);
     }
-    const { codePoints } = this;
-    if (this.settings.get(lessonProps.guided.keyboardOrder)) {
-      return Letter.weightedFrequencyOrder(letters, ({ codePoint }) =>
-        codePoints.weight(codePoint),
-      );
-    } else {
-      return Letter.frequencyOrder(letters);
-    }
+    return Letter.frequencyOrder(letters);
   }
 
   #makeWordGenerator(filter: Filter, rng: RNGStream) {
@@ -1374,6 +1314,32 @@ export class GuidedLesson extends Lesson {
   }
 }
 
+function encodeZhPolyphoneAlts(
+  hanzi: string,
+  canonicalCode: string,
+  zhScheme: ZhSchemeId,
+): readonly string[] {
+  const readings = getZhPolyphoneReadings(hanzi);
+  if (readings.length < 2) {
+    return [];
+  }
+  const seen = new Set<string>([canonicalCode]);
+  const alts: string[] = [];
+  for (const reading of readings) {
+    const encoded =
+      zhScheme === "zh-qp"
+        ? reading
+        : isZhShuangpinSchemeId(zhScheme)
+          ? encodePinyinSyllable(reading, zhScheme)
+          : "";
+    if (encoded !== "" && !seen.has(encoded)) {
+      seen.add(encoded);
+      alts.push(encoded);
+    }
+  }
+  return alts;
+}
+
 function generateZhFragment(
   settings: Settings,
   nextWord: () => string | null,
@@ -1381,11 +1347,15 @@ function generateZhFragment(
   {
     repeatWords = 1,
     punctuatorRatio = 0,
+    zhScheme = "zh-sp",
+    zhPolyphoneTolerance = false,
   }: {
     readonly repeatWords?: number;
     readonly punctuatorRatio?: number;
+    readonly zhScheme?: ZhSchemeId;
+    readonly zhPolyphoneTolerance?: boolean;
   } = {},
-): string {
+): StyledText {
   const targetLength = 100 + Math.round(settings.get(lessonProps.length) * 100);
   const words: string[] = [];
   let wordsLength = 0;
@@ -1399,17 +1369,100 @@ function generateZhFragment(
       }
     }
   }
-  let out = "";
+  if (!zhPolyphoneTolerance) {
+    let out = "";
+    for (let i = 0; i < words.length; i++) {
+      out += words[i];
+      if (i < words.length - 1) {
+        if (punctuatorRatio > 0 && rng() < punctuatorRatio) {
+          out += rng() < 0.75 ? "," : ".";
+        } else {
+          out += " ";
+        }
+      } else if (punctuatorRatio > 0 && rng() < punctuatorRatio) {
+        out += ".";
+      }
+    }
+    return out;
+  }
+
+  const out: (string | StyledTextSpan)[] = [];
+  let wordId = 0;
+  let nextUnitId = 1;
   for (let i = 0; i < words.length; i++) {
-    out += words[i];
+    const word = words[i];
+    wordId += 1;
+    if (zhScheme === "zh-qp") {
+      const resolved = resolveQuanpinWord(word);
+      if (resolved != null) {
+        for (let k = 0; k < resolved.chars.length; k++) {
+          const hanzi = resolved.chars[k];
+          const code = resolved.syllables[k];
+          const altCodes = encodeZhPolyphoneAlts(hanzi, code, zhScheme);
+          const unitId = nextUnitId;
+          nextUnitId += 1;
+          out.push({
+            text: code,
+            zhHanzi: hanzi,
+            zhUnit: unitId,
+            zhWord: wordId,
+            ...(altCodes.length > 0 ? { zhAlts: altCodes } : null),
+          });
+        }
+      } else {
+        const syls = splitQuanpinFallback(word);
+        for (const syl of syls) {
+          const chars = ZH_QP_SYLLABLE_TO_CHARS[syl];
+          const hanzi = chars != null && chars.length > 0 ? chars[0] : syl;
+          const altCodes = encodeZhPolyphoneAlts(hanzi, syl, zhScheme);
+          const unitId = nextUnitId;
+          nextUnitId += 1;
+          out.push({
+            text: syl,
+            zhHanzi: hanzi,
+            zhUnit: unitId,
+            zhWord: wordId,
+            ...(altCodes.length > 0 ? { zhAlts: altCodes } : null),
+          });
+        }
+      }
+    } else if (isZhShuangpinSchemeId(zhScheme) && word.length % 2 === 0) {
+      const resolvedWord = resolveShuangpinWord(word, zhScheme);
+      const chars = resolvedWord != null ? Array.from(resolvedWord) : null;
+      const unitCount = word.length / 2;
+      for (let k = 0; k < unitCount; k++) {
+        const code = word.slice(k * 2, k * 2 + 2);
+        const hanzi =
+          chars != null && chars.length === unitCount
+            ? chars[k]
+            : (resolveShuangpinChar(code, zhScheme) ?? code);
+        const altCodes = encodeZhPolyphoneAlts(hanzi, code, zhScheme);
+        const unitId = nextUnitId;
+        nextUnitId += 1;
+        out.push({
+          text: code,
+          zhHanzi: hanzi,
+          zhUnit: unitId,
+          zhWord: wordId,
+          ...(altCodes.length > 0 ? { zhAlts: altCodes } : null),
+        });
+      }
+    } else {
+      out.push(word);
+    }
+
     if (i < words.length - 1) {
       if (punctuatorRatio > 0 && rng() < punctuatorRatio) {
-        out += rng() < 0.75 ? "," : ".";
+        if (rng() < 0.75) {
+          out.push({ text: ",", zhHanzi: "，" });
+        } else {
+          out.push({ text: ".", zhHanzi: "。" });
+        }
       } else {
-        out += " ";
+        out.push(" ");
       }
     } else if (punctuatorRatio > 0 && rng() < punctuatorRatio) {
-      out += ".";
+      out.push({ text: ".", zhHanzi: "。" });
     }
   }
   return out;

@@ -1,4 +1,5 @@
 import { type NumbersLesson } from "@keybr/lesson";
+import { FontProp } from "@keybr/textinput-ui";
 import { Description, Explainer, FieldSet } from "@keybr/widget";
 import { type ReactNode } from "react";
 import { FormattedMessage, useIntl } from "react-intl";
@@ -27,6 +28,7 @@ export function NumbersLessonSettings({
             defaultMessage: "Practice options",
           })}
         >
+          <FontProp mode="numbers" />
           <BenfordProp />
         </FieldSet>
       </div>

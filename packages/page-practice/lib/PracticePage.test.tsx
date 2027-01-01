@@ -7,7 +7,7 @@ import { PhoneticModelLoader } from "@keybr/phonetic-model-loader";
 import { FakeResultContext, ResultFaker } from "@keybr/result";
 import { FakeSettingsContext, Settings } from "@keybr/settings";
 import { fireEvent, render } from "@testing-library/react";
-import { isNotNull } from "rich-assert";
+import { isNotNull, isNull } from "rich-assert";
 import { PracticePage } from "./PracticePage.tsx";
 
 const faker = new ResultFaker();
@@ -59,10 +59,15 @@ test("CodeLanguageBar Syntax options navigates to Settings Code tab and back", a
   );
 
   try {
-    fireEvent.click(await r.findByText("Syntax options"));
+    fireEvent.click(
+      await r.findByTitle(
+        "Change practice settings, configure language, keyboard layout, etc.",
+      ),
+    );
     isNotNull(await r.findByText("Syntax:"));
+    isNotNull(r.container.querySelector('[data-font-mode="code"]'));
     fireEvent.click(await r.findByText("Done"));
-    isNotNull(await r.findByTestId("code-language-bar"));
+    isNull(r.queryByTestId("code-language-bar"));
   } finally {
     r.unmount();
   }

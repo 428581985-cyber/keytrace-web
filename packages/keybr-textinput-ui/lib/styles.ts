@@ -46,7 +46,7 @@ const syntaxStyles = {
   "keyword": { color: "var(--syntax-keyword)" },
   "string": { color: "var(--syntax-string)" },
   "number": { color: "var(--syntax-number)" },
-  "comment": { color: "var(--syntax-comment)" },
+  "comment": { color: "var(--syntax-comment)", fontStyle: "italic" },
   "md-syntax": { color: "var(--syntax-keyword)" },
   "md-inline-syntax": { color: "var(--syntax-number)" },
   "md-heading": { color: "var(--textinput__color)" },

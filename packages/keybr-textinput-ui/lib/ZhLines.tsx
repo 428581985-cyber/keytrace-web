@@ -36,11 +36,10 @@ import {
 } from "react";
 import { FormattedMessage } from "react-intl";
 import { ZH_CODE_TO_CHARS } from "./zhMap.ts";
-import { ZH_CODE_TO_WORD } from "./zhWords.ts";
 
-// 中文拼音（小鹤双拼 zh-sp / 全拼 zh-qp）的练习文本渲染。
+// 中文拼音（小鹤/自然码/微软/搜狗/手心/智能ABC/紫光/加加/自定义双拼与全拼 zh-qp）的练习文本渲染。
 //
-// - 双拼（zh-sp）：每两个字母对应一个汉字，整词查 ZH_CODE_TO_WORD，查不到退回 zhMap.ts。
+// - 双拼（zh-sp*）：每两个字母对应一个汉字，整词统一查 resolveShuangpinWord，查不到退回 zhMap.ts。
 // - 全拼（zh-qp）：每字 1–6 键变长，整词查 resolveQuanpinWord（精确音节长度切片），
 //   查不到退回 splitQuanpinFallback + ZH_QP_SYLLABLE_TO_CHARS。
 //   开启「显示拼音」时拼音行使用流内 flex（position: static），让 6 键音节自然撑开字宽、
@@ -853,10 +852,9 @@ function resolveWordCharsShuangpin(
     .slice(0, end)
     .map((u) => u.code)
     .join("");
-  const word =
-    scheme !== "zh-sp" && isZhShuangpinSchemeId(scheme)
-      ? resolveShuangpinWord(code, scheme)
-      : ZH_CODE_TO_WORD[code];
+  const word = isZhShuangpinSchemeId(scheme)
+    ? resolveShuangpinWord(code, scheme)
+    : null;
   const empty = units.map(() => "");
   // 用 Array.from 而不是 word[i]：生僻字是代理对，按下标取会被拆成半个字符
   const chars = word == null ? [] : Array.from(word);
@@ -1128,7 +1126,8 @@ export const ZhLines = memo(function ZhLines({
   readonly cursor?: boolean;
   readonly showToggle?: boolean;
 }): ReactNode {
-  const effectiveSettings = settings ?? textDisplaySettings;
+  const effectiveSettings: TextDisplaySettings =
+    settings ?? textDisplaySettings;
   const resolvedScheme: ZhInputScheme =
     scheme ??
     (settings?.layout != null
@@ -1141,9 +1140,9 @@ export const ZhLines = memo(function ZhLines({
 
   const { caretShapeStyle, caretMovementStyle, whitespaceStyle, font } =
     effectiveSettings;
-  const hanziFontCss = font.scripts.includes("han")
-    ? font.cssProperties
-    : DEFAULT_ZH_FONT_CSS;
+  const hanziFontCss =
+    effectiveSettings.customFontCss ??
+    (font.scripts.includes("han") ? font.cssProperties : DEFAULT_ZH_FONT_CSS);
 
   const [showCodeByScheme, setShowCodeByScheme] = useState<
     Record<string, boolean>
@@ -1154,7 +1153,10 @@ export const ZhLines = memo(function ZhLines({
     "zh-sp-sg": readShowCode(getShowCodeStorageKey("zh-sp-sg")),
     "zh-qp": readShowCode(getShowCodeStorageKey("zh-qp")),
   }));
-  const showCode = showCodeByScheme[resolvedScheme] ?? true;
+  const showCode =
+    !showToggle && effectiveSettings.zhShowCode != null
+      ? effectiveSettings.zhShowCode
+      : (showCodeByScheme[resolvedScheme] ?? true);
 
   const handleToggle = useCallback(() => {
     setShowCodeByScheme((prev) => {

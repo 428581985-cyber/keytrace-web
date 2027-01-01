@@ -13,19 +13,21 @@ test("select fonts for each language", () => {
   }
 });
 
-test("select Chinese fonts for zh-sp with Songti default", () => {
+test("select Chinese fonts for zh-sp with YaHei default and Songti preserved", () => {
   const fonts = Font.select(Language.ZH_SP);
   equal(fonts.size, 7);
-  equal(fonts.at(0).name, "宋体");
+  equal(fonts.at(0).name, "微软雅黑");
+  isTrue([...fonts].some((font) => font.name === "宋体"));
   for (const font of fonts) {
     isTrue(font.scripts.includes("han"));
   }
 });
 
-test("select Chinese fonts for zh-qp with Songti default", () => {
+test("select Chinese fonts for zh-qp with YaHei default and Songti preserved", () => {
   const fonts = Font.select(Language.ZH_QP);
   equal(fonts.size, 7);
-  equal(fonts.at(0).name, "宋体");
+  equal(fonts.at(0).name, "微软雅黑");
+  isTrue([...fonts].some((font) => font.name === "宋体"));
   for (const font of fonts) {
     isTrue(font.scripts.includes("han"));
   }
@@ -36,7 +38,7 @@ test("uses Nunito as English default font and fallback when switching from Chine
   const enFonts = Font.select(Language.EN);
   equal(Font.find(enFonts, Font.default).name, "Nunito");
   const zhFonts = Font.select(Language.ZH_SP);
-  const zhSong = zhFonts.at(0);
-  equal(Font.find(zhFonts, Font.default).name, "宋体");
-  equal(Font.find(enFonts, zhSong).name, "Nunito");
+  const zhDefault = zhFonts.at(0);
+  equal(Font.find(zhFonts, Font.default).name, "微软雅黑");
+  equal(Font.find(enFonts, zhDefault).name, "Nunito");
 });

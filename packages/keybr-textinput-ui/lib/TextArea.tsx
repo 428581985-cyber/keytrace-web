@@ -193,6 +193,7 @@ export const TextArea = memo(function TextArea({
           lines={lines}
           cursor={!demo && focus && !blockedByCapsLock}
           focus={visualActive}
+          showToggle={false}
         />
       ) : inlineFormat ? (
         <MarkdownLines

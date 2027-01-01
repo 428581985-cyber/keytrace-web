@@ -1,7 +1,12 @@
 import { describe, it } from "node:test";
 import { encodePinyinSyllable } from "@keybr/keyboard";
-import { equal, isNotNull, isTrue } from "rich-assert";
-import { ZH_QP_SYLLABLE_TO_CHARS } from "./zh-quanpin-lexicon.ts";
+import { equal, isFalse, isNotNull, isTrue } from "rich-assert";
+import {
+  getZhPolyphoneReadings,
+  resolveQuanpinWord,
+  ZH_QP_LEXICON,
+  ZH_QP_SYLLABLE_TO_CHARS,
+} from "./zh-quanpin-lexicon.ts";
 import {
   getShuangpinWordList,
   resolveShuangpinChar,
@@ -21,11 +26,21 @@ describe("zh-shuangpin-lexicon single-source derivation", () => {
     ] as const) {
       for (const s of syllables) {
         const code = encodePinyinSyllable(s, schemeId);
-        equal(code.length, 2, `${schemeId} failed on syllable '${s}' -> '${code}'`);
+        equal(
+          code.length,
+          2,
+          `${schemeId} failed on syllable '${s}' -> '${code}'`,
+        );
         if (schemeId === "zh-sp" || schemeId === "zh-sp-zrm") {
-          isTrue(/^[a-z]{2}$/.test(code), `${schemeId} unexpected code '${code}'`);
+          isTrue(
+            /^[a-z]{2}$/.test(code),
+            `${schemeId} unexpected code '${code}'`,
+          );
         } else {
-          isTrue(/^[a-z][a-z;]$/.test(code), `${schemeId} unexpected code '${code}'`);
+          isTrue(
+            /^[a-z][a-z;]$/.test(code),
+            `${schemeId} unexpected code '${code}'`,
+          );
         }
       }
     }
@@ -49,5 +64,37 @@ describe("zh-shuangpin-lexicon single-source derivation", () => {
 
     isNotNull(resolveShuangpinChar("x;", "zh-sp-ms"));
     isNotNull(resolveShuangpinChar("n;", "zh-sp-sg"));
+  });
+
+  it("uses corrected canonical readings and excludes novel/obscure noise", () => {
+    equal(resolveQuanpinWord("gongbukemo")?.word, "功不可没");
+    equal(resolveShuangpinWord("gsbukemo", "zh-sp"), "功不可没");
+    equal(resolveQuanpinWord("changanjie")?.word, "长安街");
+    equal(resolveQuanpinWord("quanchang")?.word, "全长");
+    equal(resolveQuanpinWord("naxie")?.word, "那些");
+    equal(resolveQuanpinWord("yizhenjianxue")?.word, "一针见血");
+    equal(resolveQuanpinWord("bunengziyi")?.word, "不能自已");
+
+    const allWords = new Set(
+      Object.values(ZH_QP_LEXICON).map((v) => v.slice(v.indexOf(":") + 1)),
+    );
+    for (const removed of [
+      "韦小宝",
+      "令狐冲",
+      "张无忌",
+      "石首市",
+      "令狐冲笑",
+      "不能自己",
+      "别失八里",
+    ]) {
+      isFalse(allWords.has(removed), `unexpected noise word kept: ${removed}`);
+    }
+
+    const meiMo = getZhPolyphoneReadings("没");
+    isTrue(meiMo.includes("mei") && meiMo.includes("mo"));
+    const xueXie = getZhPolyphoneReadings("血");
+    isTrue(xueXie.includes("xue") && xueXie.includes("xie"));
+    const xingHang = getZhPolyphoneReadings("行");
+    isTrue(xingHang.includes("xing") && xingHang.includes("hang"));
   });
 });

@@ -657,24 +657,16 @@ test("Code mode first-entry CodeLanguagePicker persists syntaxChosen, renders AS
 
     fireEvent.click(picker.querySelector('button[data-syntax="python"]')!);
 
-    await r.findByTestId("code-language-bar");
-    isNull(r.queryByTestId("code-language-picker"));
-    const select = r.getByTestId("code-language-select") as HTMLSelectElement;
-    equal(select.value, "python");
-    equal(select.querySelectorAll("option").length, 13);
+    await waitFor(() => {
+      isNull(r.queryByTestId("code-language-picker"));
+      isNotNull(
+        r.container.querySelector(`#${names.textInput} div[dir="ltr"]`),
+      );
+    });
+    isNull(r.queryByTestId("code-language-bar"));
     equal(latestSettings.get(lessonProps.code.syntax), Syntax.PYTHON);
     equal(latestSettings.get(lessonProps.code.syntaxChosen), true);
-    isNotNull(r.container.querySelector(`#${names.textInput} div[dir="ltr"]`));
     isNull(r.container.querySelector(`#${names.textInput} [data-scheme]`));
-
-    fireEvent.change(select, { target: { value: "rust" } });
-    await waitFor(() => {
-      equal(latestSettings.get(lessonProps.code.syntax), Syntax.RUST);
-    });
-    equal(
-      (r.getByTestId("code-language-select") as HTMLSelectElement).value,
-      "rust",
-    );
   } finally {
     r.unmount();
   }
@@ -690,11 +682,13 @@ test("Code mode first-entry CodeLanguagePicker persists syntaxChosen, renders AS
     </FakeIntlProvider>,
   );
   try {
-    const select = (await r2.findByTestId(
-      "code-language-select",
-    )) as HTMLSelectElement;
-    equal(select.value, "rust");
+    await waitFor(() => {
+      isNotNull(
+        r2.container.querySelector(`#${names.textInput} div[dir="ltr"]`),
+      );
+    });
     isNull(r2.queryByTestId("code-language-picker"));
+    isNull(r2.queryByTestId("code-language-bar"));
     isNull(r2.container.querySelector(`#${names.textInput} [data-scheme]`));
   } finally {
     r2.unmount();

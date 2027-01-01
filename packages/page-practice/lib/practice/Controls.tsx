@@ -22,26 +22,63 @@ import {
   mdiUndo,
 } from "@mdi/js";
 import { clsx } from "clsx";
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import { views } from "../views.tsx";
 import * as styles from "./Controls.module.less";
 
 export const Controls = memo(function Controls({
-  onChangeView,
+  showIndicators,
+  miniIndicators,
+  showKeyboard,
+  onToggleIndicators,
+  onToggleMiniIndicators,
+  onToggleKeyboard,
   onResetLesson,
   onSkipLesson,
   onHelp,
 }: {
-  readonly onChangeView: () => void;
+  readonly showIndicators: boolean;
+  readonly miniIndicators: boolean;
+  readonly showKeyboard: boolean;
+  readonly onToggleIndicators: () => void;
+  readonly onToggleMiniIndicators: () => void;
+  readonly onToggleKeyboard: () => void;
   readonly onResetLesson: () => void;
   readonly onSkipLesson: () => void;
   readonly onHelp: () => void;
 }): ReactNode {
-  const { formatMessage } = useIntl();
+  const { formatMessage, locale } = useIntl();
+  const isZhLocale = locale.startsWith("zh");
   const { settings, updateSettings } = useSettings();
   const { setView } = useView(views);
   const { formatZhSchemeName } = useFormattedNames();
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const viewMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!viewMenuOpen) {
+      return;
+    }
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (target != null && viewMenuRef.current?.contains(target)) {
+        return;
+      }
+      setViewMenuOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setViewMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [viewMenuOpen]);
   const lessonType = settings.get(lessonProps.type);
   const isZh = isZhLanguage(KeyboardOptions.from(settings).language);
   const isText = isTextLessonType(lessonType);
@@ -211,14 +248,73 @@ export const Controls = memo(function Controls({
           onClick={onSkipLesson}
         />
       </Dir>
-      <IconButton
-        icon={<Icon shape={mdiAspectRatio} />}
-        title={formatMessage({
-          id: "practice.widget.switchView.description",
-          defaultMessage: "Switch the current interface layout.",
-        })}
-        onClick={onChangeView}
-      />
+      <div ref={viewMenuRef} className={styles.viewMenuWrap}>
+        <IconButton
+          icon={<Icon shape={mdiAspectRatio} />}
+          title={formatMessage({
+            id: "practice.widget.switchView.description",
+            defaultMessage: "Switch the current interface layout.",
+          })}
+          onClick={() => {
+            setViewMenuOpen((open) => !open);
+          }}
+        />
+        {viewMenuOpen && (
+          <div
+            className={styles.viewMenu}
+            role="menu"
+            data-testid="view-layout-popover"
+          >
+            <label
+              className={styles.viewMenuItem}
+              onMouseDown={(event) => {
+                event.preventDefault();
+              }}
+            >
+              <input
+                type="checkbox"
+                className={styles.viewMenuCheckbox}
+                data-view-toggle="indicators"
+                checked={showIndicators}
+                onChange={onToggleIndicators}
+              />
+              <span>{isZhLocale ? "顶部信息面板" : "Top info panel"}</span>
+            </label>
+            <label
+              className={clsx(styles.viewMenuItem, styles.viewMenuSubItem)}
+              onMouseDown={(event) => {
+                event.preventDefault();
+              }}
+            >
+              <input
+                type="checkbox"
+                className={styles.viewMenuCheckbox}
+                data-view-toggle="mini"
+                checked={showIndicators && miniIndicators}
+                onChange={onToggleMiniIndicators}
+              />
+              <span>
+                {isZhLocale ? "单行极简信息" : "Single-line mini info"}
+              </span>
+            </label>
+            <label
+              className={styles.viewMenuItem}
+              onMouseDown={(event) => {
+                event.preventDefault();
+              }}
+            >
+              <input
+                type="checkbox"
+                className={styles.viewMenuCheckbox}
+                data-view-toggle="keyboard"
+                checked={showKeyboard}
+                onChange={onToggleKeyboard}
+              />
+              <span>{isZhLocale ? "底部虚拟键盘" : "Virtual keyboard"}</span>
+            </label>
+          </div>
+        )}
+      </div>
       {settings.isNew ? (
         <Button
           icon={<Icon shape={mdiCog} />}
